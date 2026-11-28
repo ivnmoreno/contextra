@@ -1,0 +1,22 @@
+schema_version = 1
+
+[dataset]
+builtin = "reference-v1"
+
+[generation]
+temperature = 0.0
+max_output_tokens = 256
+
+[budget]
+context_window_tokens = 8192
+
+[provider]
+kind = "openai_compatible"
+
+[provider.openai_compatible]
+base_url = "https://model.example/v1"
+model = "replace-with-your-model"
+api_key_env = "CONTEXTRA_API_KEY"
+timeout_seconds = 60
+authorize_external_requests = false
+authorize_loopback_http = false

@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "dataset_id": "reference-v1",
+  "version": "1.0.0",
+  "title": "Contextra reference workload",
+  "description": "Original fictional English maintenance and policy text with lexical distractors.",
+  "license": "Apache-2.0",
+  "provenance": "Written for Contextra; fictional names, policies and equipment; no third-party text.",
+  "language": "en",
+  "files": {
+    "documents": "documents.jsonl",
+    "questions": "questions.jsonl",
+    "annotations": "annotations.jsonl"
+  }
+}
