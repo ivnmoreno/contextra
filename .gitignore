@@ -1,0 +1,358 @@
+# Contextra — repository hygiene
+# Keep source, tests, public documentation, CI and reproducibility assets.
+# Keep AI-agent instructions, development state and generated output local.
+
+# -----------------------------------------------------------------------------
+# AI coding agents — instructions, configuration, memory, sessions and logs
+# -----------------------------------------------------------------------------
+AGENTS.md
+AGENTS.override.md
+AGENTS.local.md
+CLAUDE.md
+CLAUDE.local.md
+GEMINI.md
+GEMINI.local.md
+GEMINI_PLUS.md
+CODEX.md
+AI_INSTRUCTIONS.md
+AI_GUIDELINES.md
+.coding-agent/
+.agent/
+.agents/
+.ai/
+.ai-agent/
+.ai-agents/
+.codex/
+.claude/
+.gemini/
+.antigravity/
+agy-logs/
+.cursor/
+.cursorrules
+.cursorignore
+.cursorindexingignore
+.windsurf/
+.windsurfrules
+.cascade/
+.continue/
+.roo/
+.roorules
+.roorules-*
+.roomodes
+.rooignore
+.clinerules
+.clinerules/
+.clineignore
+.cline/
+.kilocode/
+.kilocodeignore
+.opencode/
+opencode.json
+opencode.jsonc
+.aider/
+.aider.conf.yml
+.aider.conf.yaml
+.aider.chat.history.md
+.aider.input.history
+.aider.tags.cache*/
+.aiderignore
+.github/copilot-instructions.md
+.github/instructions/
+.github/prompts/
+.github/agents/
+.github/skills/
+.copilot/
+.bmad/
+_bmad/
+_bmad-output/
+.augment/
+.augmentignore
+.trae/
+.amazonq/
+.kiro/
+.jules/
+.tabnine/
+.codeium/
+.crush/
+.serena/
+.qodo/
+.cody/
+.mcp/
+.mcp.json
+mcp.json
+mcp.local.json
+.mcp.local.json
+
+# Spec-Kit: keep agent tooling and generated numbered feature workspaces local.
+# Public benchmark specifications can still live under specs/.
+/.specify/
+/specs/[0-9][0-9][0-9]-*/
+/remediation-plan.md
+/mutation-simplification.md
+/agent-logs/
+/agent-sessions/
+/agent-notes/
+/ai-logs/
+/ai-sessions/
+/ai-notes/
+
+# Optional: uncomment if these are private planning artifacts, not public docs.
+# /intent.md
+# /roadmap.md
+
+# -----------------------------------------------------------------------------
+# Python — bytecode, caches and native build output
+# -----------------------------------------------------------------------------
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+*.pyd
+*.dylib
+*.dll
+.python_history
+
+# Virtual environments (keep dependency manifests and lockfiles)
+.venv/
+venv/
+ENV/
+env/
+.venv-*/
+venv-*/
+virtualenv/
+__pypackages__/
+.pdm-python
+.pdm-build/
+.uv-cache/
+.pip-cache/
+
+# Packaging and distribution
+/build/
+/dist/
+/wheelhouse/
+/pip-wheel-metadata/
+*.egg-info/
+.eggs/
+*.egg
+*.whl
+*.egg-link
+.installed.cfg
+pip-log.txt
+pip-delete-this-directory.txt
+/MANIFEST
+
+# -----------------------------------------------------------------------------
+# Tests, coverage, quality assurance and profiling
+# -----------------------------------------------------------------------------
+.pytest_cache/
+.hypothesis/
+.tox/
+.nox/
+.mypy_cache/
+.dmypy.json
+dmypy.json
+.pytype/
+.pyre/
+.pyright/
+.ruff_cache/
+.pytest_tmp/
+.coverage
+.coverage.*
+coverage.xml
+/htmlcov/
+/coverage/
+/test-results/
+/junit.xml
+/junit-*.xml
+/pytest-report.html
+/mutants/
+.mutmut-cache
+.mutmut-cache/
+.mutmut_cache/
+/mutation-results.txt
+/mutation-results.xml
+/mutation-results.json
+/benchmark-results/
+/.benchmarks/
+.prof
+*.prof
+*.pstats
+*.lprof
+
+# -----------------------------------------------------------------------------
+# Contextra — generated experiments and local model/retrieval state
+# -----------------------------------------------------------------------------
+/results/
+/runs/
+/reports/
+/artifacts/
+/outputs/
+/checkpoints/
+/models/
+/model-cache/
+/embedding-cache/
+/vector-store/
+/vectorstores/
+/chroma-db/
+/faiss-index/
+/data/raw/
+/data/processed/
+/data/generated/
+/data/downloads/
+/data/private/
+/data/local/
+/datasets/private/
+/datasets/generated/
+/datasets/downloads/
+*.safetensors
+*.gguf
+*.onnx
+*.ckpt
+*.pth
+*.pt
+*.sqlite
+*.sqlite3
+*.sqlite-shm
+*.sqlite-wal
+*.sqlite3-shm
+*.sqlite3-wal
+*.db-journal
+*.db-shm
+*.db-wal
+
+# Keep small curated datasets, golden references and examples in tracked
+# directories such as tests/fixtures/, examples/ and docs/examples/.
+# Do not globally ignore JSON, JSONL, CSV, YAML, TOML or Markdown files.
+
+# -----------------------------------------------------------------------------
+# Credentials, secrets and local configuration
+# -----------------------------------------------------------------------------
+.env
+.env.*
+!.env.example
+!.env.sample
+!.env.template
+.envrc
+.direnv/
+.env.local
+.venvrc
+.netrc
+.pypirc
+.npmrc.local
+secrets/
+credentials/
+.credentials/
+credentials.json
+service-account*.json
+service_account*.json
+client_secret*.json
+client_secrets*.json
+*credentials.local.json
+secrets.local.*
+config.local.*
+settings.local.*
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+id_rsa
+id_ed25519
+id_ecdsa
+id_dsa
+
+# -----------------------------------------------------------------------------
+# Documentation builds and notebooks
+# -----------------------------------------------------------------------------
+/site/
+/docs/_build/
+/docs/.doctrees/
+/docs/_autosummary/
+.ipynb_checkpoints/
+.jupyter/
+.jupyter_cache/
+
+# -----------------------------------------------------------------------------
+# Editors and IDEs — local workspace configuration
+# -----------------------------------------------------------------------------
+.vscode/
+.idea/
+.fleet/
+.settings/
+.project
+.pydevproject
+.history/
+*.code-workspace
+*.sublime-project
+*.sublime-workspace
+*.swp
+*.swo
+*.swn
+*~
+\#*\#
+.#*
+
+# -----------------------------------------------------------------------------
+# Local development output, temporary files and backups
+# -----------------------------------------------------------------------------
+/logs/
+/tmp/
+/temp/
+/.cache/
+/.local/
+/scratch/
+/sandbox/
+/backups/
+*.log
+*.log.*
+*.tmp
+*.temp
+*.bak
+*.orig
+*.rej
+*.pid
+*.pid.lock
+*.trace
+*.stackdump
+core.*.dump
+
+# Root-level source exports and local archives
+/*.zip
+/*.tar
+/*.tar.gz
+/*.tgz
+/*.tar.xz
+/*.7z
+/*.rar
+
+# -----------------------------------------------------------------------------
+# Operating system artifacts
+# -----------------------------------------------------------------------------
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+.Spotlight-V100
+.Trashes
+.fseventsd
+.VolumeIcon.icns
+.DocumentRevisions-V100
+.TemporaryItems
+Thumbs.db
+Thumbs.db:encryptable
+ehthumbs.db
+ehthumbs_vista.db
+Desktop.ini
+$RECYCLE.BIN/
+*.lnk
+.Trash-*/
+.nfs*
+.directory
+
+# -----------------------------------------------------------------------------
+# Intentionally tracked public repository content (not ignored here):
+# src/, tests/, examples/, docs/, public dataset fixtures, README.md,
+# LICENSE, CHANGELOG.md, SECURITY.md, CONTRIBUTING.md, pyproject.toml,
+# dependency lockfiles, .github/workflows/, issue/PR templates and .gitignore.
+# -----------------------------------------------------------------------------
