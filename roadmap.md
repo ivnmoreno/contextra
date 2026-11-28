@@ -2,7 +2,7 @@
 
 **Product:** Knowledge Delivery Architecture Benchmarking Framework  
 **Repository, distribution, package and CLI:** `contextra`  
-**Status:** Proposed roadmap for the clean implementation; pending maintainer approval  
+**Status:** Approved by the maintainer on 2026-11-28  
 **Related documents:** [`intent.md`](intent.md), `specs/benchmark-scenarios.md`, local engineering constitution
 
 Measure. Compare. Understand.

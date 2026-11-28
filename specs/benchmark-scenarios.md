@@ -8,8 +8,8 @@
 **Python Package:** `contextra`
 **PyPI Distribution:** `contextra`
 **CLI:** `contextra`
-**Document Version:** 2.1.0 (Proposed)
-**Status:** Product and Scientific Benchmark Specification — clean implementation reconciliation, pending maintainer approval
+**Document Version:** 2.1.0 (Approved 2026-11-28)
+**Status:** Product and Scientific Benchmark Specification — clean implementation reconciliation, approved by the maintainer on 2026-11-28
 **Based on:** Benchmark Scenario Taxonomy and Specification v2.0.0 (preserved in the legacy repository)
 **Supersedes upon adoption:** v2.0.0 for the clean implementation only
 **Governance:** `.specify/memory/constitution.md`

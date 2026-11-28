@@ -187,6 +187,7 @@ coverage.xml
 /reports/
 /artifacts/
 /outputs/
+/out/
 /checkpoints/
 /models/
 /model-cache/

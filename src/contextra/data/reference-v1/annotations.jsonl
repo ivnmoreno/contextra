@@ -1,0 +1,12 @@
+{"question_id": "q-001", "answerable": true, "expected_answers": ["7 days"], "evidence": [{"document_id": "harbor-policy", "quote": "Harbor repair interval is 7 days."}]}
+{"question_id": "q-002", "answerable": true, "expected_answers": ["48 volts"], "evidence": [{"document_id": "fact-2", "quote": "KX-4471-B voltage is 48 volts."}]}
+{"question_id": "q-003", "answerable": true, "expected_answers": ["60 volts"], "evidence": [{"document_id": "fact-3", "quote": "KX-4471-C voltage is 60 volts."}]}
+{"question_id": "q-004", "answerable": true, "expected_answers": ["Cabinet ECHO"], "evidence": [{"document_id": "fact-4", "quote": "Atlas storage location is Cabinet ECHO."}]}
+{"question_id": "q-005", "answerable": true, "expected_answers": ["Nora"], "evidence": [{"document_id": "fact-5", "quote": "Birch support owner is Nora."}]}
+{"question_id": "q-006", "answerable": true, "expected_answers": ["21 days"], "evidence": [{"document_id": "fact-6", "quote": "Cedar backup retention is 21 days."}]}
+{"question_id": "q-007", "answerable": true, "expected_answers": ["7443"], "evidence": [{"document_id": "fact-7", "quote": "Delta service port is 7443."}]}
+{"question_id": "q-008", "answerable": true, "expected_answers": ["EMBER9"], "evidence": [{"document_id": "fact-8", "quote": "Ember release code is EMBER9."}]}
+{"question_id": "q-009", "answerable": true, "expected_answers": ["TORQUE6"], "evidence": [{"document_id": "fact-9", "quote": "Fjord inspection tool is TORQUE6."}]}
+{"question_id": "q-010", "answerable": true, "expected_answers": ["ORBIT"], "evidence": [{"document_id": "harbor-policy", "quote": "The harbor service team is ORBIT."}]}
+{"question_id": "q-011", "answerable": false, "expected_answers": [], "evidence": []}
+{"question_id": "q-012", "answerable": false, "expected_answers": [], "evidence": []}
