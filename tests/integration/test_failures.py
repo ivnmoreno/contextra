@@ -20,10 +20,12 @@ def test_categories_continuation_and_fatal_auth(category: str) -> None:
     outcomes = rows(result)
     assert result.run["status"] == "partial"
     assert outcomes[0]["failure_category"] == category
-    if category == "authentication":
+    fatal = category in ("authentication", "access_denied")
+    if fatal:
         assert len(provider.calls) == 1
         assert all(
-            o["status"] == "skipped" and o["reason"] == "aborted after authentication failure"
+            o["status"] == "skipped"
+            and o["reason"] == f"aborted after {category.replace('_', ' ')} failure"
             for o in outcomes[1:]
         )
     else:

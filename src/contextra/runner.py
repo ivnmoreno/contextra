@@ -85,6 +85,7 @@ def _execute(
     started_at = _utc()
     preparation: dict[str, Json] = {}
     stop: str | None = None
+    fatal_category = "authentication"
     for strategy in strategies:
         start = clock()
         try:
@@ -123,7 +124,7 @@ def _execute(
         for strategy in strategies:
             status = stop or "completed"
             reason: str | None = (
-                "aborted after authentication failure"
+                f"aborted after {fatal_category.replace('_', ' ')} failure"
                 if stop == "skipped"
                 else "run interrupted"
                 if stop
@@ -205,10 +206,12 @@ def _execute(
                             )
                 except ProviderError as error:
                     status, category = "failed", error.category
-                    reason = f"provider {category}"
+                    reason = f"provider {category}" + (
+                        f" ({error.diagnostic})" if error.diagnostic else ""
+                    )
                     answer, usage = error.response_text, error.usage
-                    if category == "authentication":
-                        stop = "skipped"
+                    if category in ("authentication", "access_denied"):
+                        stop, fatal_category = "skipped", category
                 except KeyboardInterrupt:
                     status, reason, stop = "interrupted", "execution interrupted", "interrupted"
                 finally:

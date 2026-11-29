@@ -13,6 +13,7 @@ from .retrieval import tokenize
 CATEGORIES = (
     "timeout",
     "authentication",
+    "access_denied",
     "rate_limit",
     "context_limit",
     "provider_error",
@@ -102,13 +103,19 @@ class GenerationResponse:
 
 class ProviderError(ContextraError):
     def __init__(
-        self, category: str, *, usage: Usage | None = None, response_text: str | None = None
+        self,
+        category: str,
+        *,
+        usage: Usage | None = None,
+        response_text: str | None = None,
+        diagnostic: str | None = None,
     ) -> None:
         if category not in CATEGORIES:
             raise ValueError("unknown provider error category")
         self.category = category
         self.usage = usage
         self.response_text = response_text
+        self.diagnostic = diagnostic[:120] if diagnostic else None
         super().__init__(f"provider {category}")
 
 

@@ -2,10 +2,12 @@
 
 import http.client
 import os
+import re
 import ssl
 import urllib.error
 import urllib.request
 from dataclasses import dataclass
+from importlib.metadata import PackageNotFoundError, version
 from typing import IO
 
 from .jsonio import Json, as_array, as_object, as_string, canonical, loads
@@ -20,6 +22,27 @@ from .providers import (
 )
 
 RESPONSE_LIMIT = 1_048_576
+_CODE = re.compile(r"[A-Za-z0-9_.-]{1,64}")
+_CLOUDFLARE = re.compile(rb"error code:\s*(\d{3,6})", re.IGNORECASE)
+
+
+def user_agent() -> str:
+    try:
+        return f"Contextra/{version('contextra')}"
+    except PackageNotFoundError:
+        return "Contextra/unknown"
+
+
+def _error_code(raw: bytes, data: dict[str, Json], key: str | None = None) -> str | None:
+    """Return a short provider error code; never message text or request content."""
+    detail = data.get("error")
+    code = detail.get("code") if isinstance(detail, dict) else None
+    if type(code) is int:
+        code = str(code)
+    if isinstance(code, str) and _CODE.fullmatch(code) and not (key and key in code):
+        return code
+    found = _CLOUDFLARE.search(raw[:1024])
+    return found.group(1).decode() if found else None
 
 
 def authorize(identity: ProviderIdentity) -> str | None:
@@ -99,7 +122,11 @@ class OpenAICompatibleProvider:
         }
         if request.seed is not None:
             body["seed"] = request.seed
-        headers = {"Content-Type": "application/json"}
+        headers = {
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+            "User-Agent": user_agent(),
+        }
         if key is not None:
             headers["Authorization"] = "Bearer " + key
         assert self.identity.endpoint is not None
@@ -121,12 +148,18 @@ class OpenAICompatibleProvider:
             except urllib.error.HTTPError as error:
                 with error:
                     try:
-                        data = _payload(error.read(RESPONSE_LIMIT + 1))
-                    except (ValueError, TimeoutError, OSError):
+                        raw = error.read(RESPONSE_LIMIT + 1)
+                    except (TimeoutError, OSError):
+                        raw = b""
+                    try:
+                        data = _payload(raw)
+                    except ValueError:
                         data = {}
                 category = (
                     "authentication"
-                    if error.code in (401, 403)
+                    if error.code == 401
+                    else "access_denied"
+                    if error.code == 403
                     else "rate_limit"
                     if error.code == 429
                     else "provider_error"
@@ -146,7 +179,9 @@ class OpenAICompatibleProvider:
                         )
                     ):
                         category = "context_limit"
-                raise ProviderError(category, usage=_usage(data)) from None
+                code = _error_code(raw, data, key)
+                diagnostic = f"HTTP {error.code}" + (f", code {code}" if code else "")
+                raise ProviderError(category, usage=_usage(data), diagnostic=diagnostic) from None
             choice = as_object(as_array(data["choices"])[0])
             text = as_string(as_object(choice["message"])["content"])
             if key:
