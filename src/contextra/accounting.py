@@ -1,5 +1,7 @@
 """Token estimates and supplied-price component costs, independent of quality status."""
 
+import math
+
 from .jsonio import Json, as_number, as_object, as_string
 from .providers import Usage
 
@@ -130,7 +132,7 @@ def cost(
             excluded[component] = as_string(observation["reason"])
     if known and prices is not None:
         result["total"] = {
-            "value": as_number(sum(known)),
+            "value": as_number(math.fsum(known)),
             "currency": prices["currency"],
             "origin": "calculated_estimate",
             "completeness": "partial" if absent else "complete",

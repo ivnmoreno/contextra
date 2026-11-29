@@ -1,9 +1,10 @@
 """Immutable result snapshots, simple aggregates, strict persistence and fingerprints."""
 
+import math
 import re
 import statistics
 from collections import Counter
-from collections.abc import Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from types import MappingProxyType
@@ -28,6 +29,7 @@ from .jsonio import (
 
 STATUSES = ("completed", "failed", "incompatible", "skipped", "interrupted")
 OUTCOMES = ("correct", "incorrect", "justified_abstention", "unjustified_abstention")
+_FloatSum = Callable[[Iterable[float]], float]
 METHODS: Mapping[str, Json] = MappingProxyType(
     {
         "segmentation": "paragraph-v1",
@@ -165,9 +167,25 @@ def _timing(row: dict[str, Json], component: str) -> dict[str, Json]:
     return as_object(as_object(row["timings"])[component])
 
 
+def _generation_token_total(counts: list[int], legacy_sum: _FloatSum | None) -> int | float:
+    total = sum(counts)
+    if total <= 2**53:
+        # Preserve the historical JSON representation and fingerprint for exactly
+        # representable totals. Every intermediate count was exact in this range.
+        return float(total)
+    if legacy_sum is not None:
+        # Older writers summed float conversions of these integer counts.
+        return legacy_sum(map(float, counts))
+    return total
+
+
 def aggregate(
-    observations: list[dict[str, Json]], evaluations: list[dict[str, Json]]
+    observations: list[dict[str, Json]],
+    evaluations: list[dict[str, Json]],
+    *,
+    _legacy_sum: _FloatSum | None = None,
 ) -> dict[str, Json]:
+    sum_measurements = math.fsum if _legacy_sum is None else _legacy_sum
     by_pair = {_pair(e): e for e in evaluations}
     result: dict[str, Json] = {}
     for strategy_id in dict.fromkeys(as_string(o["strategy_id"]) for o in observations):
@@ -255,7 +273,9 @@ def aggregate(
             total = _metadata(rows, all_measured, f"sum(all measured {component})", "ms")
             total.update(
                 {
-                    "value": sum(as_number(_timing(o, component)["value"]) for o in all_measured),
+                    "value": sum_measurements(
+                        as_number(_timing(o, component)["value"]) for o in all_measured
+                    ),
                     "origin": "measured",
                 }
                 if all_measured
@@ -284,13 +304,13 @@ def aggregate(
                 else f"sum(known attempted {component} tokens) by origin",
                 "tokens",
             )
-            values_by_origin: dict[str, list[float]] = {"provider_reported": [], "estimated": []}
+            values_by_origin: dict[str, list[int]] = {"provider_reported": [], "estimated": []}
             for o in selected:
                 token = as_object(as_object(o["tokens"])[component])
-                values_by_origin[as_string(token["origin"])].append(as_number(token["value"]))
+                values_by_origin[as_string(token["origin"])].append(_count(token["value"]))
             for origin, amounts in values_by_origin.items():
                 meta[origin] = (
-                    sum(amounts)
+                    _generation_token_total(amounts, _legacy_sum)
                     if amounts
                     else missing("unavailable", "no observations from this origin")
                 )
@@ -354,7 +374,7 @@ def aggregate(
             cost_summary.update(
                 {
                     "value": as_number(
-                        sum(
+                        sum_measurements(
                             as_number(as_object(as_object(o["cost"])["total"])["value"])
                             for o in cost_rows
                         )
@@ -428,8 +448,10 @@ def aggregate_v2(
     preparation: dict[str, Json],
     prices: dict[str, Json] | None,
     fixture: bool,
+    *,
+    _legacy_sum: _FloatSum | None = None,
 ) -> dict[str, Json]:
-    result = aggregate(rows, evaluations)
+    result = aggregate(rows, evaluations, _legacy_sum=_legacy_sum)
     by_pair = {_pair(e): e for e in evaluations}
     for strategy, raw in result.items():
         group = as_object(raw)
@@ -899,6 +921,61 @@ def _validate_passage_coverage(
             raise ValueError("invalid coverage measurement")
 
 
+def _sequential_sum(values: Iterable[float]) -> float:
+    total = 0.0
+    for value in values:
+        total += value
+    return total
+
+
+def _neumaier_sum(values: Iterable[float]) -> float:
+    """Replay CPython 3.12's sum for the float inputs used by the old writer."""
+    total = correction = 0.0
+    for value in values:
+        updated = total + value
+        if abs(total) >= abs(value):
+            correction += (total - updated) + value
+        else:
+            correction += (value - updated) + total
+        total = updated
+    return total + correction if correction and math.isfinite(correction) else total
+
+
+def _validate_aggregates(
+    data: dict[str, Json],
+    rows: list[dict[str, Json]],
+    evaluations: list[dict[str, Json]],
+    config: dict[str, Json],
+    v2: bool,
+) -> None:
+    stored = canonical(data["aggregates"])
+    raw_prices = config.get("embedding_pricing")
+    # Allow only exact outcomes of the current and historical reductions on the
+    # retained inputs, in their original order. Replay changes only attempted
+    # duration sums, generation cost sums and legacy float token totals above 2**53.
+    # Means, coverage, counts and all metadata still have one exact expectation.
+    historical_sums: tuple[_FloatSum | None, ...] = (None, _sequential_sum, _neumaier_sum)
+    for legacy_sum in historical_sums:
+        try:
+            summary = (
+                aggregate_v2(
+                    rows,
+                    evaluations,
+                    as_object(data["embedding_preparation"]),
+                    as_object(raw_prices) if raw_prices is not None else None,
+                    as_object(data["embedding"]).get("fixture") is True,
+                    _legacy_sum=legacy_sum,
+                )
+                if v2
+                else aggregate(rows, evaluations, _legacy_sum=legacy_sum)
+            )
+        except OverflowError:
+            continue
+        if canonical(summary) == stored:
+            return
+    raise ValueError("aggregate mismatch")
+
+
 def load_result(path: str | Path) -> ExperimentResult:
     try:
         data = as_object(loads(Path(path).read_text(encoding="utf-8")))
@@ -949,7 +1026,8 @@ def load_result(path: str | Path) -> ExperimentResult:
             as_string(run[key])
         UUID(as_string(run["run_id"]))
         experiment = as_object(data["experiment"])
-        config_hash = fingerprint(as_object(experiment["effective_config"]))
+        config = as_object(experiment["effective_config"])
+        config_hash = fingerprint(config)
         if config_hash != experiment["config_fingerprint"]:
             raise ValueError("configuration identity mismatch")
         dataset = as_object(data["dataset"])
@@ -989,7 +1067,6 @@ def load_result(path: str | Path) -> ExperimentResult:
             raise ValueError("invalid observation/evaluation identities")
         if v2:
             question_ids = [as_string(q) for q in as_array(dataset["question_ids"])]
-            config = as_object(experiment["effective_config"])
             strategy_ids = [
                 as_string(v) for v in as_array(as_object(config["strategies"])["enabled"])
             ]
@@ -1056,22 +1133,12 @@ def load_result(path: str | Path) -> ExperimentResult:
             else "partial"
         )
         if v2:
-            config = as_object(experiment["effective_config"])
-            price = config.get("embedding_pricing")
             _validate_v2_embedding(data, rows, config)
-            summaries = aggregate_v2(
-                rows,
-                evaluations,
-                as_object(data["embedding_preparation"]),
-                as_object(price) if price is not None else None,
-                as_object(data["embedding"]).get("fixture") is True,
-            )
-        else:
-            summaries = aggregate(rows, evaluations)
-        if run["status"] != expected or summaries != data["aggregates"]:
-            raise ValueError("run status or aggregate mismatch")
+        if run["status"] != expected:
+            raise ValueError("run status mismatch")
         if deterministic_fingerprint(data) != data["deterministic_content_sha256"]:
             raise ValueError("deterministic fingerprint mismatch")
+        _validate_aggregates(data, rows, evaluations, config, v2)
         return ExperimentResult(canonical(data))
     except ResultError:
         raise
