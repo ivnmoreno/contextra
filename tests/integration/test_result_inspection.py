@@ -67,7 +67,7 @@ def test_bad_result_rejected(tmp_path: Path, change: str) -> None:
         ExperimentConfig.from_dict({"dataset": {"builtin": "reference-v1"}})
     ).to_dict()
     if change == "schema":
-        data["schema"] = "contextra.result/2"
+        data["schema"] = "contextra.result/99"
     elif change == "missing":
         data.pop("provider")
     elif change == "count":

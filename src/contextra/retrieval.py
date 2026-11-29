@@ -1,13 +1,12 @@
 """Deterministic paragraph-v1 / lexical-v1 BM25, independent of annotations."""
 
-import hashlib
 import math
 import re
 import unicodedata
 from collections import Counter
-from dataclasses import dataclass
 
-from .dataset import Corpus
+from .passages import Passage as Passage
+from .passages import segment as segment
 
 STOPWORDS = frozenset(
     (
@@ -23,39 +22,6 @@ def tokenize(text: str) -> tuple[str, ...]:
         for t in re.findall(r"\w+(?:[-_.]\w+)*", unicodedata.normalize("NFKC", text).casefold())
         if t not in STOPWORDS
     )
-
-
-@dataclass(frozen=True)
-class Passage:
-    document_id: str
-    position: int
-    char_start: int
-    char_end: int
-    text: str
-
-    @property
-    def passage_id(self) -> str:
-        return f"{self.document_id}#{self.position}"
-
-    @property
-    def sha256(self) -> str:
-        return hashlib.sha256(self.text.encode()).hexdigest()
-
-
-def segment(corpus: Corpus) -> tuple[Passage, ...]:
-    passages = []
-    for doc in corpus:
-        offset = 0
-        position = 0
-        for chunk in re.split(r"\r?\n[ \t]*\r?\n", doc.text):
-            start = doc.text.find(chunk, offset)
-            offset = start + len(chunk)
-            text = chunk.strip()
-            if text:
-                position += 1
-                left = start + len(chunk) - len(chunk.lstrip())
-                passages.append(Passage(doc.id, position, left, left + len(text), text))
-    return tuple(passages)
 
 
 def rank(passages: tuple[Passage, ...], question: str) -> tuple[tuple[Passage, float], ...]:
@@ -84,3 +50,26 @@ def rank(passages: tuple[Passage, ...], question: str) -> tuple[tuple[Passage, f
             scored.append((passage, round(score, 9), i))
     scored.sort(key=lambda value: (-value[1], value[2]))
     return tuple((p, score) for p, score, _ in scored)
+
+
+def normalize_vector(vector: tuple[float, ...]) -> tuple[float, ...]:
+    """Scale by the largest magnitude before taking the binary64 norm."""
+    scale = max(map(abs, vector))
+    scaled = tuple(value / scale for value in vector)
+    norm = math.sqrt(math.fsum(value * value for value in scaled))
+    return tuple(value / norm for value in scaled)
+
+
+def rank_dense(
+    passages: tuple[Passage, ...],
+    normalized_vectors: tuple[tuple[float, ...], ...],
+    query: tuple[float, ...],
+) -> tuple[tuple[Passage, float], ...]:
+    normalized_query = normalize_vector(query)
+    ranked = []
+    for passage, vector in zip(passages, normalized_vectors, strict=True):
+        score = math.fsum(a * b for a, b in zip(vector, normalized_query, strict=True))
+        ranked.append((passage, max(-1.0, min(1.0, score)) if score else 0.0))
+    # Python's stable sort retains corpus order for equal binary64 scores.
+    ranked.sort(key=lambda pair: -pair[1])
+    return tuple(ranked)

@@ -1,0 +1,51 @@
+schema_version = 1
+
+[dataset]
+builtin = "semantic-v1"
+
+[strategies]
+enabled = ["full_context", "lexical_rag", "dense_rag"]
+
+[rag]
+top_k = 3
+
+[generation]
+temperature = 0.0
+max_output_tokens = 256
+seed = 7
+
+[budget]
+context_window_tokens = 16384
+
+[provider]
+kind = "openai_compatible"
+
+[provider.openai_compatible]
+base_url = "https://model.example/v1"
+model = "replace-with-your-model"
+api_key_env = "CONTEXTRA_API_KEY"
+timeout_seconds = 60
+authorize_external_requests = false
+authorize_loopback_http = false
+
+[embedding]
+kind = "ollama"
+document_prefix = "search_document: "
+query_prefix = "search_query: "
+batch_size = 16
+
+[embedding.ollama]
+# Start your local Ollama service and pull nomic-embed-text:latest before running.
+# Use a loopback IP literal and enable the options in an authorized local copy.
+base_url = "http://127.0.0.1:11434"
+model = "nomic-embed-text:latest"
+timeout_seconds = 60
+authorize_external_requests = false
+authorize_loopback_http = false
+# api_key_env = "CONTEXTRA_OLLAMA_API_KEY"
+
+[output]
+retain_delivered_context = false
+
+# Add [embedding_pricing] only if a price applies to the model and workload.
+# Supply pricing_id, currency and embedding_per_million_tokens.

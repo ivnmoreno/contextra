@@ -18,6 +18,9 @@ from .jsonio import (
     loads,
     nonempty,
 )
+from .passages import segment
+
+BUILTIN_DATASETS = ("reference-v1", "semantic-v1")
 
 
 class DatasetError(ContextraError):
@@ -91,6 +94,13 @@ Corpus = tuple[Document, ...]
 class Evidence:
     document_id: str
     quote: str
+    passage_id: str | None = None
+
+    def to_dict(self) -> dict[str, Json]:
+        data: dict[str, Json] = {"document_id": self.document_id, "quote": self.quote}
+        if self.passage_id is not None:
+            data["passage_id"] = self.passage_id
+        return data
 
 
 @dataclass(frozen=True)
@@ -99,11 +109,14 @@ class QuestionAnnotation:
     answerable: bool
     expected_answers: tuple[str, ...]
     evidence: tuple[Evidence, ...]
+    category: str | None = None
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "expected_answers", tuple(self.expected_answers))
         object.__setattr__(self, "evidence", tuple(self.evidence))
         nonempty(self.question_id)
+        if self.category is not None:
+            nonempty(self.category)
         for answer in self.expected_answers:
             nonempty(answer)
         if type(self.answerable) is not bool:
@@ -116,12 +129,15 @@ class QuestionAnnotation:
             raise ValueError("empty evidence quote")
 
     def to_dict(self) -> dict[str, Json]:
-        return {
+        data: dict[str, Json] = {
             "question_id": self.question_id,
             "answerable": self.answerable,
             "expected_answers": list(self.expected_answers),
-            "evidence": [{"document_id": e.document_id, "quote": e.quote} for e in self.evidence],
+            "evidence": [e.to_dict() for e in self.evidence],
         }
+        if self.category is not None:
+            data["category"] = self.category
+        return data
 
 
 Annotations = tuple[QuestionAnnotation, ...]
@@ -157,12 +173,27 @@ class Dataset:
             raise DatasetError("duplicate document/question identifiers")
         if len(set(annotation_ids)) != len(annotation_ids) or set(annotation_ids) != set(questions):
             raise DatasetError("missing, duplicate or unknown question annotations")
+        schema = self.manifest.to_dict()["schema_version"]
+        if type(schema) is not int or schema not in (1, 2):
+            raise DatasetError("unsupported schema_version")
+        passages = {p.passage_id: p for p in segment(self.corpus)} if schema == 2 else {}
         documents = {d.id: d.text for d in self.corpus}
         for annotation in self.annotations:
+            if schema == 2 and annotation.category is None:
+                raise DatasetError("schema-2 annotation requires category")
+            if schema == 1 and annotation.category is not None:
+                raise DatasetError("category requires dataset schema 2")
             for e in annotation.evidence:
-                if e.document_id not in documents or " ".join(e.quote.split()) not in " ".join(
-                    documents[e.document_id].split()
-                ):
+                if schema == 2:
+                    passage = passages.get(e.passage_id or "")
+                    if passage is None or passage.document_id != e.document_id:
+                        raise DatasetError("invalid evidence passage reference")
+                    text = passage.text
+                else:
+                    if e.passage_id is not None:
+                        raise DatasetError("passage_id requires dataset schema 2")
+                    text = documents.get(e.document_id, "")
+                if " ".join(e.quote.split()) not in " ".join(text.split()):
                     raise DatasetError("missing evidence document or quote not found")
 
     @property
@@ -219,7 +250,8 @@ def load_dataset(path: str | Path) -> Dataset:
                 "files",
             },
         )
-        if type(manifest["schema_version"]) is not int or manifest["schema_version"] != 1:
+        schema = manifest["schema_version"]
+        if type(schema) is not int or schema not in (1, 2):
             raise ValueError("unsupported schema_version")
         for key in manifest.keys() - {"schema_version", "files"}:
             nonempty(manifest[key])
@@ -266,12 +298,26 @@ def load_dataset(path: str | Path) -> Dataset:
                     question_ids.add(q.id)
                     questions.append(q)
                 else:
-                    fields(record, {"question_id", "answerable", "expected_answers", "evidence"})
+                    required = {"question_id", "answerable", "expected_answers", "evidence"}
+                    if schema == 2:
+                        required.add("category")
+                    fields(record, required)
                     evidence = []
                     for raw in as_array(record["evidence"]):
                         e = as_object(raw)
-                        fields(e, {"document_id", "quote"})
-                        evidence.append(Evidence(nonempty(e["document_id"]), nonempty(e["quote"])))
+                        fields(
+                            e,
+                            {"document_id", "quote", "passage_id"}
+                            if schema == 2
+                            else {"document_id", "quote"},
+                        )
+                        evidence.append(
+                            Evidence(
+                                nonempty(e["document_id"]),
+                                nonempty(e["quote"]),
+                                nonempty(e["passage_id"]) if schema == 2 else None,
+                            )
+                        )
                     answerable = record["answerable"]
                     if type(answerable) is not bool:
                         raise ValueError("answerable must be boolean")
@@ -280,6 +326,7 @@ def load_dataset(path: str | Path) -> Dataset:
                         answerable,
                         tuple(as_string(v) for v in as_array(record["expected_answers"])),
                         tuple(evidence),
+                        nonempty(record["category"]) if schema == 2 else None,
                     )
                     if annotation.question_id in annotation_ids:
                         raise ValueError("duplicate annotation")
@@ -314,7 +361,7 @@ def load_dataset(path: str | Path) -> Dataset:
 
 
 def load_builtin_dataset(name: str = "reference-v1") -> Dataset:
-    if name != "reference-v1":
-        raise DatasetError("unknown builtin dataset")
+    if name not in BUILTIN_DATASETS:
+        raise DatasetError("unknown builtin dataset; available: " + ", ".join(BUILTIN_DATASETS))
     with as_file(files("contextra").joinpath("data", name)) as path:
         return load_dataset(path)

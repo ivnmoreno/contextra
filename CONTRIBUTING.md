@@ -10,9 +10,9 @@ python -m venv .venv
 Run focused tests during development. At feature acceptance run:
 
 ```bash
-.venv/bin/ruff format --check src tests examples/offline_demo.py
-.venv/bin/ruff check src tests examples/offline_demo.py
-.venv/bin/mypy --strict src tests examples/offline_demo.py
+.venv/bin/ruff format --check src tests examples/offline_demo.py examples/dense_offline_demo.py
+.venv/bin/ruff check src tests examples/offline_demo.py examples/dense_offline_demo.py
+.venv/bin/mypy --strict src tests examples/offline_demo.py examples/dense_offline_demo.py
 .venv/bin/pytest --cov=contextra --cov-branch --cov-fail-under=85
 ```
 

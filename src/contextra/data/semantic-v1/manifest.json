@@ -1,0 +1,15 @@
+{
+  "schema_version": 2,
+  "dataset_id": "semantic-v1",
+  "version": "1.0.0",
+  "title": "Fictional estuary operations handbook",
+  "description": "Twenty English questions on station procedures, with paraphrases, identifiers, near-match distractors and passage-level evidence.",
+  "license": "Apache-2.0",
+  "provenance": "Original fictional work written for Contextra. No third-party text.",
+  "language": "en",
+  "files": {
+    "documents": "documents.jsonl",
+    "questions": "questions.jsonl",
+    "annotations": "annotations.jsonl"
+  }
+}

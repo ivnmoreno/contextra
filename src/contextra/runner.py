@@ -9,22 +9,39 @@ from pathlib import Path
 from typing import TextIO
 from uuid import uuid4
 
-from .accounting import ESTIMATOR, cost, measured, missing, prompt_estimate, token_measurements
-from .config import ConfigError, ExperimentConfig, make_strategies, resolve_provider
+from .accounting import (
+    ESTIMATOR,
+    cost,
+    embedding_cost,
+    measured,
+    missing,
+    prompt_estimate,
+    token_measurements,
+)
+from .config import (
+    ConfigError,
+    ExperimentConfig,
+    make_strategies,
+    resolve_embedding,
+    resolve_provider,
+)
 from .dataset import Dataset, load_builtin_dataset, load_dataset
+from .embeddings import EmbeddingError, EmbeddingProvider
 from .evaluation import evaluate
 from .jsonio import Json, as_number, as_object, as_string, canonical, fingerprint
+from .openai_compat import authorize
+from .passages import segment
 from .providers import GenerationRequest, GenerationResponse, Provider, ProviderError, Usage
 from .results import (
     LIMITATIONS,
     METHODS,
     ExperimentResult,
-    aggregate,
+    aggregate_v2,
     deterministic_fingerprint,
     reserve_output,
     save_reserved,
 )
-from .strategies import ContextResult, Strategy, render_user
+from .strategies import ContextResult, DenseRAG, Strategy, render_user
 
 
 def _utc() -> str:
@@ -37,6 +54,7 @@ def run_experiment(
     dataset: Dataset | None = None,
     provider: Provider | None = None,
     strategies: Sequence[Strategy] | None = None,
+    embedding_provider: EmbeddingProvider | None = None,
     output_dir: Path | None = None,
     clock: Callable[[], int] = time.perf_counter_ns,
 ) -> ExperimentResult:
@@ -44,28 +62,58 @@ def run_experiment(
     dataset = (
         dataset
         if dataset is not None
-        else (load_dataset(config.dataset_path) if config.dataset_path else load_builtin_dataset())
+        else (
+            load_dataset(config.dataset_path)
+            if config.dataset_path
+            else load_builtin_dataset(as_string(config.table("dataset")["builtin"]))
+        )
     )
     dataset.validate()
     provider = resolve_provider(config, provider)
-    strategies = tuple(strategies) if strategies is not None else make_strategies(config, clock)
+    provided = tuple(strategies) if strategies is not None else None
+    supplied_dense = next((s for s in provided or () if isinstance(s, DenseRAG)), None)
+    if supplied_dense is not None:
+        if embedding_provider is not None and supplied_dense.provider is not embedding_provider:
+            raise ConfigError("Dense strategy and embedding_provider must use the same provider")
+        embedding_provider = supplied_dense.provider
+    generation_secret = (
+        authorize(config.provider_identity)
+        if "dense_rag" in config.strategies and config.provider_identity.kind != "offline"
+        else None
+    )
+    embedding_provider, embedding_secret = resolve_embedding(
+        config, embedding_provider, generation_secret
+    )
+    strategies = (
+        provided if provided is not None else make_strategies(config, clock, embedding_provider)
+    )
+    dense = next((s for s in strategies if isinstance(s, DenseRAG)), None)
+    if "dense_rag" in config.strategies and dense is None:
+        raise ConfigError("dense_rag requires a DenseRAG strategy")
     if tuple(s.strategy_id for s in strategies) != config.strategies:
         raise ConfigError("actual strategy order/identities differ from effective configuration")
     descriptions = [s.describe() for s in strategies]
     for description in descriptions:
         canonical(description)
         if (
-            description.get("strategy") == "lexical_rag"
+            description.get("strategy") in ("lexical_rag", "dense_rag")
             and description.get("top_k") != config.table("rag")["top_k"]
         ):
             raise ConfigError("actual retrieval settings differ from effective configuration")
     run_id = str(uuid4())
     reserved = reserve_output(Path(output_dir), run_id) if output_dir is not None else None
     try:
+        if dense is not None:
+            dense.configure_run(
+                config.embedding_identity,
+                tuple(value for value in (embedding_secret, generation_secret) if value),
+            )
         return _execute(
-            config, dataset, provider, strategies, descriptions, run_id, reserved, clock
+            config, dataset, provider, strategies, descriptions, run_id, reserved, clock, dense
         )
     finally:
+        if dense is not None:
+            dense.release()
         if reserved is not None:
             for stream in reserved[1:]:
                 if not stream.closed:
@@ -81,15 +129,26 @@ def _execute(
     run_id: str,
     reserved: tuple[Path, "TextIO", "TextIO"] | None,
     clock: Callable[[], int],
+    dense: DenseRAG | None,
 ) -> ExperimentResult:
     started_at = _utc()
+    question_ids = [q.id for q in dataset.questions]
+    manifest = dataset.manifest.to_dict()
+    passage_evidence = manifest["schema_version"] == 2
+    passages = {p.passage_id: p for p in segment(dataset.corpus)} if passage_evidence else {}
     preparation: dict[str, Json] = {}
     stop: str | None = None
     fatal_category = "authentication"
+    dense_fatal: str | None = None
+    prep_error: EmbeddingError | None = None
     for strategy in strategies:
         start = clock()
         try:
             strategy.prepare(dataset.corpus)
+        except EmbeddingError as error:
+            if strategy is not dense:
+                raise
+            prep_error = error
         except KeyboardInterrupt:
             stop = "interrupted"
         finally:
@@ -117,6 +176,9 @@ def _execute(
     prices = as_object(price_value) if price_value is not None else None
     annotations = {a.question_id: a for a in dataset.annotations}
     source_documents = {d.id: d.text for d in dataset.corpus}
+    raw_embedding_prices = config.effective_config().get("embedding_pricing")
+    embedding_prices = as_object(raw_embedding_prices) if raw_embedding_prices is not None else None
+    embedding_offline = dense is not None and dense.identity.kind == "offline"
     observations: list[dict[str, Json]] = []
     evaluations: list[dict[str, Json]] = []
     offline = provider.identity.kind == "offline"
@@ -131,6 +193,18 @@ def _execute(
                 else None
             )
             category: str | None = None
+            failure_stage: str | None = None
+            dense_row = dense if strategy is dense else None
+            if dense_row is not None:
+                dense_row.reset_query()
+                if stop is None and dense_fatal is not None:
+                    status = "skipped"
+                    reason = f"aborted after embedding {dense_fatal.replace('_', ' ')} failure"
+                elif stop is None and prep_error is not None:
+                    status, category, reason = "failed", prep_error.category, str(prep_error)
+                    failure_stage = "corpus_embedding"
+                    if category in ("authentication", "access_denied"):
+                        dense_fatal = category
             context: ContextResult | None = None
             answer: str | None = None
             usage: Usage | None = None
@@ -148,7 +222,7 @@ def _execute(
                 for name in ("end_to_end_ms", "retrieval_ms", "generation_ms")
             }
             budget: dict[str, Json] = missing("not_applicable", "prompt not built")
-            if stop is None:
+            if status == "completed":
                 start = clock()
                 try:
                     context = strategy.build_context(question)
@@ -204,8 +278,17 @@ def _execute(
                             timings["generation_ms"] = measured(
                                 (clock() - generation_start) / 1_000_000
                             )
+                except EmbeddingError as error:
+                    if dense_row is None:
+                        raise
+                    status, category, reason = "failed", error.category, str(error)
+                    failure_stage = "query_embedding"
+                    if category in ("authentication", "access_denied"):
+                        dense_fatal = category
                 except ProviderError as error:
                     status, category = "failed", error.category
+                    if attempted:
+                        failure_stage = "generation"
                     reason = f"provider {category}" + (
                         f" ({error.diagnostic})" if error.diagnostic else ""
                     )
@@ -247,6 +330,38 @@ def _execute(
                 "tokens": tokens,
                 "cost": cost(tokens, prices, attempted, offline),
             }
+            if dense_row is not None:
+                query = dense_row.query
+                query_tokens = query.tokens
+                query_cost = embedding_cost(query_tokens, embedding_prices, embedding_offline)
+                timings["query_embedding_ms"] = (
+                    measured(context.query_embedding_ms)
+                    if context is not None and context.query_embedding_ms is not None
+                    else query.timing
+                )
+                timings["similarity_search_ms"] = (
+                    measured(dense_row.search_ms)
+                    if dense_row.search_ms is not None
+                    else missing("unavailable", "similarity search did not start")
+                )
+                row["embedding"] = {
+                    "attempted": query.attempted,
+                    "completed": dense_row.query_vector_sha256 is not None,
+                    "tokens": query_tokens,
+                    "cost": query_cost,
+                    "identity_ref": "embedding",
+                    "query_vector_sha256": dense_row.query_vector_sha256
+                    or missing("unavailable", "query vector not available"),
+                }
+                as_object(as_object(row["cost"])["excluded"])["embeddings"] = (
+                    "reported separately from generation"
+                )
+                if context is None:
+                    row["trace"] = missing("unavailable", reason or "ranking did not complete")
+            else:
+                row["embedding"] = missing("not_applicable", "strategy does not use embeddings")
+            if failure_stage is not None:
+                row["failure_stage"] = failure_stage
             if answer is not None:
                 row["answer"] = answer
             if reason is not None:
@@ -254,7 +369,15 @@ def _execute(
             if category is not None:
                 row["failure_category"] = category
             observations.append(row)
-            evaluation = evaluate(status, answer, annotations[question.id], delivered, attempted)
+            evaluation = evaluate(
+                status,
+                answer,
+                annotations[question.id],
+                delivered,
+                attempted,
+                delivered_segments=context.segments if context else (),
+                passages=passages if passage_evidence else None,
+            )
             evaluation["question_id"] = question.id
             evaluation["strategy_id"] = strategy.strategy_id
             evaluations.append(evaluation)
@@ -266,7 +389,6 @@ def _execute(
         if statuses == {"completed"}
         else "partial"
     )
-    manifest = dataset.manifest.to_dict()
     provider_data = provider.identity.to_dict()
     experiment: dict[str, Json] = {
         "config_fingerprint": config.fingerprint(),
@@ -280,17 +402,74 @@ def _execute(
             "RAG-only paragraph preparation",
         ],
     }
-    experiment["experiment_fingerprint"] = fingerprint(
-        {
-            "dataset_fingerprint": dataset.fingerprint,
-            "config_fingerprint": config.fingerprint(),
-            "contextra_version": version("contextra"),
-            "methods": dict(METHODS),
-            "provider": provider_data,
+    if passage_evidence:
+        as_object(experiment["methods"])["evidence_coverage"] = "doc-passage-v1"
+    embedding: dict[str, Json] = missing("not_applicable", "Dense RAG not configured")
+    embedding_preparation: dict[str, Json] = embedding
+    embedding_timings: dict[str, Json] = embedding
+    identity_payload: dict[str, Json] = {
+        "dataset_fingerprint": dataset.fingerprint,
+        "config_fingerprint": config.fingerprint(),
+        "contextra_version": version("contextra"),
+        "methods": experiment["methods"],
+        "provider": provider_data,
+    }
+    if dense is not None:
+        unavailable = missing("unavailable", "not reported by embedding provider")
+        resolved = dense.resolved_identity if dense.preparation.items_completed else None
+        embedding = (
+            dense.provider.identity.to_dict()
+            | dense.describe()
+            | {
+                "resolved_model": resolved.model if resolved else unavailable,
+                "digest": resolved.digest if resolved and resolved.digest else unavailable,
+                "version": resolved.version if resolved and resolved.version else unavailable,
+                "tokenizer": resolved.tokenizer if resolved and resolved.tokenizer else unavailable,
+                "dimension": dense.dimension if resolved is not None else unavailable,
+            }
+        )
+        work = dense.preparation
+        prep_tokens = work.tokens
+        embedding_preparation = {
+            "status": "failed"
+            if prep_error
+            else (
+                "completed"
+                if dense.corpus_vector_sha256 is not None
+                else ("interrupted" if dense.segmentation_ms is not None else "skipped")
+            ),
+            "attempted": work.attempted,
+            "batches_attempted": len(work.batches),
+            "batches_completed": work.batches_completed,
+            "items_attempted": work.items_attempted,
+            "items_completed": work.items_completed,
+            "tokens": prep_tokens,
+            "cost": embedding_cost(prep_tokens, embedding_prices, embedding_offline),
+            "corpus_vector_sha256": dense.corpus_vector_sha256
+            or missing("unavailable", "corpus index preparation did not complete"),
         }
-    )
+        if prep_error is not None:
+            embedding_preparation["failure_category"] = prep_error.category
+            embedding_preparation["reason"] = str(prep_error)
+        elif dense.corpus_vector_sha256 is None:
+            embedding_preparation["reason"] = "run interrupted during or before Dense preparation"
+        embedding_timings = {
+            "segmentation_ms": measured(dense.segmentation_ms)
+            if dense.segmentation_ms is not None
+            else missing("unavailable", "segmentation did not start"),
+            "corpus_embedding_ms": work.timing,
+        }
+        identity_payload["embedding"] = embedding
+        experiment["strategy_differences"] = [
+            "Full Context delivers all documents; BM25 selects positive-scoring passages "
+            "and Dense RAG ranks all passages, including zero and negative similarities.",
+            "Both RAG strategies use paragraph-v1, shared top-k and the same passage blocks.",
+            "Dense RAG prepares corpus embeddings once and embeds each query separately.",
+            "Generation settings, instructions, budget and evaluation rules are shared.",
+        ]
+    experiment["experiment_fingerprint"] = fingerprint(identity_payload)
     data: dict[str, Json] = {
-        "schema": "contextra.result/1",
+        "schema": "contextra.result/2",
         "run": {
             "run_id": run_id,
             "status": run_status,
@@ -307,6 +486,7 @@ def _execute(
             "fingerprint": dataset.fingerprint,
             "license": manifest["license"],
             "language": manifest["language"],
+            "question_ids": list[Json](question_ids),
         },
         "provider": provider_data,
         "retention": {
@@ -316,11 +496,17 @@ def _execute(
             else "references_only",
             "evaluator_reference_data": True,
             "credentials": False,
+            "embedding_vectors": False,
         },
         "strategy_preparation_ms": preparation,
+        "embedding": embedding,
+        "embedding_preparation": embedding_preparation,
+        "embedding_preparation_timings": embedding_timings,
         "observations": list[Json](observations),
         "evaluation": list[Json](evaluations),
-        "aggregates": aggregate(observations, evaluations),
+        "aggregates": aggregate_v2(
+            observations, evaluations, embedding_preparation, embedding_prices, embedding_offline
+        ),
         "limitations": list(LIMITATIONS),
     }
     data["deterministic_content_sha256"] = deterministic_fingerprint(data)
