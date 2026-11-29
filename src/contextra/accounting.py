@@ -1,5 +1,7 @@
 """Token estimates and supplied-price component costs, independent of quality status."""
 
+import math
+
 from .jsonio import Json, as_number, as_object, as_string
 from .providers import Usage
 
@@ -130,7 +132,7 @@ def cost(
             excluded[component] = as_string(observation["reason"])
     if known and prices is not None:
         result["total"] = {
-            "value": as_number(sum(known)),
+            "value": as_number(math.fsum(known)),
             "currency": prices["currency"],
             "origin": "calculated_estimate",
             "completeness": "partial" if absent else "complete",
@@ -141,3 +143,90 @@ def cost(
             "unavailable" if attempted else "not_applicable", "no known applicable cost components"
         )
     return result
+
+
+def embedding_tokens(
+    inputs: tuple[str, ...], reported: int | None, offline: bool
+) -> dict[str, Json]:
+    """An attempted embedding batch, counted separately from generation."""
+    if reported is not None and not offline:
+        return {
+            "value": reported,
+            "origin": "provider_reported",
+            "source": "endpoint",
+            "unit": "tokens",
+        }
+    return {
+        "value": sum(estimate(text) for text in inputs),
+        "origin": "estimated",
+        "method": ESTIMATOR,
+        "unit": "tokens",
+    }
+
+
+def sum_embedding_measurements(parts: list[dict[str, Json]]) -> dict[str, Json]:
+    origins: dict[str, int] = {}
+    unavailable = 0
+    for part in parts:
+        origin = as_string(part["origin"])
+        if origin == "not_applicable":
+            continue
+        if "value" not in part:
+            unavailable += int(as_number(part.get("unavailable_components", 1)))
+            continue
+        by_origin = as_object(part.get("by_origin", {origin: part["value"]}))
+        for name, value in by_origin.items():
+            if type(value) is not int or value < 0:
+                raise ValueError("invalid embedding token total")
+            origins[name] = origins.get(name, 0) + value
+        unavailable += int(as_number(part.get("unavailable_components", 0)))
+    if not origins:
+        if unavailable:
+            return missing("unavailable", "no known token count") | {
+                "unavailable_components": unavailable
+            }
+        return missing("not_applicable", "no embedding request attempted")
+    total: dict[str, Json] = {
+        "origin": next(iter(origins)) if len(origins) == 1 else "mixed",
+        "value": sum(origins.values()),
+        "unit": "tokens",
+        "by_origin": dict[str, Json](origins),
+        "unavailable_components": unavailable,
+        "completeness": "partial" if unavailable else "complete",
+    }
+    if "estimated" in origins:
+        total["method"] = ESTIMATOR
+    if "provider_reported" in origins:
+        total["source"] = "endpoint"
+    return total
+
+
+def embedding_cost(
+    tokens: dict[str, Json], prices: dict[str, Json] | None, offline: bool
+) -> dict[str, Json]:
+    if tokens["origin"] == "not_applicable":
+        return missing("not_applicable", "no embedding request attempted")
+    if prices is None:
+        return missing("unavailable", "no embedding price configured")
+    if "value" not in tokens:
+        return missing("unavailable", "embedding token count unavailable")
+    try:
+        value = as_number(
+            as_number(tokens["value"])
+            / 1_000_000
+            * as_number(prices["embedding_per_million_tokens"])
+        )
+    except (OverflowError, ValueError):
+        return missing("unavailable", "cost calculation exceeds finite numeric range")
+    return {
+        "value": value,
+        "origin": "calculated_estimate",
+        "currency": prices["currency"],
+        "pricing_id": prices["pricing_id"],
+        "unit": "currency_per_million_tokens",
+        "rate_per_million_tokens": prices["embedding_per_million_tokens"],
+        "token_origin": tokens["origin"],
+        "labeling": "illustrative_offline" if offline else "calculated_from_supplied_pricing",
+        "completeness": tokens.get("completeness", "complete"),
+        "missing_components": tokens.get("unavailable_components", 0),
+    }

@@ -28,3 +28,14 @@ def test_segments_and_empty_cases() -> None:
     assert len(segment((Document("x", "cat\n\n \n\n"),))) == 1
     assert rank((), "cat") == ()
     assert rank(passages, "zebra") == ()
+
+
+def test_paragraph_offsets_and_identity_with_repeated_text() -> None:
+    corpus = (Document("x", "  same\r\n\t\r\n same  "), Document("y", "third"))
+    passages = segment(corpus)
+    assert [(p.passage_id, p.char_start, p.char_end) for p in passages] == [
+        ("x#1", 2, 6),
+        ("x#2", 12, 16),
+        ("y#1", 0, 5),
+    ]
+    assert passages[0].sha256 == passages[1].sha256

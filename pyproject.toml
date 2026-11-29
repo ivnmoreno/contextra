@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "contextra"
 version = "0.1.0"
-description = "Compare Full Context and lexical RAG on controlled workloads"
+description = "Compare Full Context, lexical RAG, and dense RAG on controlled workloads"
 readme = "README.md"
 requires-python = ">=3.11"
 license = "Apache-2.0"
@@ -23,7 +23,13 @@ where = ["src"]
 namespaces = false
 
 [tool.setuptools.package-data]
-contextra = ["py.typed", "data/reference-v1/*.json", "data/reference-v1/*.jsonl"]
+contextra = [
+    "py.typed",
+    "data/reference-v1/*.json",
+    "data/reference-v1/*.jsonl",
+    "data/semantic-v1/*.json",
+    "data/semantic-v1/*.jsonl",
+]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

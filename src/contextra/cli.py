@@ -25,6 +25,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     run = commands.add_parser("run", help="execute and persist a comparison")
     run.add_argument("config", type=Path)
     run.add_argument("--output-dir", required=True, type=Path)
+    run.add_argument("--builtin", help="override the configured dataset by built-in name")
     report = commands.add_parser("report", help="inspect a saved result without execution")
     report.add_argument("result", type=Path)
     for command in (validate, run, report):
@@ -49,7 +50,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         if args.command == "report":
             print(render_report(load_result(args.result)), end="")
             return 0
-        result = run_experiment(load_config(args.config), output_dir=args.output_dir)
+        config = load_config(args.config)
+        if args.builtin is not None:
+            config = config.with_builtin(args.builtin)
+        result = run_experiment(config, output_dir=args.output_dir)
         print(args.output_dir / as_string(result.run["run_id"]) / "report.md")
         print(render_report(result), end="")
         return 130 if result.run["status"] == "interrupted" else 0

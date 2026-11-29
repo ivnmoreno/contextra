@@ -1,0 +1,30 @@
+schema_version = 1
+
+[dataset]
+builtin = "semantic-v1"
+
+[strategies]
+enabled = ["full_context", "lexical_rag", "dense_rag"]
+
+[rag]
+top_k = 3
+
+[provider]
+kind = "offline"
+
+[embedding]
+kind = "offline"
+document_prefix = "search_document: "
+query_prefix = "search_query: "
+batch_size = 16
+
+[embedding.offline]
+model = "hash-bow-v1"
+
+[budget]
+context_window_tokens = 16384
+
+[generation]
+temperature = 0.0
+max_output_tokens = 256
+seed = 7

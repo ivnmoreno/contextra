@@ -1,0 +1,108 @@
+<svg width="1600" height="420" viewBox="0 0 1600 420" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="title desc">
+  <title id="title">Contextra Banner</title>
+  <desc id="desc">Contextra banner showing Full Context, Lexical RAG, and Dense RAG converging into controlled benchmarking.</desc>
+
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1600" y2="420" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0B1020"/>
+      <stop offset="50%" stop-color="#111A33"/>
+      <stop offset="100%" stop-color="#0A2540"/>
+    </linearGradient>
+
+    <linearGradient id="accentA" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#55C2FF"/>
+      <stop offset="100%" stop-color="#6F7BFF"/>
+    </linearGradient>
+
+    <linearGradient id="accentB" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#5EEAD4"/>
+      <stop offset="100%" stop-color="#14B8A6"/>
+    </linearGradient>
+
+    <linearGradient id="accentC" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#FDE68A"/>
+      <stop offset="100%" stop-color="#F59E0B"/>
+    </linearGradient>
+
+    <linearGradient id="panel" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.12"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.04"/>
+    </linearGradient>
+
+    <filter id="glow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="18" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+  </defs>
+
+  <rect width="1600" height="420" rx="28" fill="url(#bg)"/>
+
+  <circle cx="210" cy="85" r="150" fill="#3B82F6" opacity="0.08"/>
+  <circle cx="1440" cy="350" r="220" fill="#14B8A6" opacity="0.08"/>
+  <circle cx="1110" cy="80" r="120" fill="#F59E0B" opacity="0.06"/>
+
+  <text x="100" y="105" fill="#E5F0FF" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="54" font-weight="800">
+    Contextra
+  </text>
+  <text x="102" y="145" fill="#8FB4E8" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="20" font-weight="500">
+    Measure. Compare. Understand.
+  </text>
+  <text x="102" y="185" fill="#C9D8F0" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="19">
+    Scientifically credible benchmarking of Full Context, RAG, and Hybrid delivery strategies.
+  </text>
+
+  <!-- Left strategy cards -->
+  <g>
+    <rect x="94" y="240" width="250" height="90" rx="18" fill="url(#panel)" stroke="rgba(255,255,255,0.15)"/>
+    <rect x="112" y="258" width="10" height="52" rx="5" fill="url(#accentA)"/>
+    <text x="138" y="278" fill="#EAF3FF" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="23" font-weight="700">Full Context</text>
+    <text x="138" y="305" fill="#AFC6EA" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="16">Whole authorized corpus</text>
+  </g>
+
+  <g>
+    <rect x="380" y="240" width="250" height="90" rx="18" fill="url(#panel)" stroke="rgba(255,255,255,0.15)"/>
+    <rect x="398" y="258" width="10" height="52" rx="5" fill="url(#accentB)"/>
+    <text x="424" y="278" fill="#EAF3FF" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="23" font-weight="700">Lexical RAG</text>
+    <text x="424" y="305" fill="#AFC6EA" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="16">BM25 paragraph retrieval</text>
+  </g>
+
+  <g>
+    <rect x="666" y="240" width="250" height="90" rx="18" fill="url(#panel)" stroke="rgba(255,255,255,0.15)"/>
+    <rect x="684" y="258" width="10" height="52" rx="5" fill="url(#accentC)"/>
+    <text x="710" y="278" fill="#EAF3FF" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="23" font-weight="700">Dense RAG</text>
+    <text x="710" y="305" fill="#AFC6EA" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="16">Semantic vector retrieval</text>
+  </g>
+
+  <!-- Connector lines -->
+  <path d="M344 285 C420 285, 455 285, 520 285" stroke="#6FB6FF" stroke-width="3" opacity="0.5"/>
+  <path d="M630 285 C705 285, 740 285, 806 285" stroke="#5EEAD4" stroke-width="3" opacity="0.5"/>
+  <path d="M916 285 C1020 285, 1080 260, 1132 220" stroke="#FDE68A" stroke-width="3" opacity="0.55"/>
+
+  <!-- Main benchmark node -->
+  <g filter="url(#glow)">
+    <rect x="1110" y="150" width="370" height="150" rx="24" fill="url(#panel)" stroke="#7AA8E8" stroke-opacity="0.28"/>
+    <text x="1140" y="198" fill="#F3F8FF" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="28" font-weight="800">
+      Controlled Benchmarking
+    </text>
+    <text x="1140" y="230" fill="#C9D8F0" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="18">
+      Same dataset · Same questions · Same model
+    </text>
+    <text x="1140" y="258" fill="#C9D8F0" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="18">
+      Different evidence-delivery strategies
+    </text>
+
+    <g>
+      <rect x="1140" y="275" width="88" height="26" rx="13" fill="#17345E"/>
+      <text x="1158" y="293" fill="#D6E7FF" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="14" font-weight="600">Accuracy</text>
+
+      <rect x="1240" y="275" width="140" height="26" rx="13" fill="#143B39"/>
+      <text x="1254" y="293" fill="#D8FFF8" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="14" font-weight="600">Evidence Coverage</text>
+
+      <rect x="1390" y="275" width="72" height="26" rx="13" fill="#4B3208"/>
+      <text x="1405" y="293" fill="#FFF1C8" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="14" font-weight="600">Cost</text>
+    </g>
+  </g>
+</svg>

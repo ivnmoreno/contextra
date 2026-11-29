@@ -1,115 +1,1612 @@
-# Contextra
+<p align="center">
+  <img src="assets/banner.svg" alt="Contextra — Measure. Compare. Understand." width="100%" />
+</p>
 
-**Measure. Compare. Understand.**
+<h1 align="center">Contextra</h1>
 
-A Python library and CLI for controlled Full Context versus deterministic lexical
-RAG comparisons. Python 3.11+, Apache-2.0, no runtime dependencies.
+<p align="center">
+  <strong>Measure. Compare. Understand.</strong>
+</p>
 
-```bash
-python -m venv .venv
-.venv/bin/pip install -e '.[dev]'
-.venv/bin/contextra validate-dataset --builtin reference-v1
-.venv/bin/contextra run examples/offline-demo/config.toml --output-dir out
-.venv/bin/python examples/offline_demo.py
-.venv/bin/contextra report out/<run_id>/result.json
+<p align="center">
+  An open-source benchmarking engine for the controlled, reproducible,
+  and scientifically rigorous comparison of
+  <strong>Full Context</strong>,
+  <strong>Retrieval-Augmented Generation (RAG)</strong>,
+  and <strong>Hybrid knowledge-delivery architectures</strong>.
+</p>
+
+<p align="center">
+  <a href="https://github.com/ivnmoreno/contextra/actions/workflows/ci.yml">
+    <img src="https://github.com/ivnmoreno/contextra/actions/workflows/ci.yml/badge.svg" alt="Continuous Integration" />
+  </a>
+  <a href="https://www.python.org/downloads/">
+    <img src="https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white" alt="Python 3.11+" />
+  </a>
+  <a href="LICENSE">
+    <img src="https://img.shields.io/badge/License-Apache%202.0-2EA44F?logo=apache&logoColor=white" alt="Apache 2.0 License" />
+  </a>
+  <a href="pyproject.toml">
+    <img src="https://img.shields.io/badge/Version-0.1.0-2563EB" alt="Version 0.1.0" />
+  </a>
+  <a href="pyproject.toml">
+    <img src="https://img.shields.io/badge/Runtime%20Dependencies-0-0D9488" alt="Zero Python Runtime Dependencies" />
+  </a>
+</p>
+
+<p align="center">
+  <a href="https://docs.astral.sh/ruff/">
+    <img src="https://img.shields.io/badge/Code%20Quality-Ruff-D7FF64?logo=ruff&logoColor=black" alt="Ruff" />
+  </a>
+  <a href="https://mypy-lang.org/">
+    <img src="https://img.shields.io/badge/Type%20Checking-Strict%20mypy-2A6DB2" alt="Strict mypy" />
+  </a>
+  <a href="CONTRIBUTING.md">
+    <img src="https://img.shields.io/badge/Coverage%20Gate-%E2%89%A585%25-0D9488" alt="Minimum 85% Branch-Aware Coverage" />
+  </a>
+  <a href="https://docs.pytest.org/">
+    <img src="https://img.shields.io/badge/Testing-pytest-0A9EDC?logo=pytest&logoColor=white" alt="pytest" />
+  </a>
+  <a href="https://hypothesis.readthedocs.io/">
+    <img src="https://img.shields.io/badge/Property%20Testing-Hypothesis-6D28D9" alt="Hypothesis" />
+  </a>
+</p>
+
+<p align="center">
+  <a href="SECURITY.md">
+    <img src="https://img.shields.io/badge/Security-Policy-007EC6?logo=github&logoColor=white" alt="Security Policy" />
+  </a>
+  <a href="CODE_OF_CONDUCT.md">
+    <img src="https://img.shields.io/badge/Contributor%20Covenant-2.1-5E5CE6" alt="Contributor Covenant 2.1" />
+  </a>
+  <a href="CONTRIBUTING.md">
+    <img src="https://img.shields.io/badge/Contributions-Welcome-2EA44F" alt="Contributions Welcome" />
+  </a>
+  <a href="roadmap.md">
+    <img src="https://img.shields.io/badge/Development-Active-F59E0B" alt="Active Development" />
+  </a>
+</p>
+
+<p align="center">
+  <a href="#overview">Overview</a> ·
+  <a href="#benchmark-strategies">Strategies</a> ·
+  <a href="#quick-start">Quick Start</a> ·
+  <a href="#architecture">Architecture</a> ·
+  <a href="#benchmark-methodology">Methodology</a> ·
+  <a href="#empirical-baseline">Results</a> ·
+  <a href="#development-roadmap">Roadmap</a> ·
+  <a href="#contributing">Contributing</a>
+</p>
+
+---
+
+## Overview
+
+### Is RAG always necessary?
+
+Modern large language models support increasingly large context windows.
+
+Entire documents, technical manuals, source-code repositories, research
+collections, and organizational knowledge bases can sometimes be delivered
+directly to a model without a retrieval pipeline.
+
+At the same time, retrieval-augmented generation can substantially reduce
+context size, improve evidence selection, and potentially reduce operational
+costs.
+
+Neither approach is universally superior.
+
+The relevant question is not simply:
+
+> Is RAG better than Full Context?
+
+It is:
+
+> Under which conditions does each knowledge-delivery architecture provide
+> the best balance of correctness, evidence availability, latency, resource
+> consumption, operational cost, and reliability?
+
+**Contextra exists to investigate that question.**
+
+Contextra is an open-source Python library and command-line benchmarking
+engine designed to compare knowledge-delivery architectures under controlled
+experimental conditions.
+
+Rather than assuming that one architecture is superior, Contextra provides
+the infrastructure to measure their actual behavior.
+
+> [!NOTE]
+> Contextra is a benchmarking engine, not a general-purpose RAG framework,
+> chatbot platform, vector database, or production knowledge-management
+> system.
+
+---
+
+## The Problem
+
+Architecture comparisons frequently suffer from inconsistent experimental
+conditions:
+
+- Different models are used for different strategies.
+- Different prompts influence generation behavior.
+- Retrieval configurations change between experiments.
+- Context truncation is not disclosed.
+- Ground-truth information leaks into retrieval or generation.
+- Failed requests disappear from reported statistics.
+- Preparation and indexing costs are omitted.
+- Token estimates are presented as actual provider usage.
+- Small datasets are used to justify broad architectural conclusions.
+
+Contextra addresses these issues by making the experimental methodology
+explicit, inspectable, and measurable.
+
+```mermaid
+flowchart LR
+    A["Controlled workload"] --> B["Same questions"]
+    B --> C["Same generation model"]
+    C --> D["Same generation settings"]
+    D --> E["Different knowledge-delivery strategies"]
+    E --> F["Shared evaluation methodology"]
+    F --> G["Inspectable comparative results"]
+
+    classDef input fill:#1D4ED8,color:#FFFFFF,stroke:#60A5FA
+    classDef process fill:#1E293B,color:#F1F5F9,stroke:#64748B
+    classDef output fill:#0F766E,color:#FFFFFF,stroke:#2DD4BF
+
+    class A input
+    class B,C,D,E,F process
+    class G output
 ```
 
-Ordinary installation may download packages. The offline example needs no network
-or credentials after installation. It executes both strategies on the shipped
-original English fixture and writes `result.json` and `report.md` in a uniquely
-reserved run directory. Existing results are never overwritten. Two equal offline
-runs have different run identities/timing but equal deterministic result hashes.
+---
+
+## Benchmark Strategies
+
+Contextra is designed around multiple knowledge-delivery architectures.
+
+Each architecture determines **how authorized corpus information reaches
+the same generation model**.
+
+```mermaid
+flowchart TB
+    CORPUS["Authorized Corpus"]
+
+    CORPUS --> FC["Full Context"]
+    CORPUS --> BM["Lexical RAG"]
+    CORPUS --> DR["Dense RAG"]
+    CORPUS -.-> HY["Hybrid Delivery"]
+
+    FC --> ALL["Entire Corpus"]
+    BM --> LEX["BM25 Passage Ranking"]
+    DR --> VEC["Embedding Similarity"]
+    HY -.-> MIX["Combined Delivery"]
+
+    ALL --> LLM["Shared Generation Model"]
+    LEX --> LLM
+    VEC --> LLM
+    MIX -.-> LLM
+
+    LLM --> EVAL["Shared Evaluation"]
+    EVAL --> RESULTS["Comparative Results"]
+
+    classDef corpus fill:#1D4ED8,color:#FFFFFF,stroke:#60A5FA
+    classDef implemented fill:#0F766E,color:#FFFFFF,stroke:#2DD4BF
+    classDef planned fill:#334155,color:#E2E8F0,stroke:#94A3B8,stroke-dasharray:5 5
+    classDef shared fill:#172554,color:#FFFFFF,stroke:#60A5FA
+    classDef result fill:#312E81,color:#FFFFFF,stroke:#818CF8
+
+    class CORPUS corpus
+    class FC,BM,DR,ALL,LEX,VEC implemented
+    class HY,MIX planned
+    class LLM,EVAL shared
+    class RESULTS result
+```
+
+Solid connections represent implemented strategies. Dashed connections
+represent planned Hybrid Delivery.
+
+| Strategy | Knowledge delivery | Retrieval mechanism | Status |
+|:---|:---|:---|:---|
+| **Full Context** | Entire authorized corpus | None | Implemented |
+| **Lexical RAG** | Selected passages | BM25 lexical ranking | Implemented |
+| **Dense RAG** | Selected passages | Exact cosine similarity over embeddings | Implemented |
+| **Hybrid Delivery** | Combined knowledge-delivery methods | Configuration-dependent | Planned |
+
+### Full Context
+
+The complete authorized corpus is rendered and delivered to the generation
+model in deterministic corpus order.
+
+No retrieval selection, summarization, or silent truncation is performed.
+
+If the complete request exceeds the configured context budget, the
+observation is recorded as incompatible.
+
+### Lexical RAG
+
+The corpus is segmented into passages, indexed, and searched using a genuine
+BM25 ranking algorithm.
+
+The highest-ranked qualifying passages are delivered to the generation
+model.
+
+### Dense RAG
+
+Dense RAG supports native local Ollama embeddings and a deterministic offline
+embedding fixture. It ranks all passages by exact cosine similarity and
+reuses corpus embeddings within one run. Both RAG strategies share
+paragraph-v1 segmentation, passage IDs, rendering and top-k.
+
+### Hybrid Delivery
+
+Future milestones will investigate controlled combinations of different
+knowledge-delivery mechanisms.
+
+Hybrid lexical-semantic retrieval and hybrid knowledge delivery are related
+but distinct concepts. Future experiments will identify their actual
+configuration rather than treating all hybrid approaches as equivalent.
+
+---
+
+## What Contextra Measures
+
+Contextra evaluates more than answer correctness.
+
+| Measurement | Purpose |
+|:---|:---|
+| **Correct outcome rate** | Measures correct answers and justified abstentions |
+| **Answerable accuracy** | Measures correctness on completed answerable questions |
+| **Evidence coverage** | Determines whether required source evidence was delivered |
+| **Abstention behavior** | Measures explicit insufficient-information responses |
+| **Preparation latency** | Measures strategy preparation overhead |
+| **Retrieval latency** | Measures evidence selection time |
+| **Generation latency** | Measures generation-provider execution time |
+| **End-to-end latency** | Measures the complete question-execution path |
+| **Input tokens** | Measures or estimates generation input consumption |
+| **Output tokens** | Measures or estimates generated output consumption |
+| **Estimated cost** | Applies explicitly supplied pricing to applicable usage |
+| **Failure categories** | Identifies operational and provider failures |
+| **Context incompatibility** | Identifies requests exceeding configured constraints |
+| **Retrieval traces** | Records evidence selection and ranking behavior |
+| **Result fingerprints** | Identifies deterministic result content |
+
+Dense results separate segmentation and corpus embedding from query
+embedding, similarity search and generation. Embedding tokens and costs
+are reported separately from generation resources.
+
+---
+
+## Feature Highlights
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <h3>Controlled Experiments</h3>
+      <ul>
+        <li>Shared generation-provider configuration</li>
+        <li>Deterministic question ordering</li>
+        <li>Common generation instructions</li>
+        <li>Explicit context-budget validation</li>
+        <li>Equivalent evaluation methodology</li>
+      </ul>
+    </td>
+    <td width="50%" valign="top">
+      <h3>Scientific Transparency</h3>
+      <ul>
+        <li>Ground-truth isolation</li>
+        <li>Inspectable retrieval traces</li>
+        <li>Span-level evidence coverage</li>
+        <li>Explicit failure attribution</li>
+        <li>Documented measurement populations</li>
+      </ul>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <h3>Engineering Simplicity</h3>
+      <ul>
+        <li>Zero Python runtime dependencies</li>
+        <li>Python 3.11+</li>
+        <li>Responsibility-oriented architecture</li>
+        <li>Library and CLI interfaces</li>
+        <li>Strict static type checking</li>
+      </ul>
+    </td>
+    <td width="50%" valign="top">
+      <h3>Reproducible Workloads</h3>
+      <ul>
+        <li>Versioned benchmark datasets</li>
+        <li>Immutable configuration models</li>
+        <li>Deterministic offline provider</li>
+        <li>Content-addressed experiment identity</li>
+        <li>Schema-versioned result artifacts</li>
+      </ul>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <h3>Provider Interoperability</h3>
+      <ul>
+        <li>OpenAI-compatible generation endpoints</li>
+        <li>Hosted and compatible local services</li>
+        <li>Explicit network authorization</li>
+        <li>Provider-reported usage where available</li>
+        <li>Provider failure classification</li>
+      </ul>
+    </td>
+    <td width="50%" valign="top">
+      <h3>Inspectable Results</h3>
+      <ul>
+        <li>Structured JSON artifacts</li>
+        <li>Human-readable Markdown reports</li>
+        <li>Effective configuration snapshots</li>
+        <li>Deterministic content fingerprints</li>
+        <li>Explicit measurement limitations</li>
+      </ul>
+    </td>
+  </tr>
+</table>
+
+---
+
+## Quick Start
+
+### Requirements
+
+- Python 3.11 or later.
+- Git, when installing from the repository.
+- No external model service for offline experiments.
+- No API credentials for the offline demonstration.
+- No third-party Python runtime dependencies.
+
+### 1. Clone the repository
+
+```bash
+git clone https://github.com/ivnmoreno/contextra.git
+
+cd contextra
+```
+
+### 2. Create a virtual environment
+
+```bash
+python3 -m venv .venv
+
+source .venv/bin/activate
+```
+
+### 3. Install Contextra
+
+For ordinary usage:
+
+```bash
+python -m pip install .
+```
+
+For development:
+
+```bash
+python -m pip install -e '.[dev]'
+```
+
+> [!NOTE]
+> Installation may download build or development dependencies.
+> Once installed, the offline demonstration requires neither network
+> access nor external credentials.
+
+### 4. Validate the reference dataset
+
+```bash
+contextra validate-dataset --builtin reference-v1
+```
+
+### 5. Execute an offline benchmark
+
+```bash
+contextra run examples/offline-demo/config.toml --output-dir out
+```
+
+For the offline Full Context, BM25 and Dense RAG comparison:
+
+```bash
+contextra validate-dataset --builtin semantic-v1
+contextra run examples/dense-offline/config.toml --output-dir out
+```
+
+### 6. Inspect the results
+
+Each persisted execution creates a uniquely reserved result directory.
+
+```text
+out/
+└── <run-directory>/
+    ├── result.json
+    └── report.md
+```
+
+To render a report from a saved result:
+
+```bash
+contextra report out/<run-directory>/result.json
+```
+
+Replace `<run-directory>` with the directory reported by the previous
+command.
+
+### 7. Run the Python API demonstration
+
+```bash
+python examples/offline_demo.py
+python examples/dense_offline_demo.py
+```
+
+> [!TIP]
+> Start with the offline demonstration. It verifies dataset loading,
+> strategy execution, evaluation, resource accounting, and report generation
+> without introducing model availability, provider cost, or network
+> variability.
+
+---
+
+## Benchmark Execution Flow
+
+```mermaid
+flowchart TD
+    START(["Start Experiment"]) --> CONFIG["Load TOML Configuration"]
+    CONFIG --> DATA["Load and Validate Dataset"]
+    DATA --> PREFLIGHT["Validate Configuration and Authorization"]
+
+    PREFLIGHT --> VALID{"Valid?"}
+
+    VALID -->|No| STOP["Reject Execution"]
+    VALID -->|Yes| OUTPUT["Reserve Output Directory"]
+
+    OUTPUT --> PREP["Prepare Enabled Strategies"]
+    PREP --> QUESTION["Select Next Question"]
+
+    QUESTION --> STRATEGY["Select Next Strategy"]
+    STRATEGY --> CONTEXT["Construct Delivered Context"]
+
+    CONTEXT --> BUDGET{"Within Context Budget?"}
+
+    BUDGET -->|No| INCOMP["Record Incompatibility"]
+    BUDGET -->|Yes| GENERATE["Invoke Generation Provider"]
+
+    GENERATE --> RESPONSE{"Valid Response?"}
+
+    RESPONSE -->|Yes| EVAL["Evaluate Answer and Evidence"]
+    RESPONSE -->|No| FAILURE["Record Provider Failure"]
+
+    EVAL --> RECORD["Record Observation and Measurements"]
+    FAILURE --> RECORD
+    INCOMP --> RECORD
+
+    RECORD --> CONTINUE{"More Observations and Run May Continue?"}
+
+    CONTINUE -->|Yes| QUESTION
+    CONTINUE -->|No| AGG["Aggregate Applicable Results"]
+
+    AGG --> JSON["result.json"]
+    AGG --> REPORT["report.md"]
+
+    JSON --> END(["Experiment Complete or Partial"])
+    REPORT --> END
+
+    classDef start fill:#1D4ED8,color:#FFFFFF,stroke:#60A5FA
+    classDef process fill:#1E293B,color:#F8FAFC,stroke:#64748B
+    classDef decision fill:#854D0E,color:#FFFFFF,stroke:#FACC15
+    classDef failure fill:#7F1D1D,color:#FFFFFF,stroke:#F87171
+    classDef success fill:#0F766E,color:#FFFFFF,stroke:#2DD4BF
+
+    class START start
+    class CONFIG,DATA,PREFLIGHT,OUTPUT,PREP,QUESTION,STRATEGY,CONTEXT,GENERATE,EVAL,RECORD,AGG process
+    class VALID,BUDGET,RESPONSE,CONTINUE decision
+    class STOP,INCOMP,FAILURE failure
+    class JSON,REPORT,END success
+```
+
+This diagram represents the principal persisted execution flow. The actual
+runner also handles interruption, fatal authorization failures, explicit
+storage errors, and in-memory API execution.
+
+---
+
+## Python API
+
+Contextra can be used as a Python library without invoking the CLI.
 
 ```python
 from pathlib import Path
+
 import contextra
 
-config = contextra.load_config("examples/offline-demo/config.toml")
-result = contextra.run_experiment(config, output_dir=Path("out"))
-# Explicit in-memory mode needs no output destination:
-in_memory = contextra.run_experiment(config, output_dir=None)
-print(contextra.render_report(in_memory))
+config = contextra.load_config(
+    "examples/offline-demo/config.toml"
+)
+
+result = contextra.run_experiment(
+    config,
+    output_dir=Path("out"),
+)
+
+print(contextra.render_report(result))
 ```
 
-Persisted CLI/API runs reserve output before strategy preparation or provider
-calls. Later storage failure is an explicit `OutputError` with the in-memory result
-and reserved/partial paths. `write_result` optionally saves an already computed
-in-memory result; it cannot preflight that earlier execution retroactively.
+### In-memory execution
 
-The offline provider is an extractive test heuristic, not an LLM: overlap of at
-least two lexical query tokens selects the first maximally overlapping context
-sentence. Fixture usage is reported word counts; output is limited with a byte
-heuristic. Offline costs, if illustrative prices are supplied, are not billing.
-The lexical baseline is not representative of all RAG systems. This small fixture
-cannot establish general architecture superiority.
+Experiments can also be executed without immediately persisting their results.
 
-By default results retain generated answers, evaluator references, metrics,
-configuration without secrets, and reconstructable context references; full
-delivered context requires `output.retain_delivered_context = true`. Answers and
-results can reveal sensitive corpus content. Review before sharing.
+```python
+import contextra
 
-Development and acceptance commands are in [CONTRIBUTING.md](CONTRIBUTING.md).
+config = contextra.load_config(
+    "examples/offline-demo/config.toml"
+)
 
-## Comparison method
+result = contextra.run_experiment(
+    config,
+    output_dir=None,
+)
 
-Full Context renders every authorized document, in corpus file order, with document
-identifiers. It never query-selects, summarizes or truncates the corpus. RAG splits
-on blank lines, preserving character offsets; empty paragraphs are omitted.
-`lexical-v1` applies Unicode NFKC, casefold and `\w+(?:[-_.]\w+)*` tokens.
-Its fixed stopwords are: a, an, and, are, as, at, be, by, for, from, how, in, is,
-it, of, on, or, that, the, this, to, was, what, when, where, which, who, with.
+print(contextra.render_report(result))
+```
 
-BM25 sums over distinct query tokens, with k1=1.5, b=0.75 and
-`idf = ln(1 + (N - df + 0.5)/(df + 0.5))`. N counts retained paragraphs;
-average token length includes stopword-only paragraphs of length zero. Empty
-queries, no passages, zero average length or no shared tokens produce an empty
-ranking without division by zero. Shared-token positive unrounded scores qualify;
-scores rounded to nine decimals sort descending, then corpus order and paragraph
-position. Up to top_k qualifying passages are delivered. An empty retrieval still
-invokes the provider with the same instructions.
+Persisted execution reserves its output location before strategy preparation
+or provider calls.
 
-Both strategies share question order, provider/model, system instructions,
-generation settings and the same budget check:
-`estimate(text) = ceil(len(text.encode("utf-8"))/4)`;
-`estimate(system) + estimate(user) + max_output_tokens <= context_window_tokens`.
-The rendered messages include identifiers, delimiters, context and question. The
-estimate may under- or overestimate and omits provider-specific framing. Failure
-to fit is incompatible, with no provider invocation; provider context rejection
-is a failure, never retried with less context. Intentional rendering, selection,
-retrieval and preparation differences are recorded. Ground truth stays in the
-evaluator partition and never enters retrieval or provider inputs.
+An explicit storage failure is represented by `OutputError`, which retains
+the available in-memory result and relevant reserved or partial paths.
 
-## Measurements and results
+An already-computed in-memory result can optionally be saved using
+`write_result`.
 
-Answer scoring uses NFKC, casefold, alphanumeric tokens and internal `-_.`
-joiners, then whitespace collapsing. A reference variant must occur on token
-boundaries. This is variant containment, not semantic evaluation: it can miss
-paraphrases or accept contradictory extra text. Abstention is recognized separately
-by `answer.strip().casefold() == "insufficient_information"`; punctuation,
-paraphrases and substantive answers containing that sentinel are not abstentions.
-An exact sentinel is justified on unanswerable questions and unjustified otherwise.
-Substantive answers to unanswerable questions are incorrect. Non-completed
-executions have no fabricated zero answer scores.
+---
 
-Span evidence coverage is delivered gold quotes / all gold quotes, using
-whitespace collapsing within a segment of the same document. Merely retrieving
-the document identifier earns no span credit. The evidence mean includes numeric
-coverage from applicable completed/failed requests, including zero; it excludes
-interruption even after submission. No applicable samples means unavailable.
-Correct-outcome rate is (correct + justified abstention) / completed; answerable
-correctness is correct / completed answerable. Every aggregate reports population,
-formula, n, unit, applicable denominator and exclusion counts.
+## Command-Line Interface
 
-Monotonic end-to-end time spans context construction through parsed response or
-terminal failure; generation spans the provider call and retrieval spans ranking.
-Preparation is separate and evaluation is excluded. Successful-request summaries
-and all-attempt consumption use different populations. Failed requests retain
-legitimate usage and elapsed time; pending observations have no invented timing.
-Provider-reported and estimated prompt/output tokens stay distinct; context size
-is separate. Unsent estimates describe size and are excluded from consumption.
+Contextra intentionally maintains a small command surface.
 
-Optional pricing uses `tokens * supplied_price / 1_000_000`, per component. For
-example, these prices are **illustrative arithmetic only**, not a provider tariff:
+| Command | Purpose |
+|:---|:---|
+| `contextra validate-dataset` | Validate dataset structure and integrity |
+| `contextra run` | Execute a configured benchmark, optionally overriding the dataset with `--builtin NAME` |
+| `contextra report` | Render a report from an existing result |
+
+General help:
+
+```bash
+contextra --help
+```
+
+Command-specific help:
+
+```bash
+contextra validate-dataset --help
+
+contextra run --help
+
+contextra report --help
+```
+
+---
+
+## Experiment Configuration
+
+Experiments are defined using validated TOML configuration files.
+
+The following configuration represents the existing offline reference
+experiment.
+
+```toml
+schema_version = 1
+
+[dataset]
+builtin = "reference-v1"
+
+[strategies]
+enabled = [
+    "full_context",
+    "lexical_rag",
+]
+
+[rag]
+top_k = 3
+
+[generation]
+temperature = 0.0
+max_output_tokens = 256
+seed = 7
+
+[budget]
+context_window_tokens = 8192
+
+[provider]
+kind = "offline"
+
+[output]
+retain_delivered_context = false
+```
+
+The configuration specifies:
+
+| Configuration section | Responsibility |
+|:---|:---|
+| `dataset` | Benchmark workload selection |
+| `strategies` | Enabled knowledge-delivery strategies |
+| `rag` | Retrieval configuration |
+| `prompt` | Shared generation instructions |
+| `generation` | Generation parameters |
+| `budget` | Context-window constraints |
+| `provider` | Generation-provider configuration |
+| `embedding` | Required with `dense_rag`. Select `offline` or `ollama` and set the document and query prefixes, batch size and limits. |
+| `embedding_pricing` | Optional pricing ID, currency and `embedding_per_million_tokens` for embedding input |
+| `pricing` | Optional supplied generation pricing |
+| `output` | Result retention behavior |
+
+Effective configuration defaults are validated and recorded in an immutable
+snapshot.
+
+Unknown fields, malformed inputs, invalid numerical settings, and
+unsupported configuration values are rejected.
+
+The default remains Full Context and BM25 on the configured dataset.
+To enable Dense RAG, include `dense_rag` in `strategies.enabled` and use
+an explicit `embedding` table. See the
+[offline](examples/dense-offline/config.toml) and
+[Ollama](examples/dense-ollama/config.toml) configurations. The Python API
+can independently inject an embedding provider through `embedding_provider=`;
+its identity must match the effective configuration, and custom providers
+require explicit injection authorization.
+
+---
+
+## Architecture
+
+Contextra follows a modular, responsibility-oriented architecture.
+
+The design deliberately avoids speculative abstraction layers, mandatory
+external infrastructure, and unnecessary framework dependencies.
+
+```mermaid
+flowchart TB
+    subgraph INTERFACE["Interface Layer"]
+        CLI["CLI"]
+        API["Python API"]
+    end
+
+    subgraph INPUT["Input and Validation"]
+        CONFIG["Configuration"]
+        DATASET["Dataset Loader"]
+    end
+
+    subgraph CORE["Benchmark Execution"]
+        RUNNER["Shared Experiment Runner"]
+
+        subgraph STRATEGIES["Knowledge-Delivery Strategies"]
+            FULL["Full Context"]
+            LEX["Lexical RAG"]
+            DENSE["Dense RAG — M2"]
+        end
+
+        RETRIEVAL["Passage Segmentation and BM25"]
+        EMBED["Embedding Provider — M2"]
+        VECTOR["Exact Vector Index — M2"]
+    end
+
+    subgraph GENERATION["Generation Layer"]
+        CONTRACT["Generation Provider Contract"]
+        OFFLINE["Deterministic Offline Provider"]
+        HTTP["OpenAI-Compatible Adapter"]
+    end
+
+    subgraph ASSESSMENT["Measurement and Evaluation"]
+        EVAL["Answer and Evidence Evaluation"]
+        ACCOUNT["Resource Accounting"]
+    end
+
+    subgraph OUTPUT["Result Layer"]
+        RESULT["Structured Result Model"]
+        JSON["JSON Artifact"]
+        MARKDOWN["Markdown Report"]
+    end
+
+    CLI --> RUNNER
+    API --> RUNNER
+    CONFIG --> RUNNER
+    DATASET --> RUNNER
+
+    RUNNER --> FULL
+    RUNNER --> LEX
+    RUNNER -.-> DENSE
+
+    LEX --> RETRIEVAL
+    DENSE -.-> EMBED
+    DENSE -.-> VECTOR
+
+    FULL --> CONTRACT
+    LEX --> CONTRACT
+    DENSE -.-> CONTRACT
+
+    CONTRACT --> OFFLINE
+    CONTRACT --> HTTP
+
+    OFFLINE --> EVAL
+    HTTP --> EVAL
+    RUNNER --> ACCOUNT
+
+    EVAL --> RESULT
+    ACCOUNT --> RESULT
+
+    RESULT --> JSON
+    RESULT --> MARKDOWN
+
+    classDef existing fill:#1E293B,color:#F8FAFC,stroke:#64748B
+    classDef new fill:#334155,color:#E2E8F0,stroke:#94A3B8,stroke-dasharray:5 5
+    classDef central fill:#1D4ED8,color:#FFFFFF,stroke:#60A5FA
+    classDef output fill:#0F766E,color:#FFFFFF,stroke:#2DD4BF
+
+    class CLI,API,CONFIG,DATASET,FULL,LEX,RETRIEVAL,CONTRACT,OFFLINE,HTTP,EVAL,ACCOUNT existing
+    class DENSE,EMBED,VECTOR new
+    class RUNNER central
+    class RESULT,JSON,MARKDOWN output
+```
+
+Dashed components identify the Dense RAG path added in M2.
+
+### Architectural Principles
+
+| Principle | Application |
+|:---|:---|
+| **Single responsibility** | Modules have clearly defined responsibilities |
+| **Dependency minimization** | Standard-library-only Python runtime |
+| **Controlled extensibility** | Extend actual provider and strategy contracts |
+| **Shared execution** | Strategies use the same benchmark runner |
+| **Explicit boundaries** | Separate corpus, provider inputs, and evaluation annotations |
+| **Immutable inputs** | Validated dataset and configuration models |
+| **Failure transparency** | Failed observations remain inspectable |
+| **Incremental evolution** | Existing functionality is preserved as capabilities expand |
+
+---
+
+## Benchmark Methodology
+
+### Experimental Fairness
+
+Contextra attempts to isolate knowledge delivery as the principal
+experimental variable.
+
+```mermaid
+flowchart TB
+    CONSTANT["Controlled Experimental Variables"]
+
+    CONSTANT --> A["Dataset"]
+    CONSTANT --> B["Question Set"]
+    CONSTANT --> C["Generation Model"]
+    CONSTANT --> D["Generation Parameters"]
+    CONSTANT --> E["System Instructions"]
+    CONSTANT --> F["Evaluation Rules"]
+
+    A --> EXP["Benchmark Experiment"]
+    B --> EXP
+    C --> EXP
+    D --> EXP
+    E --> EXP
+    F --> EXP
+
+    VARIABLE["Independent Variable"] --> DELIVERY["Knowledge-Delivery Strategy"]
+    DELIVERY --> EXP
+
+    EXP --> OBSERVED["Observed Outcomes"]
+
+    OBSERVED --> ACC["Correctness"]
+    OBSERVED --> EVID["Evidence Coverage"]
+    OBSERVED --> LAT["Latency"]
+    OBSERVED --> TOK["Token Usage"]
+    OBSERVED --> COST["Estimated Cost"]
+    OBSERVED --> FAIL["Failures"]
+
+    classDef control fill:#172554,color:#FFFFFF,stroke:#60A5FA
+    classDef variable fill:#854D0E,color:#FFFFFF,stroke:#FACC15
+    classDef experiment fill:#1E293B,color:#FFFFFF,stroke:#64748B
+    classDef measurement fill:#0F766E,color:#FFFFFF,stroke:#2DD4BF
+
+    class CONSTANT,A,B,C,D,E,F control
+    class VARIABLE,DELIVERY variable
+    class EXP experiment
+    class OBSERVED,ACC,EVID,LAT,TOK,COST,FAIL measurement
+```
+
+### Controlled Variables
+
+The following remain equivalent across compared strategies:
+
+- Authorized corpus.
+- Benchmark questions and execution order.
+- Generation provider and model.
+- Generation parameters.
+- System instructions.
+- Evaluation methodology.
+- Configured context-budget checking.
+
+### Intentional Differences
+
+The following may differ because they characterize the strategies:
+
+- Corpus preparation.
+- Retrieval mechanism.
+- Evidence selection.
+- Context construction.
+- Context size.
+- Preparation and retrieval resource consumption.
+- Ranking and retrieval traces.
+
+Different strategies are not forced to deliver identical context sizes.
+Their different context-delivery behavior is part of what is being measured.
+
+---
+
+## Ground-Truth Isolation
+
+Ground-truth isolation is a fundamental Contextra design requirement.
+
+Expected answers, gold evidence, and evaluation annotations must not influence
+retrieval ranking or generation-provider inputs.
+
+```mermaid
+flowchart LR
+    subgraph DATASET["Benchmark Dataset"]
+        DOCS["Corpus Documents"]
+        QUESTIONS["Benchmark Questions"]
+        GOLD["Gold Answers and Evidence"]
+    end
+
+    subgraph EXECUTION["Execution Boundary"]
+        RETRIEVAL["Knowledge-Delivery Strategy"]
+        CONTEXT["Delivered Context"]
+        MODEL["Generation Provider"]
+    end
+
+    subgraph EVALUATION["Evaluation Boundary"]
+        EVALUATOR["Evaluator"]
+        METRICS["Evaluation Metrics"]
+    end
+
+    DOCS --> RETRIEVAL
+    QUESTIONS --> RETRIEVAL
+    RETRIEVAL --> CONTEXT
+
+    QUESTIONS --> MODEL
+    CONTEXT --> MODEL
+
+    MODEL --> EVALUATOR
+    CONTEXT --> EVALUATOR
+    GOLD --> EVALUATOR
+
+    EVALUATOR --> METRICS
+
+    classDef workload fill:#1D4ED8,color:#FFFFFF,stroke:#60A5FA
+    classDef groundtruth fill:#854D0E,color:#FFFFFF,stroke:#FACC15
+    classDef execution fill:#1E293B,color:#FFFFFF,stroke:#64748B
+    classDef evaluation fill:#0F766E,color:#FFFFFF,stroke:#2DD4BF
+
+    class DOCS,QUESTIONS workload
+    class GOLD groundtruth
+    class RETRIEVAL,CONTEXT,MODEL execution
+    class EVALUATOR,METRICS evaluation
+```
+
+Ground truth enters the evaluation boundary only.
+
+> [!IMPORTANT]
+> Evaluator isolation is an experimental integrity safeguard. It does not
+> constitute a general-purpose sandbox, complete access-control system,
+> or guarantee against all prompt-injection attacks.
+
+---
+
+## Retrieval Methodology
+
+### Full Context
+
+Full Context:
+
+- Preserves authorized corpus ordering.
+- Includes complete authorized documents.
+- Includes source document identifiers.
+- Does not query-select documents.
+- Does not summarize documents.
+- Does not silently truncate context.
+
+If the rendered request cannot fit within the configured budget, the
+observation is marked incompatible without invoking the provider.
+
+### Lexical Retrieval
+
+Lexical RAG uses the existing `paragraph-v1` segmentation contract.
+
+Documents are split on blank lines while preserving source character offsets.
+Empty paragraphs are omitted.
+
+The `lexical-v1` normalization method uses:
+
+- Unicode NFKC normalization.
+- Case folding.
+- Lexical token extraction.
+- A fixed stopword list.
+- Internal hyphen, underscore, and period handling.
+
+Token extraction uses the following pattern:
+
+```text
+\w+(?:[-_.]\w+)*
+```
+
+The fixed stopwords are:
+
+```text
+a an and are as at be by for from how in is it of on or
+that the this to was what when where which who with
+```
+
+Ranking uses BM25 with the following parameters:
+
+| Parameter | Value |
+|:---|:---|
+| `k1` | 1.5 |
+| `b` | 0.75 |
+| Query term handling | Distinct normalized terms |
+| Score ordering | Descending |
+| Tie-breaking | Original corpus order, then passage position |
+| Score precision for ordering | Nine decimal places |
+
+The inverse document frequency is calculated as:
+
+$$
+\operatorname{IDF}(t)=
+\ln\left(1+\frac{N-df(t)+0.5}{df(t)+0.5}\right)
+$$
+
+The BM25 score is calculated as:
+
+$$
+\operatorname{BM25}(q,d)=
+\sum_{t\in q}
+\operatorname{IDF}(t)
+\frac{f(t,d)(k_1+1)}
+{f(t,d)+k_1\left(1-b+b\frac{|d|}{\operatorname{avgdl}}\right)}
+$$
+
+Only passages with positive qualifying scores are selected, up to the
+configured `top_k`.
+
+Empty queries, empty passage collections, zero average document length,
+and queries without shared lexical terms are handled explicitly.
+
+An empty retrieval still invokes the generation provider with the same
+generation instructions.
+
+### Dense Retrieval — M2
+
+Dense RAG embeds the authorized corpus and each question with the configured
+embedding provider.
+
+```mermaid
+flowchart LR
+    subgraph PREPARATION["Once per Run"]
+        CORPUS["Corpus"]
+        PASSAGES["Shared Paragraph Segmentation"]
+        DOCUMENTS["Document Embeddings"]
+        INDEX["In-Memory Vector Index"]
+
+        CORPUS --> PASSAGES
+        PASSAGES --> DOCUMENTS
+        DOCUMENTS --> INDEX
+    end
+
+    subgraph EXECUTION["Per Question"]
+        QUERY["Question"]
+        QVEC["Query Embedding"]
+        RANK["Exact Cosine Ranking"]
+        TOPK["Top-k Passages"]
+        CONTEXT["Delivered Context"]
+
+        QUERY --> QVEC
+        QVEC --> RANK
+        RANK --> TOPK
+        TOPK --> CONTEXT
+    end
+
+    INDEX --> RANK
+
+    classDef preparation fill:#172554,color:#FFFFFF,stroke:#60A5FA
+    classDef execution fill:#1E293B,color:#FFFFFF,stroke:#64748B
+    classDef index fill:#0F766E,color:#FFFFFF,stroke:#2DD4BF
+
+    class CORPUS,PASSAGES,DOCUMENTS preparation
+    class QUERY,QVEC,RANK,TOPK,CONTEXT execution
+    class INDEX index
+```
+
+Cosine similarity is defined as:
+
+$$
+\operatorname{cosine}(q,d)=
+\frac{q\cdot d}
+{\lVert q\rVert_2\lVert d\rVert_2}
+$$
+
+The reference embedding configuration uses:
+
+```text
+Provider: Ollama
+Model:    nomic-embed-text:latest
+```
+
+Results record the requested and resolved model, the vector dimension and
+any provider-supplied digest or version. A model name alone does not pin
+weights behind the mutable `latest` tag. Literal prefixes default to
+`search_document: ` and `search_query: `.
+
+Dense retrieval uses:
+
+- Shared paragraph segmentation.
+- Existing passage identifiers and rendering.
+- Explicit document and query formatting.
+- Exact exhaustive vector search.
+- Binary64 cosine scores sorted without rounding. Exact ties follow corpus order.
+- Corpus embedding reuse within an experiment.
+- Explicit vector validation.
+- No silent embedding-input truncation.
+- Corpus and query vector fingerprints. Vectors are kept only in memory for the run.
+
+Dense RAG ranks every passage, including zero and negative scores, then
+selects up to top-k. BM25 selects only positively scored passages.
+Dense search scans the in-memory index for every query.
+
+---
+
+## Context Budget
+
+Contextra validates rendered requests against a configured context budget.
+
+The current estimator uses:
+
+$$
+\operatorname{estimate}(text)=
+\left\lceil
+\frac{\operatorname{UTF8Bytes}(text)}{4}
+\right\rceil
+$$
+
+A request is considered compatible when:
+
+$$
+T_{system}+T_{user}+T_{max-output}
+\leq T_{context-window}
+$$
+
+This check includes the rendered instructions, identifiers, delimiters,
+context, and question.
+
+> [!WARNING]
+> The current context estimator is a heuristic, not the generation model's
+> actual tokenizer. It may overestimate or underestimate token counts
+> and does not include every provider-specific framing token.
+
+A provider may therefore reject a request that passed the local estimate.
+
+Contextra records such failures instead of silently reducing the delivered
+context and retrying.
+
+---
+
+## Evaluation
+
+### Answer Correctness
+
+The current evaluator uses deterministic normalized answer-variant
+containment.
+
+Normalization includes:
+
+- Unicode NFKC.
+- Case folding.
+- Alphanumeric token extraction.
+- Internal punctuation joiners.
+- Whitespace normalization.
+
+A reference answer variant must occur on normalized token boundaries.
+
+This method is transparent and reproducible, but it is not a complete
+semantic correctness evaluator.
+
+It may:
+
+- Miss valid paraphrases.
+- Accept responses containing contradictory additional text.
+- Fail to capture complex reasoning quality.
+
+These limitations are intentional disclosures of the current evaluation
+methodology.
+
+### Abstention
+
+Contextra recognizes the following explicit sentinel:
+
+```text
+INSUFFICIENT_INFORMATION
+```
+
+Recognition is case-insensitive after trimming surrounding whitespace.
+
+An exact sentinel is:
+
+- A justified abstention for an unanswerable question.
+- An unjustified abstention for an answerable question.
+
+Punctuation, paraphrased refusals, and answers merely containing the
+sentinel are not treated as exact abstentions.
+
+### Evidence Coverage
+
+Evidence coverage measures whether the annotated source evidence was
+actually present in the delivered context.
+
+$$
+\operatorname{EvidenceCoverage}=
+\frac{\text{Delivered Gold Evidence Spans}}
+{\text{All Required Gold Evidence Spans}}
+$$
+
+Evidence is matched within the corresponding source document using
+whitespace-normalized spans.
+
+Merely retrieving a document identifier does not earn span-level evidence
+credit.
+
+For `semantic-v1`, document coverage divides distinct gold documents
+with at least one delivered passage by all distinct gold documents.
+Passage coverage divides delivered gold passages by distinct gold passages.
+Whole documents supplied by Full Context cover their contained passages.
+Each aggregate averages applicable per-observation ratios. Unanswerable and
+unattempted observations have no applicable document or passage coverage.
+The existing span-quote metric is preserved.
+
+The result reader checks coverage against retained passage IDs, their source
+intervals and whole-document references. For interval-only slices without
+enough retained passage offsets, it checks what the references can establish.
+The matching source dataset is needed to resolve any remaining ambiguity or
+to verify that the retained references and gold annotations match the corpus.
+
+### Outcome Classification
+
+| Outcome | Interpretation |
+|:---|:---|
+| Correct | Expected normalized answer variant identified |
+| Incorrect | Expected answer not identified, or substantive answer to an unanswerable question |
+| Justified abstention | Exact sentinel returned for an unanswerable question |
+| Unjustified abstention | Exact sentinel returned for an answerable question |
+| Incompatible | Request exceeds configured compatibility constraints |
+| Failed | Execution encountered a provider or operational failure |
+| Interrupted | Execution was interrupted |
+| Skipped | Observation was not executed following an applicable fatal condition |
+
+Non-completed executions do not receive fabricated answer-correctness scores.
+
+---
+
+## Benchmark Datasets
+
+Contextra uses versioned, inspectable benchmark workloads.
+
+### Built-in datasets
+
+| Dataset | Purpose | Status |
+|:---|:---|:---|
+| `reference-v1` | Original controlled English-language reference workload | Available |
+| `semantic-v1` | Balanced lexical and semantic retrieval workload | Available |
+
+The original `reference-v1` fixture contains:
+
+| Attribute | Value |
+|:---|---:|
+| Documents | 12 |
+| Questions | 12 |
+| Answerable questions | 10 |
+| Unanswerable questions | 2 |
+| Language | English |
+
+The English-language `semantic-v1` fixture contains 20 questions, with four
+each for paraphrases, exact identifiers, hard distractors, multi-passage
+evidence and unanswerable cases. Each gold span identifies its paragraph-v1
+passage. The fixture demonstrates comparison mechanics on one small workload.
+
+### Custom datasets
+
+External datasets use the following structure:
+
+```text
+my-dataset/
+├── manifest.json
+├── documents.jsonl
+├── questions.jsonl
+└── annotations.jsonl
+```
+
+#### Corpus document
+
+```json
+{
+  "id": "d1",
+  "text": "The service port is 7443.",
+  "metadata": {
+    "category": "operations"
+  }
+}
+```
+
+#### Benchmark question
+
+```json
+{
+  "id": "q1",
+  "text": "What is the service port?"
+}
+```
+
+#### Evaluation annotation
+
+```json
+{
+  "question_id": "q1",
+  "answerable": true,
+  "expected_answers": ["7443"],
+  "evidence": [
+    {
+      "document_id": "d1",
+      "quote": "service port is 7443"
+    }
+  ]
+}
+```
+
+The formatted records above are shown for readability. Each actual JSONL
+record must occupy one nonblank line.
+
+Validate an external dataset using:
+
+```bash
+contextra validate-dataset my-dataset/
+```
+
+Dataset validation includes unique identifiers, valid references, supported
+schema versions, valid evidence quotations, strict JSON parsing, and
+directory-boundary protections.
+
+Every question must have exactly one corresponding annotation.
+
+Unanswerable annotations use `answerable: false` with empty answer and
+evidence arrays.
+
+---
+
+## Benchmark Scenario Families
+
+The long-term benchmark catalogue covers 111 proposed scenarios organized
+into eleven lettered families.
+
+| Family | Domain |
+|:---|:---|
+| A | Search and retrieval |
+| B | Reasoning complexity |
+| C | Code and software engineering |
+| D | Temporal and evolving information |
+| E | Difficult retrieval conditions |
+| F | Document and data formats |
+| G | Corpus scale |
+| H | Domain-specific workloads |
+| I | Language and linguistic complexity |
+| J | Operational performance |
+| K | Security and trustworthiness |
+
+These scenarios describe the intended benchmark coverage, not workloads
+that are all currently executable.
+
+See the complete
+[Benchmark Scenario Catalogue](specs/benchmark-scenarios.md)
+for the individual scenario definitions.
+
+---
+
+## Provider Interoperability
+
+Generation providers are independent of knowledge-delivery strategies.
+
+```mermaid
+flowchart LR
+    ENGINE["Contextra Benchmark Engine"]
+    CONTRACT["Generation Provider Contract"]
+
+    ENGINE --> CONTRACT
+
+    CONTRACT --> OFFLINE["Offline Provider"]
+    CONTRACT --> COMPAT["OpenAI-Compatible Adapter"]
+
+    COMPAT --> GROQ["Groq"]
+    COMPAT --> TOGETHER["Together AI"]
+    COMPAT --> OTHER["Other Compatible Endpoints"]
+
+    classDef engine fill:#1D4ED8,color:#FFFFFF,stroke:#60A5FA
+    classDef contract fill:#1E293B,color:#FFFFFF,stroke:#64748B
+    classDef provider fill:#0F766E,color:#FFFFFF,stroke:#2DD4BF
+
+    class ENGINE engine
+    class CONTRACT,COMPAT contract
+    class OFFLINE,GROQ,TOGETHER,OTHER provider
+```
+
+| Provider or integration | Capability | Status |
+|:---|:---|:---|
+| Deterministic offline provider | Offline generation simulation | Implemented |
+| OpenAI-compatible API | Remote or compatible local generation | Implemented |
+| Groq | OpenAI-compatible generation | Empirically exercised |
+| Together AI | OpenAI-compatible generation | Empirically exercised |
+| Other compatible endpoints | Generation through the existing adapter | Compatibility-dependent |
+| Ollama native embeddings | Local semantic embeddings | Implemented, live validation pending |
+| Deterministic offline embedding fixture | Hashed token counts for retrieval tests | Implemented |
+
+Compatibility with an API format does not guarantee that every endpoint
+implements all supported fields, usage reporting, or context behavior
+identically.
+
+### Offline Provider
+
+The offline provider is a deterministic extractive test heuristic.
+
+It is not a large language model and does not demonstrate semantic reasoning
+or real-model answer quality.
+
+It supports reproducible software verification without external credentials,
+network access, or paid inference.
+
+### Real-Model Execution
+
+The repository includes a configurable real-model experiment:
+
+```text
+examples/real-model/config.toml
+```
+
+Create a local configuration copy and configure:
+
+- Authorized endpoint.
+- Model identifier.
+- Named credential environment variable.
+- Applicable generation parameters.
+- Explicit authorization for external requests.
+
+For Dense RAG, use a local copy of
+[examples/dense-ollama/config.toml](examples/dense-ollama/config.toml).
+Start Ollama and pull the reference model:
+
+```bash
+ollama pull nomic-embed-text:latest
+```
+
+Configure an explicit loopback IP such as `127.0.0.1` or `[::1]` and
+authorize embedding and generation independently. Loopback HTTP requires
+its own opt-in and HTTPS requires a valid certificate. The public template
+ships with authorization disabled. Set credentials through the configured
+environment variables. Results record effective formatting, the requested
+and resolved embedding model, and available digest/version metadata.
+
+Execute the authorized configuration:
+
+```bash
+contextra run path/to/authorized-config.toml --output-dir out
+```
+
+> [!CAUTION]
+> Real-model execution may transmit corpus content and benchmark questions
+> to the configured endpoint and may incur provider charges.
+>
+> Review dataset sensitivity, endpoint authorization, credentials, and
+> applicable provider terms before execution.
+
+---
+
+## Empirical Baseline
+
+Contextra's completed M1 implementation has been exercised against real
+generation models through Groq and Together AI.
+
+These observations provide initial empirical evidence of the benchmark's
+functionality and illustrate the trade-offs between Full Context and
+lexical retrieval.
+
+They are exploratory results, not general architecture-performance claims.
+
+### Reference Experiment Configuration
+
+| Parameter | Value |
+|:---|:---|
+| Dataset | `reference-v1` |
+| Documents | 12 |
+| Questions | 12 |
+| Strategies | Full Context and Lexical RAG |
+| Lexical top-k | 3 |
+| Temperature | 0.0 |
+| Maximum output tokens | 256 |
+| Configured context budget | 8,192 tokens |
+
+### Together AI
+
+**Model:** `zai-org/GLM-5.3`
+
+All 24 observations completed successfully.
+
+| Measurement | Full Context | Lexical RAG |
+|:---|---:|---:|
+| Completed observations | 12/12 | 12/12 |
+| Correct outcome rate | 100% | 91.67% |
+| Answerable accuracy | 100% | 90% |
+| Evidence coverage | 100% | 90% |
+| Total input tokens | 12,017 | 1,212 |
+| Total output tokens | 594 | 519 |
+| Mean question latency | 1,154.45 ms | 1,018.74 ms |
+| Estimated monetary cost | Unavailable | Unavailable |
+
+### Observed Generation Input Consumption
+
+```mermaid
+xychart-beta
+    title "Generation Input Tokens — Together AI"
+    x-axis ["Full Context", "Lexical RAG"]
+    y-axis "Input Tokens" 0 --> 13000
+    bar [12017, 1212]
+```
+
+Lexical RAG used approximately **89.9% fewer generation input tokens**
+in this particular experiment.
+
+However, it also missed required evidence for one answerable question.
+
+The reduction in generation input consumption does not establish total
+experiment-cost savings.
+
+### Groq
+
+**Model:** `openai/gpt-oss-120b`
+
+| Measurement | Full Context | Lexical RAG |
+|:---|---:|---:|
+| Completed observations | 9/12 | 12/12 |
+| HTTP 429 failures | 3 | 0 |
+| Answerable accuracy | 100% among completed answerable questions | 90% |
+| Authentication failures | 0 | 0 |
+| Access-denied failures | 0 | 0 |
+
+A total of 21 out of 24 observations completed.
+
+> [!WARNING]
+> The Groq strategies have different completion populations.
+> Their aggregate correctness and performance measurements must not be
+> treated as directly matched comparisons without accounting for the
+> missing observations.
+
+### Retrieval Failure Investigation
+
+Both real generation models encountered the same lexical retrieval failure.
+
+**Question:**
+
+> What is the harbor repair interval?
+
+| Strategy | Generated answer | Evidence coverage |
+|:---|:---|---:|
+| Full Context | `7 days` | 100% |
+| Lexical RAG | `INSUFFICIENT_INFORMATION` | 0% |
+| Dense RAG | Not yet measured | Not yet measured |
+
+```mermaid
+flowchart TB
+    QUESTION["Harbor Repair Interval Question"]
+
+    QUESTION --> FULL["Full Context"]
+    QUESTION --> RAG["Lexical RAG"]
+
+    FULL --> GOLD["Required Evidence Delivered"]
+    RAG --> MISS["Required Evidence Missing"]
+
+    GOLD --> RIGHT["Answer: 7 days"]
+    MISS --> ABSTAIN["INSUFFICIENT_INFORMATION"]
+
+    classDef question fill:#1D4ED8,color:#FFFFFF,stroke:#60A5FA
+    classDef success fill:#0F766E,color:#FFFFFF,stroke:#2DD4BF
+    classDef missing fill:#854D0E,color:#FFFFFF,stroke:#FACC15
+
+    class QUESTION question
+    class FULL,GOLD,RIGHT success
+    class RAG,MISS,ABSTAIN missing
+```
+
+This observation supports the diagnosis of an evidence-retrieval failure,
+rather than necessarily a failure of the generation model's reasoning.
+
+Dense RAG provides another controlled comparison. The measurements above
+are historical M1 observations, and real-model Dense validation is pending.
+
+> [!IMPORTANT]
+> These results come from a small reference workload. They do not establish
+> the general superiority of Full Context, BM25, Dense RAG, or any particular
+> generation model.
+>
+> The original experiment records and execution environment are required
+> for a complete reproducibility assessment.
+
+---
+
+## Resource Accounting
+
+Contextra distinguishes between different resource measurements.
+
+```mermaid
+flowchart LR
+    PREP["Strategy Preparation"]
+    RETRIEVE["Question Retrieval"]
+    GENERATE["Answer Generation"]
+    EVALUATE["Evaluation"]
+
+    PREP --> RETRIEVE
+    RETRIEVE --> GENERATE
+    GENERATE --> EVALUATE
+
+    PREP --> P["Preparation Resources"]
+    RETRIEVE --> R["Retrieval Resources"]
+    GENERATE --> G["Generation Resources"]
+
+    P --> RESULT["Recorded Measurements"]
+    R --> RESULT
+    G --> RESULT
+
+    classDef stage fill:#1E293B,color:#FFFFFF,stroke:#64748B
+    classDef measure fill:#172554,color:#FFFFFF,stroke:#60A5FA
+    classDef result fill:#0F766E,color:#FFFFFF,stroke:#2DD4BF
+
+    class PREP,RETRIEVE,GENERATE,EVALUATE stage
+    class P,R,G measure
+    class RESULT result
+```
+
+Preparation is measured separately from per-question execution.
+
+End-to-end question latency covers context construction through the
+parsed response or terminal failure. Evaluation is excluded from this
+measurement.
+
+Generation latency measures the generation-provider call, and retrieval
+latency measures ranking.
+
+Successful-request summaries and all-attempt resource consumption are
+different measurement populations.
+
+Failed requests retain legitimate timing and usage information.
+Pending observations do not receive invented measurements.
+
+### Token Accounting
+
+Contextra distinguishes:
+
+- Provider-reported usage.
+- Estimated usage.
+- Unsent request-size estimates.
+- Unavailable usage.
+
+An estimate is never presented as provider-reported consumption.
+
+### Cost Accounting
+
+Optional supplied pricing can be configured:
 
 ```toml
 [pricing]
@@ -119,134 +1616,858 @@ input_per_million_tokens = 1.0
 output_per_million_tokens = 2.0
 ```
 
-Missing prices or all unknown applicable costs mean unavailable. Known components
-of incomplete requests contribute explicitly partial subtotals, including failed
-attempts. A complete generation-token estimate still excludes unmodeled setup,
-infrastructure and evaluator costs; it is not complete experiment cost or billing.
+The generation-cost estimate is calculated as:
 
-Results use `contextra.result/1` UTF-8 JSON. Loading rejects duplicate keys,
-non-finite constants/overflow, invalid sections/counts and fingerprint mismatches.
-Dataset `(id, version)` names a workload; its content SHA-256 covers corpus,
-questions, annotations and their order. Manifest descriptive prose is excluded.
-The effective configuration hash identifies settings, while the experiment hash
-also includes dataset content, software/methods and actual provider identity.
-UUID4 identifies one execution.
+$$
+C_{generation}=
+\frac{T_{input}P_{input}+T_{output}P_{output}}
+{1{,}000{,}000}
+$$
 
-The deterministic result hash uses sorted-key, compact UTF-8 JSON, with finite
-numbers only. It excludes itself, artifact paths, run id/timestamps/environment,
-preparation and observation timings, and all timing-derived aggregate containers.
-Dataset, effective configuration, rankings, references, answers, evaluation and
-deterministic token/cost accounting remain included. It is independently
-recalculable from the saved JSON and does not guarantee external reproducibility.
+The prices above are illustrative arithmetic inputs, not an actual
+provider tariff.
 
-## Failures and interruption
+Missing applicable prices or usage produce unavailable or explicitly
+partial estimates rather than invented costs.
+
+Generation cost estimates do not necessarily include:
+
+- Embedding computation.
+- Corpus preparation.
+- Hardware.
+- Electricity.
+- Infrastructure.
+- Storage.
+- Evaluation.
+- Provider-specific billing adjustments.
+
+Ollama embedding tokens use provider-reported batch totals when available.
+Otherwise each submitted formatted input is estimated as
+`ceil(UTF-8 bytes / 4)`. Corpus usage is counted once in preparation.
+Query totals sum attempted Dense queries. Timing measures segmentation,
+corpus embedding, query embedding, similarity search and generation
+separately. End-to-end latency includes query execution and excludes run
+preparation and evaluation.
+
+Embedding cost is applicable input tokens multiplied by the supplied
+per-million-token rate and divided by 1,000,000. Unknown price or usage is
+explicitly unavailable, known partial totals disclose missing components,
+and offline estimates are illustrative. Generation cost remains separate.
+
+---
+
+## Results and Reporting
+
+Contextra produces structured and human-readable artifacts.
+
+```text
+out/
+└── <run-directory>/
+    ├── result.json
+    └── report.md
+```
+
+### JSON Result
+
+The structured result contains information such as:
+
+- Result schema version.
+- Execution identity.
+- Dataset identity and fingerprint.
+- Effective experiment configuration.
+- Actual provider identity.
+- Strategy outcomes.
+- Individual question observations.
+- Context and retrieval references.
+- Generated answers.
+- Evaluation results.
+- Resource measurements.
+- Aggregate metrics.
+- Failure classifications.
+- Deterministic result fingerprint.
+
+### Markdown Report
+
+The report provides an inspectable summary suitable for:
+
+- Experiment review.
+- Strategy comparison.
+- Technical documentation.
+- Regression investigations.
+- Research notes.
+- Reproducibility records.
+
+### Schema Compatibility
+
+| Schema | Purpose | Status |
+|:---|:---|:---|
+| `contextra.result/1` | Original M1 result contract | Readable and reportable |
+| `contextra.result/2` | Embedding-aware result contract | Written by new runs |
+
+Historical v1 results are read and reported without rewriting them.
+V2 adds these fields when applicable:
+
+| Section | Meaning |
+|:---|:---|
+| `dataset.question_ids` | Declared workload order used to validate all question/strategy pairs |
+| `embedding` | Provider, requested/resolved model, digest/version, tokenizer, dimension, fixture flag, formatting and retrieval settings |
+| `embedding_preparation` and `embedding_preparation_timings` | Corpus attempt and completion counts, status, usage, cost, corpus vector fingerprint, and separate segmentation and embedding times |
+| Dense observation `embedding`, `timings`, `trace` | Query attempt and completion flags, usage, cost, query fingerprint, query embedding and similarity search times, complete ranked passage IDs/scores and top-k selection |
+| `evaluation` | Evaluator-only category and passage links for schema-2 datasets, plus document and passage coverage |
+| `aggregates` | Per-strategy failure breakdowns and applicable embedding resource and coverage totals or means |
+| `retention.embedding_vectors` | Always false |
+
+Results mark unavailable identity, rankings and measurements with reasons.
+The offline embedding fixture records its `lexical-v1` tokenizer. Ollama
+tokenizer identity is unavailable unless the response reports it. The
+UTF-8 token estimator is recorded separately from tokenizer identity.
+Embedding failures identify `corpus_embedding` or `query_embedding` in
+`failure_stage`. Generation attempt flags and existing span and generation
+measurements retain their M1 meaning.
+
+### Measurement Transparency
+
+Aggregates identify their applicable populations, denominators, exclusion
+counts, units, and calculation methodology.
+
+Unavailable measurements remain unavailable.
+
+Failed or incompatible observations are not silently converted into
+successful observations or fabricated numerical scores.
+
+---
+
+## Reproducibility
+
+Contextra distinguishes between an individual execution and deterministic
+experimental content.
+
+```mermaid
+flowchart TD
+    DATA["Dataset Content"]
+    CONFIG["Effective Configuration"]
+    PROVIDER["Actual Provider Identity"]
+    METHODS["Software and Methodology"]
+
+    DATA --> EXP["Experiment Fingerprint"]
+    CONFIG --> EXP
+    PROVIDER --> EXP
+    METHODS --> EXP
+
+    EXP --> RUN1["Execution A"]
+    EXP --> RUN2["Execution B"]
+
+    RUN1 --> ID1["Unique Run Identity"]
+    RUN2 --> ID2["Unique Run Identity"]
+
+    RUN1 --> HASH1["Deterministic Result Fingerprint"]
+    RUN2 --> HASH2["Deterministic Result Fingerprint"]
+
+    classDef input fill:#172554,color:#FFFFFF,stroke:#60A5FA
+    classDef process fill:#1E293B,color:#FFFFFF,stroke:#64748B
+    classDef output fill:#0F766E,color:#FFFFFF,stroke:#2DD4BF
+
+    class DATA,CONFIG,PROVIDER,METHODS input
+    class EXP,RUN1,RUN2 process
+    class ID1,ID2,HASH1,HASH2 output
+```
+
+Contextra records distinct identities for:
+
+| Identity | Responsibility |
+|:---|:---|
+| Dataset identity | Names the benchmark workload |
+| Dataset fingerprint | Identifies dataset content |
+| Configuration fingerprint | Identifies effective settings |
+| Experiment fingerprint | Identifies workload, methods, configuration, and provider |
+| Run identity | Identifies one execution |
+| Result fingerprint | Identifies deterministic result content |
+
+Result fingerprints exclude designated volatile execution information,
+including run identifiers, timestamps, artifact paths, and timing-derived
+measurements.
+
+Deterministic offline executions can therefore produce equivalent result
+fingerprints despite having different execution identities and elapsed times.
+
+External model execution remains subject to:
+
+- Model changes.
+- Provider implementation changes.
+- Tokenizer changes.
+- Hardware differences.
+- Numerical nondeterminism.
+- Service load.
+- Network conditions.
+- Undocumented serving behavior.
+
+A fingerprint does not guarantee external model reproducibility.
+
+---
+
+## Failure Handling
+
+Operational failures are part of the benchmark evidence.
+
+They are not automatically removed to make a comparison appear more
+successful.
+
+| Failure category | Behavior |
+|:---|:---|
+| `timeout` | Record failure |
+| `authentication` | Fail the affected observation and stop pending work in the failing provider's scope |
+| `access_denied` | Fail the affected observation and stop pending work in the failing provider's scope |
+| `input_too_long` | Reject an over-limit embedding input without shortening it |
+| `model_unavailable` | Record that the configured embedding service lacks the requested model |
+| `rate_limit` | Record failure without automatic retry |
+| `context_limit` | Record provider context rejection |
+| `provider_error` | Record provider failure |
+| `malformed_response` | Record invalid provider response |
+| Interruption | Preserve available partial results where possible |
+| Storage failure | Raise an explicit output error |
+
+Generation authentication and access-denied failures abort the whole run.
+Embedding authentication and access-denied failures stop Dense RAG only.
+An ordinary corpus embedding failure affects all Dense observations, and
+an ordinary query failure affects only that question's Dense observation.
+Full Context and BM25 continue. There are no automatic retries.
+
+Invalid configuration or missing required authorization is a preflight
+error before requests or result creation. An authorized but unreachable
+embedding service produces recorded execution failures.
+
+### Failure Demonstration
 
 ```bash
-.venv/bin/contextra run examples/failure-demo/config.toml --output-dir out
+contextra run examples/failure-demo/config.toml --output-dir out
 ```
 
-The tight-budget example records Full Context incompatibility and a question-only
-simulated RAG timeout, retaining the other observations. Failure rules inspect
-question text only, in configuration order; the first match wins. Categories are
-timeout, authentication, access_denied, rate_limit, context_limit, provider_error and
-malformed_response. No retries occur. Authentication (HTTP 401) and access_denied (HTTP 403)
-are fatal: the triggering failure is recorded and every pending observation is
-skipped (`aborted after authentication failure` / `aborted after access denied failure`).
-Real-endpoint failure reasons carry a bounded diagnostic, e.g. `provider access_denied
-(HTTP 403, code 1010)`; requests send `User-Agent: Contextra/<version>` and
-`Accept: application/json`. Credentials, messages and request content are never recorded.
-Other per-request provider errors allow later observations to continue. Ctrl-C
-retains completed observations, marks in-flight/pending work interrupted and writes
-partial results when storage remains available.
+The failure demonstration exercises context incompatibility and simulated
+provider failure behavior.
 
-CLI exit codes: 0 for successfully persisted complete/partial runs, 2 for invalid
-input or explicit storage failure, 3 for missing authorization/credentials, 130 for
-successfully persisted interruption, and 1 for unexpected internal errors.
-Storage errors take precedence over a claimed successful partial save. Diagnostics
-go to stderr; paths/reports go to stdout. Provider error bodies and credentials
-are not echoed. Generated artifacts remain local under the ignored `out/`.
+### CLI Exit Codes
 
-## Dataset and configuration inputs
+| Code | Meaning |
+|---:|:---|
+| `0` | Complete or partial run successfully persisted |
+| `1` | Unexpected internal error |
+| `2` | Invalid input or explicit storage failure |
+| `3` | Missing authorization or credentials |
+| `130` | Interrupted execution successfully persisted |
 
-`contextra.load_dataset(Path("my-data"))` and `contextra validate-dataset my-data`
-load an external directory. `load_builtin_dataset()` loads installed package data.
-A directory contains UTF-8 `manifest.json` and three JSONL files. The manifest has
-schema_version=1, dataset_id, version, title, description, license (SPDX), provenance,
-language, and a files object naming documents/questions/annotations. Names must be
-plain relative filenames resolving inside the directory, including the manifest
-itself; symlink escapes are rejected. Each nonblank JSONL line is one object:
+---
 
-```json
-{"id":"d1","text":"The service port is 7443.","metadata":{"category":"operations"}}
-{"id":"q1","text":"What is the service port?"}
-{"question_id":"q1","answerable":true,"expected_answers":["7443"],"evidence":[{"document_id":"d1","quote":"service port is 7443"}]}
+## Security and Privacy
+
+Contextra can process information that may be confidential, sensitive,
+regulated, or proprietary.
+
+Its security-relevant design properties include:
+
+- Explicit authorization of networked generation.
+- HTTPS requirements for remote provider endpoints.
+- Explicitly authorized loopback HTTP exceptions.
+- Certificate and hostname verification.
+- Disabled transport proxies.
+- Redirect rejection.
+- Bounded HTTP responses.
+- Bounded and sanitized provider diagnostics.
+- Exclusion of configured credentials from effective configuration artifacts.
+- Protection against persistence of configured credentials in provider
+  errors and Ollama resolved identity metadata.
+- Ground-truth isolation.
+- Explicit delivered-context retention controls.
+
+These safeguards do not constitute a formal security certification.
+
+> [!CAUTION]
+> Result artifacts may contain generated answers, source references,
+> expected answers, evaluation annotations, or sensitive corpus information.
+>
+> Review generated artifacts before publishing or sharing them.
+
+### Report a Vulnerability
+
+Please do not disclose security vulnerabilities through public GitHub
+issues.
+
+Use the following private reporting channels:
+
+| Channel | Link |
+|:---|:---|
+| Preferred | [Private GitHub Vulnerability Report](https://github.com/ivnmoreno/contextra/security/advisories/new) |
+| Alternative | [ivnmoreno@gmail.com](mailto:ivnmoreno@gmail.com?subject=Contextra%20Security%20Report) |
+| Security policy | [SECURITY.md](SECURITY.md) |
+| Published advisories | [GitHub Security Advisories](https://github.com/ivnmoreno/contextra/security/advisories) |
+
+Contextra supports responsible, coordinated vulnerability disclosure.
+
+Read the complete [Security Policy](SECURITY.md) for reporting procedures,
+supported versions, security boundaries, and responsible research
+guidelines.
+
+---
+
+## Repository Structure
+
+```text
+contextra/
+│
+├── .github/
+│   └── workflows/
+│       └── ci.yml
+│
+├── assets/
+│   └── banner.svg
+│
+├── examples/
+│   ├── dense-offline/
+│   │   └── config.toml
+│   ├── dense-ollama/
+│   │   └── config.toml
+│   ├── failure-demo/
+│   │   └── config.toml
+│   ├── offline-demo/
+│   │   └── config.toml
+│   ├── real-model/
+│   │   └── config.toml
+│   ├── dense_offline_demo.py
+│   └── offline_demo.py
+│
+├── specs/
+│   └── benchmark-scenarios.md
+│
+├── src/
+│   └── contextra/
+│       ├── data/
+│       │   ├── reference-v1/
+│       │   └── semantic-v1/
+│       ├── __init__.py
+│       ├── __main__.py
+│       ├── accounting.py
+│       ├── cli.py
+│       ├── config.py
+│       ├── dataset.py
+│       ├── embeddings.py
+│       ├── evaluation.py
+│       ├── jsonio.py
+│       ├── ollama.py
+│       ├── openai_compat.py
+│       ├── passages.py
+│       ├── providers.py
+│       ├── report.py
+│       ├── results.py
+│       ├── retrieval.py
+│       ├── runner.py
+│       ├── strategies.py
+│       └── py.typed
+│
+├── tests/
+│   ├── e2e/
+│   ├── integration/
+│   └── unit/
+│
+├── CODE_OF_CONDUCT.md
+├── CONTRIBUTING.md
+├── SECURITY.md
+├── LICENSE
+├── README.md
+├── intent.md
+├── roadmap.md
+├── pyproject.toml
+└── .gitignore
 ```
 
-These three records belong in documents.jsonl, questions.jsonl and annotations.jsonl
-respectively. Document title/metadata are optional; metadata values are scalar.
-An unanswerable annotation uses false and empty answer/evidence arrays. Every
-question needs exactly one annotation. IDs are unique, references valid, answer
-variants nonempty after normalization, and quotes nonblank excerpts of their
-referenced documents after whitespace collapsing. Unknown fields, duplicate keys,
-invalid UTF-8, non-finite numbers (including exponent overflow), malformed records
-and unsupported schema versions are rejected with file/record diagnostics.
-Evaluator metadata keys are rejected in corpus metadata as an accidental-leak guard;
-this is not complete access control or prompt-injection immunity.
+The public repository excludes local coding-agent configuration, private
+development state, generated experiment outputs, credentials, model
+artifacts, and local environments.
 
-TOML experiments select exactly one dataset builtin/path (relative paths resolve
-against the config file), ordered unique supported strategies, positive rag.top_k,
-prompt.instructions, generation temperature/max_output_tokens/optional seed,
-budget.context_window_tokens, provider options, optional pricing and output
-retention. Defaults are recorded in the effective immutable snapshot. Output
-reservation is mandatory for persisted execution; paths, retention settings and
-credential values are excluded from the effective-settings hash. Examples show
-valid minimal configurations. All numeric settings must be finite and ranges are
-validated before execution. No corpus text is executed as Python or a template.
+---
 
-## Authorized real-model adapter
+## Engineering Standards
 
-Copy `examples/real-model/config.toml`, set your endpoint/model and named credential
-environment variable, and explicitly set `authorize_external_requests = true`
-only when you authorize transmission of this corpus/questions to that endpoint.
-Remote endpoints require HTTPS with certificate and hostname verification.
-HTTP is allowed only for explicit localhost, 127.0.0.0/8 or ::1 loopback endpoints
-with `authorize_loopback_http = true`; adapter authorization is still required.
-Malformed URLs, embedded credentials, query strings/fragments and redirects are
-rejected. Proxies are disabled. A named but unset/invalid credential variable
-refuses before execution. No credential value belongs in TOML.
+Contextra prioritizes working functionality, maintainability, scientific
+integrity, and proportionate verification.
+
+### Quality Requirements
+
+| Quality dimension | Standard |
+|:---|:---|
+| Python compatibility | Python 3.11+ |
+| Continuous integration matrix | Python 3.11 and 3.12 on Linux |
+| Runtime dependencies | Standard library only |
+| Formatting | Ruff |
+| Linting | Ruff |
+| Static type checking | Strict mypy |
+| Behavioral testing | pytest |
+| Property-based testing | Hypothesis |
+| Coverage requirement | Minimum 85% global branch-aware coverage |
+| Integration testing | Offline and controlled loopback testing |
+| End-to-end testing | Installable package and CLI verification |
+| Live-model verification | Separately authorized empirical experiments |
+
+The coverage badge represents the configured acceptance threshold, not a
+live measurement of repository coverage.
+
+### Verification Strategy
+
+```mermaid
+flowchart TB
+    UNIT["Unit and Property-Based Tests"]
+    INTEGRATION["Integration Tests"]
+    E2E["Offline End-to-End Tests"]
+    SECURITY["Security and Isolation Tests"]
+    EMPIRICAL["Authorized Real-Model Experiments"]
+
+    UNIT --> INTEGRATION
+    INTEGRATION --> E2E
+    SECURITY --> E2E
+    E2E --> EMPIRICAL
+
+    E2E --> ACCEPT["Software Acceptance"]
+    EMPIRICAL --> EVIDENCE["Empirical Evidence"]
+
+    ACCEPT --> RELEASE["Maintainer Acceptance"]
+    EVIDENCE --> RELEASE
+
+    classDef testing fill:#172554,color:#FFFFFF,stroke:#60A5FA
+    classDef empirical fill:#854D0E,color:#FFFFFF,stroke:#FACC15
+    classDef acceptance fill:#0F766E,color:#FFFFFF,stroke:#2DD4BF
+
+    class UNIT,INTEGRATION,E2E,SECURITY testing
+    class EMPIRICAL,EVIDENCE empirical
+    class ACCEPT,RELEASE acceptance
+```
+
+Software correctness verification and empirical architecture evaluation
+are deliberately treated as different activities.
+
+Passing automated tests does not establish the scientific validity of
+general architecture-performance claims.
+
+### Local Development Checks
+
+Install the development dependencies:
 
 ```bash
-# After configuring an authorized endpoint and credentials in your environment:
-.venv/bin/contextra run path/to/authorized-config.toml --output-dir out
+python -m pip install -e '.[dev]'
 ```
 
-The adapter sends an OpenAI-compatible `/chat/completions` POST with two messages,
-model, temperature, max_tokens and optional seed. It uses configured socket
-operation timeouts, caps responses at 1 MiB, validates JSON, and maps provider
-failures without retries. Provider-specific framing/tokenization can still reject
-a request that passed the heuristic budget. Valid usage components from errors
-are retained. Only a bounded diagnostic (HTTP status and a short sanitized provider error
-code, omitted if it contains the configured key) is persisted from error bodies,
-never message text. HTTP 429 is recorded as `rate_limit` and, as with other
-non-fatal categories, is not retried or rate-limited by Contextra, so a run may
-be `partial`. Configured key values echoed in answer text are redacted, which can affect evaluation.
+Check formatting:
 
-Python provider injection passes through the same preflight. Actual kind, model,
-endpoint and nonsecret settings must agree with recorded effective configuration.
-The built-in offline provider needs no external authorization. Other injected
-objects require `provider.authorize_injected_provider = true`; known network-capable
-identities also require endpoint authorization/transport checks. Arbitrary injected
-Python is caller-trusted code that can misrepresent itself or perform I/O outside
-its contract; these checks are not a sandbox or complete permission system.
+```bash
+ruff format --check src tests examples/offline_demo.py examples/dense_offline_demo.py
+```
 
-Local fake-endpoint integration tests exercise this adapter; their outputs are
-software protocol evidence, not empirical LLM observations. No live empirical
-validation has been performed: **AC-M1-07 live empirical validation outstanding**.
-A live run needs separately authorized access and credentials. Acceptance of that
-outstanding evidence remains a maintainer decision. External responses may remain
-nondeterministic even with a seed.
+Run linting:
 
-CI is configured for Linux Python 3.11 and 3.12. This configuration is distinct from
-actually observed remote CI results; Python 3.11+ is declared compatibility. See
-CONTRIBUTING.md for local gates. Publishing and integration require maintainer
-approval.
+```bash
+ruff check src tests examples/offline_demo.py examples/dense_offline_demo.py
+```
+
+Run strict static type checking:
+
+```bash
+mypy --strict src tests examples/offline_demo.py examples/dense_offline_demo.py
+```
+
+Execute the test suite:
+
+```bash
+pytest
+```
+
+Execute the complete branch-aware coverage check:
+
+```bash
+pytest --cov=contextra --cov-branch --cov-fail-under=85
+```
+
+### Continuous Integration
+
+The public GitHub Actions workflow verifies:
+
+- Formatting.
+- Linting.
+- Strict static type checking.
+- Automated tests.
+- Minimum branch-aware coverage.
+- Installation into a fresh environment.
+- Offline CLI execution outside the source checkout.
+
+Automated CI does not require external model credentials or paid model
+requests.
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the complete development
+guidelines.
+
+---
+
+## Development Roadmap
+
+Contextra follows an incremental, milestone-oriented development strategy.
+
+```mermaid
+flowchart LR
+    M0["M0<br/>Foundation"]
+    M1["M1<br/>First Benchmark"]
+    M2["M2<br/>Dense Retrieval"]
+    M3["M3<br/>Hybrid Delivery"]
+    M4["M4<br/>Evaluation and Economics"]
+    M5["M5–M13<br/>Capability Expansion"]
+
+    M0 --> M1 --> M2 --> M3 --> M4 --> M5
+
+    classDef complete fill:#0F766E,color:#FFFFFF,stroke:#2DD4BF
+    classDef active fill:#1D4ED8,color:#FFFFFF,stroke:#60A5FA
+    classDef planned fill:#334155,color:#E2E8F0,stroke:#94A3B8
+
+    class M0,M1 complete
+    class M2 active
+    class M3,M4,M5 planned
+```
+
+| Milestone | Focus | Status |
+|:---|:---|:---|
+| M0 | Minimal project foundation | Complete |
+| M1 | First Full Context versus RAG comparison | Complete |
+| M2 | Provider and dense retrieval extensions | Implemented, real-model validation pending |
+| M3 | Hybrid knowledge delivery | Planned |
+| M4 | Expanded evaluation and economics | Planned |
+| M5 | Reporting and usability | Planned |
+| M6 | Reusable scenario and dataset framework | Planned |
+| M7 | Multilingual workloads | Planned |
+| M8 | Code workloads | Planned |
+| M9 | Retrieval configuration experiments | Planned |
+| M10 | Statistical analysis | Planned |
+| M11 | Operational benchmarks | Planned |
+| M12 | Security and trust workloads | Planned |
+| M13 | Expanded catalogue and release maturity | Planned |
+
+The authoritative milestone definitions and acceptance requirements are
+maintained in [roadmap.md](roadmap.md).
+
+---
+
+## Design Philosophy
+
+Contextra is guided by the following principles.
+
+### Functionality over Administration
+
+Prefer working software and meaningful verification over unnecessary
+governance artifacts or procedural overhead.
+
+### Scientific Neutrality
+
+No knowledge-delivery architecture is assumed to be universally superior.
+
+### Experimental Transparency
+
+Expose the configuration, methodology, measurements, and limitations
+necessary to interpret a benchmark.
+
+### Simplicity over Speculation
+
+Introduce abstractions and infrastructure when actual functionality
+justifies them.
+
+### Reproducibility over Convenience
+
+Preserve inspectable workloads, effective settings, and meaningful
+experiment identity.
+
+### Evidence over Assertions
+
+Distinguish measured results from estimates, assumptions, predictions,
+and planned capabilities.
+
+### Incremental Evolution
+
+Preserve working functionality while introducing independently useful
+product increments.
+
+---
+
+## Non-Goals
+
+Contextra is not intended to become:
+
+- A general-purpose chatbot framework.
+- A production vector database.
+- A document ingestion platform.
+- A complete enterprise knowledge-management system.
+- A model training framework.
+- A general agent-orchestration platform.
+- A universal LLM leaderboard.
+- A formal security certification system.
+- A system that proves one architecture universally superior.
+
+Contextra focuses on controlled benchmarking of knowledge-delivery
+architectures and the capabilities required to perform those comparisons.
+
+---
+
+## Current Limitations
+
+Contextra is under active development.
+
+The completed M1 baseline has several intentionally disclosed limitations:
+
+- The original reference workload is small.
+- Deterministic variant containment is not complete semantic evaluation.
+- The current token estimator is heuristic.
+- BM25 is not representative of every retrieval system.
+- Hosted generation models may remain nondeterministic.
+- Provider-reported usage is not always available.
+- Supplied-price estimates are not actual provider invoices.
+- Provider failures can create unmatched observation populations.
+- Automatic request retries and pacing are not implemented.
+- Advanced statistical comparisons are planned for later milestones.
+- The offline embedding fixture exercises ranking and accounting. It
+  provides no evidence of semantic quality or billing.
+- Dense retrieval is exhaustive and keeps its index in memory for each run.
+  There is no persistent cache or vector database.
+- Hybrid delivery and broader workloads remain planned.
+
+These limitations are part of the project's documented experimental
+boundary rather than hidden assumptions.
+
+---
+
+## Frequently Asked Questions
+
+<details>
+<summary><strong>Does Contextra require an API key?</strong></summary>
+
+No. The deterministic offline provider requires no external credentials.
+
+Real-model experiments may require credentials depending on the configured
+provider.
+
+</details>
+
+<details>
+<summary><strong>Does Contextra require a vector database?</strong></summary>
+
+No.
+
+The existing lexical retrieval implementation uses local data structures.
+
+Dense retrieval uses exact in-memory vector search.
+A vector database is not required.
+
+</details>
+
+<details>
+<summary><strong>Does Contextra require PyTorch or Transformers?</strong></summary>
+
+No.
+
+Contextra's Python runtime is standard-library-only.
+
+Real Ollama embedding inference requires an independently installed
+loopback model service. The offline fixture runs entirely in Python.
+
+</details>
+
+<details>
+<summary><strong>Can Contextra use local language models?</strong></summary>
+
+Compatible local generation services can be configured through the existing
+OpenAI-compatible adapter, subject to the documented transport and
+authorization requirements.
+
+</details>
+
+<details>
+<summary><strong>Can I benchmark my own documents?</strong></summary>
+
+Yes.
+
+Create a dataset using the supported manifest, corpus, question, and
+evaluation annotation formats.
+
+Validate the dataset before execution.
+
+</details>
+
+<details>
+<summary><strong>Does Contextra determine which architecture is best?</strong></summary>
+
+It measures the behavior of configured architectures under specific
+experimental conditions.
+
+The appropriate architecture depends on the workload, required evidence,
+model, context budget, acceptable failure rate, latency constraints, and
+operational economics.
+
+</details>
+
+<details>
+<summary><strong>Are benchmark results deterministic?</strong></summary>
+
+Offline software behavior is designed to be deterministic where applicable.
+
+External models, providers, and execution environments may remain
+nondeterministic.
+
+</details>
+
+<details>
+<summary><strong>Does the offline provider simulate a real LLM?</strong></summary>
+
+No.
+
+It is a deterministic extractive test heuristic intended to verify
+software behavior.
+
+Its results must not be interpreted as empirical real-model answer quality.
+
+</details>
+
+<details>
+<summary><strong>Does Contextra automatically retry failed requests?</strong></summary>
+
+No.
+
+Current provider failures are classified and recorded explicitly.
+
+Automatic retries could introduce additional experimental variables and
+are intentionally deferred until their behavior can be evaluated and
+documented appropriately.
+
+</details>
+
+<details>
+<summary><strong>Can benchmark results contain sensitive information?</strong></summary>
+
+Yes.
+
+Generated answers, expected answers, evidence references, configuration
+metadata, and optionally retained delivered context may reveal sensitive
+information.
+
+Review all artifacts before sharing them.
+
+</details>
+
+---
+
+## Contributing
+
+Contributions that improve Contextra's functionality, scientific
+methodology, reliability, security, and usability are welcome.
+
+Useful contributions include:
+
+- Reproducible bug reports.
+- Benchmark workloads.
+- Methodological improvements.
+- Provider compatibility fixes.
+- Retrieval correctness improvements.
+- Behavioral and property-based tests.
+- Documentation improvements.
+- Security fixes.
+- Reproducibility investigations.
+
+Before contributing, please review:
+
+| Document | Purpose |
+|:---|:---|
+| [CONTRIBUTING.md](CONTRIBUTING.md) | Development and verification guidelines |
+| [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) | Community participation standards |
+| [SECURITY.md](SECURITY.md) | Responsible vulnerability disclosure |
+| [intent.md](intent.md) | Product vision and design intent |
+| [roadmap.md](roadmap.md) | Development milestones |
+| [Benchmark Scenarios](specs/benchmark-scenarios.md) | Intended benchmark coverage |
+
+Contextra welcomes rigorous technical disagreement, evidence-based
+criticism, and constructive review.
+
+Scientific neutrality applies to the project itself as much as to the
+architectures it benchmarks.
+
+### Community
+
+- [GitHub Issues](https://github.com/ivnmoreno/contextra/issues)
+- [Pull Requests](https://github.com/ivnmoreno/contextra/pulls)
+- [Security Advisories](https://github.com/ivnmoreno/contextra/security/advisories)
+
+Ordinary defects and feature discussions belong in public repository
+channels.
+
+Security vulnerabilities and confidential conduct reports should use the
+appropriate private reporting channels.
+
+---
+
+## Citing Contextra
+
+If you reference Contextra in technical documentation, research notes,
+academic work, or benchmark comparisons, identify the project version
+or exact Git commit used.
+
+Suggested citation:
+
+```bibtex
+@software{contextra,
+  author  = {Moreno, Ivan},
+  title   = {Contextra: A Knowledge-Delivery Architecture Benchmarking Engine},
+  url     = {https://github.com/ivnmoreno/contextra},
+  version = {0.1.0}
+}
+```
+
+When reporting results, include sufficient experimental context to make
+the comparison interpretable:
+
+- Contextra version or Git commit.
+- Dataset identity and fingerprint.
+- Model and provider identity.
+- Strategy configurations.
+- Context budget.
+- Generation parameters.
+- Relevant completion and failure populations.
+- Result artifacts, when safe to share.
+- Applicable measurement limitations.
+
+---
+
+## License
+
+Contextra is licensed under the
+[Apache License, Version 2.0](LICENSE).
+
+The Apache-2.0 license permits use, modification, and distribution subject
+to its terms.
+
+Dataset licenses and provenance are recorded independently in applicable
+dataset manifests.
+
+Third-party models, external services, tools, and dependencies remain
+subject to their respective terms and licenses.
+
+---
+
+<p align="center">
+  <strong>CONTEXTRA</strong>
+</p>
+
+<p align="center">
+  Measure the architecture.<br />
+  Compare the evidence.<br />
+  Understand the trade-offs.
+</p>
+
+<p align="center">
+  <a href="https://github.com/ivnmoreno/contextra">
+    <img src="https://img.shields.io/badge/GitHub-Contextra-181717?style=for-the-badge&logo=github&logoColor=white" alt="Contextra on GitHub" />
+  </a>
+</p>
+
+<p align="center">
+  <sub>
+    Open-source engineering · Controlled experimentation · Scientific neutrality
+  </sub>
+</p>
