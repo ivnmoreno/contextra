@@ -101,7 +101,7 @@ def test_protocol_request_and_usage() -> None:
     "status,body,category",
     [
         (401, b"{}", "authentication"),
-        (403, b"{}", "authentication"),
+        (403, b"{}", "access_denied"),
         (429, b"{}", "rate_limit"),
         (500, b"{}", "provider_error"),
         (400, b'{"error":{"code":"context_length_exceeded"}}', "context_limit"),
@@ -137,3 +137,66 @@ def test_socket_timeout() -> None:
             provider.generate(replace(request(), timeout_seconds=0.02))
         assert caught.value.category == "timeout"
         assert len(calls) <= 1
+
+
+def test_headers_are_explicit_and_versioned(monkeypatch: pytest.MonkeyPatch) -> None:
+    import urllib.request
+    from importlib.metadata import version
+
+    from contextra.openai_compat import OpenAICompatibleProvider
+
+    seen: dict[str, str] = {}
+    original = urllib.request.OpenerDirector.open
+
+    def spy(
+        self: urllib.request.OpenerDirector, fullurl: object, *args: object, **kwargs: object
+    ) -> object:
+        assert isinstance(fullurl, urllib.request.Request)
+        seen.update({key.lower(): value for key, value in fullurl.header_items()})
+        return original(self, fullurl, *args, **kwargs)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(urllib.request.OpenerDirector, "open", spy)
+    body = b'{"choices":[{"message":{"content":"x"}}]}'
+    with endpoint(body) as (url, _):
+        provider = OpenAICompatibleProvider(real_config(url).provider_identity)
+        provider.generate(request())
+    assert seen["user-agent"] == f"Contextra/{version('contextra')}"
+    assert seen["accept"] == "application/json"
+
+
+@pytest.mark.parametrize(
+    "status,body,expected",
+    [
+        (
+            401,
+            b'{"error":{"code":"invalid_api_key","message":"secret-sk-123"}}',
+            "HTTP 401, code invalid_api_key",
+        ),
+        (403, b"error code: 1010", "HTTP 403, code 1010"),
+        (403, b"<html>blocked</html>", "HTTP 403"),
+        (500, b'{"error":{"code":"bad code with spaces and \\n"}}', "HTTP 500"),
+    ],
+)
+def test_bounded_safe_diagnostics(status: int, body: bytes, expected: str) -> None:
+    from contextra.openai_compat import OpenAICompatibleProvider
+
+    with endpoint(body, status) as (url, _):
+        provider = OpenAICompatibleProvider(real_config(url).provider_identity)
+        with pytest.raises(ProviderError) as caught:
+            provider.generate(request())
+    assert caught.value.diagnostic == expected
+    assert "secret" not in str(caught.value.diagnostic) and "user" not in expected
+
+
+def test_diagnostic_never_persists_credential(monkeypatch: pytest.MonkeyPatch) -> None:
+    from contextra.openai_compat import OpenAICompatibleProvider
+
+    secret = "gsk_live-secret.123"
+    monkeypatch.setenv("CONTEXTRA_TEST_KEY", secret)
+    body = json.dumps({"error": {"code": secret}}).encode()
+    with endpoint(body, 401) as (url, _):
+        identity = real_config(url, {"api_key_env": "CONTEXTRA_TEST_KEY"}).provider_identity
+        with pytest.raises(ProviderError) as caught:
+            OpenAICompatibleProvider(identity).generate(request())
+    assert caught.value.diagnostic == "HTTP 401"
+    assert secret not in repr(caught.value.diagnostic) + str(caught.value)

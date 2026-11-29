@@ -148,9 +148,13 @@ recalculable from the saved JSON and does not guarantee external reproducibility
 The tight-budget example records Full Context incompatibility and a question-only
 simulated RAG timeout, retaining the other observations. Failure rules inspect
 question text only, in configuration order; the first match wins. Categories are
-timeout, authentication, rate_limit, context_limit, provider_error and
-malformed_response. No retries occur. Authentication records its triggering failure
-and skips every pending observation with `aborted after authentication failure`.
+timeout, authentication, access_denied, rate_limit, context_limit, provider_error and
+malformed_response. No retries occur. Authentication (HTTP 401) and access_denied (HTTP 403)
+are fatal: the triggering failure is recorded and every pending observation is
+skipped (`aborted after authentication failure` / `aborted after access denied failure`).
+Real-endpoint failure reasons carry a bounded diagnostic, e.g. `provider access_denied
+(HTTP 403, code 1010)`; requests send `User-Agent: Contextra/<version>` and
+`Accept: application/json`. Credentials, messages and request content are never recorded.
 Other per-request provider errors allow later observations to continue. Ctrl-C
 retains completed observations, marks in-flight/pending work interrupted and writes
 partial results when storage remains available.
@@ -221,8 +225,11 @@ model, temperature, max_tokens and optional seed. It uses configured socket
 operation timeouts, caps responses at 1 MiB, validates JSON, and maps provider
 failures without retries. Provider-specific framing/tokenization can still reject
 a request that passed the heuristic budget. Valid usage components from errors
-are retained. Provider error-body diagnostics are not persisted; configured key
-values echoed in answer text are redacted, which can affect evaluation.
+are retained. Only a bounded diagnostic (HTTP status and a short sanitized provider error
+code, omitted if it contains the configured key) is persisted from error bodies,
+never message text. HTTP 429 is recorded as `rate_limit` and, as with other
+non-fatal categories, is not retried or rate-limited by Contextra, so a run may
+be `partial`. Configured key values echoed in answer text are redacted, which can affect evaluation.
 
 Python provider injection passes through the same preflight. Actual kind, model,
 endpoint and nonsecret settings must agree with recorded effective configuration.
