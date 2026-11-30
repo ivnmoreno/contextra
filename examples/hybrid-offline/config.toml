@@ -1,0 +1,26 @@
+schema_version = 1
+
+[dataset]
+builtin = "reference-v1"
+
+[strategies]
+enabled = ["full_context", "lexical_rag", "hybrid"]
+
+[rag]
+top_k = 3
+
+[hybrid]
+policy = "context_capacity_router_v1"
+fallback = "lexical_rag"
+full_context_max_tokens = 1630
+
+[budget]
+context_window_tokens = 2048
+
+[generation]
+max_output_tokens = 256
+temperature = 0.0
+seed = 7
+
+[provider]
+kind = "offline"

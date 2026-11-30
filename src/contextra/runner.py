@@ -28,7 +28,7 @@ from .config import (
 from .dataset import Dataset, load_builtin_dataset, load_dataset
 from .embeddings import EmbeddingError, EmbeddingProvider
 from .evaluation import evaluate
-from .jsonio import Json, as_number, as_object, as_string, canonical, fingerprint
+from .jsonio import Json, as_array, as_number, as_object, as_string, canonical, fingerprint
 from .openai_compat import authorize
 from .passages import segment
 from .providers import GenerationRequest, GenerationResponse, Provider, ProviderError, Usage
@@ -37,11 +37,13 @@ from .results import (
     METHODS,
     ExperimentResult,
     aggregate_v2,
+    aggregate_v3,
     deterministic_fingerprint,
     reserve_output,
+    result_schema,
     save_reserved,
 )
-from .strategies import ContextResult, DenseRAG, Strategy, render_user
+from .strategies import HYBRID_POLICY, ContextResult, DenseRAG, HybridRAG, Strategy, render_user
 
 
 def _utc() -> str:
@@ -92,6 +94,16 @@ def run_experiment(
         raise ConfigError("dense_rag requires a DenseRAG strategy")
     if tuple(s.strategy_id for s in strategies) != config.strategies:
         raise ConfigError("actual strategy order/identities differ from effective configuration")
+    hybrid = next((s for s in strategies if isinstance(s, HybridRAG)), None)
+    if "hybrid" in config.strategies and (
+        type(hybrid) is not HybridRAG
+        or hybrid.lexical.top_k != config.table("rag")["top_k"]
+        or hybrid.cap != config.full_context_max_tokens
+        or hybrid.window != config.context_window_tokens
+        or hybrid.output_tokens != config.max_output_tokens
+        or hybrid.system != config.table("prompt")["instructions"]
+    ):
+        raise ConfigError("actual Hybrid strategy/settings differ from effective configuration")
     descriptions = [s.describe() for s in strategies]
     for description in descriptions:
         canonical(description)
@@ -109,11 +121,22 @@ def run_experiment(
                 tuple(value for value in (embedding_secret, generation_secret) if value),
             )
         return _execute(
-            config, dataset, provider, strategies, descriptions, run_id, reserved, clock, dense
+            config,
+            dataset,
+            provider,
+            strategies,
+            descriptions,
+            run_id,
+            reserved,
+            clock,
+            dense,
+            hybrid,
         )
     finally:
         if dense is not None:
             dense.release()
+        if hybrid is not None:
+            hybrid.release()
         if reserved is not None:
             for stream in reserved[1:]:
                 if not stream.closed:
@@ -130,13 +153,19 @@ def _execute(
     reserved: tuple[Path, "TextIO", "TextIO"] | None,
     clock: Callable[[], int],
     dense: DenseRAG | None,
+    hybrid: HybridRAG | None,
 ) -> ExperimentResult:
     started_at = _utc()
     question_ids = [q.id for q in dataset.questions]
+    document_ids = [d.id for d in dataset.corpus] if hybrid is not None else []
     manifest = dataset.manifest.to_dict()
     passage_evidence = manifest["schema_version"] == 2
     passages = {p.passage_id: p for p in segment(dataset.corpus)} if passage_evidence else {}
     preparation: dict[str, Json] = {}
+    hybrid_preparation: dict[str, Json] = {
+        "status": "skipped",
+        "reason": "run interrupted before Hybrid preparation",
+    }
     stop: str | None = None
     fatal_category = "authentication"
     dense_fatal: str | None = None
@@ -145,12 +174,16 @@ def _execute(
         start = clock()
         try:
             strategy.prepare(dataset.corpus)
+            if strategy is hybrid:
+                hybrid_preparation = {"status": "completed"}
         except EmbeddingError as error:
             if strategy is not dense:
                 raise
             prep_error = error
         except KeyboardInterrupt:
             stop = "interrupted"
+            if strategy is hybrid:
+                hybrid_preparation = {"status": "interrupted", "reason": "preparation interrupted"}
         finally:
             duration = (clock() - start) / 1_000_000
             preparation[strategy.strategy_id] = (
@@ -222,13 +255,63 @@ def _execute(
                 for name in ("end_to_end_ms", "retrieval_ms", "generation_ms")
             }
             budget: dict[str, Json] = missing("not_applicable", "prompt not built")
+            hybrid_row = hybrid if strategy is hybrid else None
+            routing: dict[str, Json] = {}
+            if hybrid_row is not None:
+                timings["routing_ms"] = missing("unavailable", "routing did not start")
+                routing = {
+                    "policy": HYBRID_POLICY,
+                    "state": "not_reached",
+                    "reason": "skipped_after_generation_failure"
+                    if stop == "skipped"
+                    else "interrupted_before_routing",
+                    "full_context_max_tokens": hybrid_row.cap,
+                    "context_window_tokens": window,
+                    "max_output_tokens": hybrid_row.output_tokens,
+                    "estimator": ESTIMATOR,
+                    "lexical_retrieval_started": False,
+                }
             if status == "completed":
                 start = clock()
                 try:
-                    context = strategy.build_context(question)
+                    if hybrid_row is None:
+                        context = strategy.build_context(question)
+                    else:
+                        routing_start = clock()
+                        timings["routing_ms"] = missing("unavailable", "routing time unavailable")
+                        try:
+                            routing.update(state="interrupted", reason="interrupted_during_routing")
+                            decision = hybrid_row.decide(question)
+                            full = decision.full_context is not None
+                            routing.update(
+                                state="selected",
+                                reason="within_full_context_cap"
+                                if full
+                                else "above_full_context_cap",
+                                route=decision.route,
+                                full_context_prompt_tokens=decision.prompt_tokens,
+                                full_context_total_tokens=decision.total_tokens,
+                                full_context_eligible=full,
+                            )
+                            if full:
+                                timings["retrieval_ms"] = missing(
+                                    "not_applicable", "Full Context route"
+                                )
+                        finally:
+                            timings["routing_ms"] = measured((clock() - routing_start) / 1_000_000)
+                        if decision.full_context is not None:
+                            context = decision.full_context
+                            user = decision.full_user_message
+                        else:
+                            routing["lexical_retrieval_started"] = True
+                            timings["retrieval_ms"] = missing(
+                                "unavailable", "lexical ranking did not return a duration"
+                            )
+                            context = hybrid_row.lexical.build_context(question)
                     if context.retrieval_ms is not None:
                         timings["retrieval_ms"] = measured(context.retrieval_ms)
-                    user = render_user(context.rendered_text, question.text)
+                    if not user:
+                        user = render_user(context.rendered_text, question.text)
                     delivered = tuple(
                         (s.document_id, source_documents[s.document_id][s.char_start : s.char_end])
                         for s in context.segments
@@ -260,8 +343,12 @@ def _execute(
                             seed,
                             timeout,
                         )
-                        attempted = True
                         generation_start = clock()
+                        attempted = True
+                        if hybrid is not None:
+                            timings["generation_ms"] = missing(
+                                "unavailable", "generation duration not recorded"
+                            )
                         try:
                             response = provider.generate(request)
                             if (
@@ -311,6 +398,8 @@ def _execute(
             if context is None:
                 tokens["context"] = missing("unavailable", "context not built")
                 tokens["prompt"] = missing("not_applicable", "prompt not built")
+            elif hybrid is not None and "estimated_prompt_tokens" not in budget:
+                tokens["prompt"] = missing("not_applicable", "prompt estimate not completed")
             retained: dict[str, Json] = {
                 "segments": [s.to_dict() for s in context.segments] if context else []
             }
@@ -330,6 +419,8 @@ def _execute(
                 "tokens": tokens,
                 "cost": cost(tokens, prices, attempted, offline),
             }
+            if hybrid_row is not None:
+                row["routing"] = routing
             if dense_row is not None:
                 query = dense_row.query
                 query_tokens = query.tokens
@@ -404,6 +495,8 @@ def _execute(
     }
     if passage_evidence:
         as_object(experiment["methods"])["evidence_coverage"] = "doc-passage-v1"
+    if hybrid is not None:
+        as_object(experiment["methods"])["hybrid_routing"] = HYBRID_POLICY
     embedding: dict[str, Json] = missing("not_applicable", "Dense RAG not configured")
     embedding_preparation: dict[str, Json] = embedding
     embedding_timings: dict[str, Json] = embedding
@@ -469,7 +562,7 @@ def _execute(
         ]
     experiment["experiment_fingerprint"] = fingerprint(identity_payload)
     data: dict[str, Json] = {
-        "schema": "contextra.result/2",
+        "schema": result_schema(config.strategies),
         "run": {
             "run_id": run_id,
             "status": run_status,
@@ -504,11 +597,21 @@ def _execute(
         "embedding_preparation_timings": embedding_timings,
         "observations": list[Json](observations),
         "evaluation": list[Json](evaluations),
-        "aggregates": aggregate_v2(
+        "aggregates": (aggregate_v3 if hybrid is not None else aggregate_v2)(
             observations, evaluations, embedding_preparation, embedding_prices, embedding_offline
         ),
         "limitations": list(LIMITATIONS),
     }
+    if hybrid is not None:
+        data["hybrid_preparation"] = hybrid_preparation
+        as_object(data["dataset"]).update(
+            document_count=len(document_ids),
+            document_order_sha256=fingerprint(document_ids),
+        )
+        as_array(experiment["strategy_differences"]).append(
+            "Hybrid estimates the full request before generation and uses the lexical "
+            "delegate when it exceeds the routing cap."
+        )
     data["deterministic_content_sha256"] = deterministic_fingerprint(data)
     result = ExperimentResult(canonical(data))
     if reserved is not None:

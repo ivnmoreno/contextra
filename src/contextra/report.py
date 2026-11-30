@@ -2,8 +2,9 @@
 
 import html
 
+from .accounting import ESTIMATOR
 from .jsonio import Json, as_array, as_object, canonical
-from .results import ExperimentResult
+from .results import HYBRID_SCHEMA, ExperimentResult
 
 
 def _cell(value: Json) -> str:
@@ -30,6 +31,7 @@ def _detail(value: Json) -> str:
 
 def render_report(result: ExperimentResult) -> str:
     data = result.to_dict()
+    hybrid = data["schema"] == HYBRID_SCHEMA
     run = as_object(data["run"])
     provider = as_object(data["provider"])
     dataset = as_object(data["dataset"])
@@ -77,7 +79,9 @@ def render_report(result: ExperimentResult) -> str:
                 f"{_detail(prep_timings['corpus_embedding_ms'])} ms corpus embedding.",
                 f"Corpus embedding tokens: {_detail(preparation['tokens'])}. "
                 f"Supplied-price cost: {_detail(preparation['cost'])}.",
-                "Dense RAG uses vector similarity. "
+                "Dense RAG uses vector similarity and runs as a standalone comparator."
+                if hybrid
+                else "Dense RAG uses vector similarity. "
                 "Hybrid knowledge delivery is outside this comparison.",
                 "The results describe one workload and model pairing.",
                 "",
@@ -91,6 +95,35 @@ def render_report(result: ExperimentResult) -> str:
                     "",
                 ]
             )
+    if hybrid:
+        config = as_object(experiment["effective_config"])
+        policy = as_object(config["hybrid"])
+        preparation = as_object(data["hybrid_preparation"])
+        prep_time = as_object(data["strategy_preparation_ms"])["hybrid"]
+        group = as_object(as_object(data["aggregates"])["hybrid"])
+        routing_summary = as_object(group["routing"])
+        prep_reason = f" ({_cell(preparation['reason'])})" if "reason" in preparation else ""
+        lines += [
+            "## Hybrid delivery",
+            "",
+            f"Policy: {_cell(policy['policy'])}. "
+            f"Routing cap: {_cell(policy['full_context_max_tokens'])} tokens including output. "
+            f"Hard window: {_cell(as_object(config['budget'])['context_window_tokens'])} tokens.",
+            f"Estimator: {_cell(ESTIMATOR)}. Output reservation: "
+            f"{_cell(as_object(config['generation'])['max_output_tokens'])} tokens.",
+            "The router estimates the complete request before selecting Full Context or "
+            "the lexical BM25 delegate. Generation uses the shared hard budget.",
+            f"Route counts: {_cell(canonical(routing_summary['route_counts']))}. "
+            f"Decision reasons: {_cell(canonical(routing_summary['reason_counts']))}.",
+            f"Hybrid preparation: {_cell(preparation['status'])}{prep_reason}, "
+            f"{_detail(prep_time)} ms. "
+            f"Lexical delegate starts: {_cell(routing_summary['lexical_retrieval_started'])}. "
+            "Preparation is counted once for Hybrid, including when unused.",
+            "Routing elapsed includes rendering and estimating the full candidate. "
+            "End-to-end timing includes routing, and generation usage excludes unsubmitted "
+            "candidates. Routing itself makes no model requests.",
+            "",
+        ]
     lines += ["## Strategy differences", ""]
     lines += ["- " + _cell(item) for item in as_array(experiment["strategy_differences"])]
     columns = [
@@ -105,6 +138,22 @@ def render_report(result: ExperimentResult) -> str:
         "Completion tokens",
         "Generation cost",
     ]
+    if hybrid:
+        columns.extend(
+            (
+                "Effective route",
+                "Routing reason",
+                "Full estimate + reserve",
+                "Chosen budget",
+                "Routing ms",
+                "Retrieval ms",
+                "Delivered references",
+            )
+        )
+        if not has_dense:
+            columns.append("Generation ms")
+        if as_object(data["retention"])["delivered_context"] == "full_text":
+            columns.append("Retained context")
     if passage_evidence:
         columns.extend(("Document coverage", "Passage coverage", "Category"))
     if has_dense:
@@ -147,6 +196,36 @@ def render_report(result: ExperimentResult) -> str:
             _measurement(tokens["completion"]),
             price,
         ]
+        if hybrid:
+            routing = as_object(o.get("routing", {}))
+            budget = as_object(o["budget_check"])
+            delivered = as_object(o["delivered_context"])
+            cells.extend(
+                (
+                    _cell(routing.get("route", "no decision" if routing else "not applicable")),
+                    _cell(routing.get("reason", "not applicable")),
+                    _cell(
+                        routing.get(
+                            "full_context_total_tokens",
+                            "unavailable" if routing else "not applicable",
+                        )
+                    ),
+                    _cell(
+                        f"{budget['estimated_prompt_tokens']} + {budget['max_output_tokens']} / "
+                        f"{budget['context_window_tokens']} "
+                        f"({'fits' if budget['compatible'] else 'incompatible'})"
+                    )
+                    if "compatible" in budget
+                    else _detail(budget),
+                    _detail(times["routing_ms"]) if routing else "not applicable",
+                    _detail(times["retrieval_ms"]),
+                    _cell(canonical(delivered["segments"])),
+                )
+            )
+            if not has_dense:
+                cells.append(_detail(times["generation_ms"]))
+            if as_object(data["retention"])["delivered_context"] == "full_text":
+                cells.append(_cell(delivered.get("text", "unavailable")))
         if passage_evidence:
             for name in ("document_coverage", "passage_coverage"):
                 metric = as_object(e[name])
