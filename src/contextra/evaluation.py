@@ -14,6 +14,29 @@ if TYPE_CHECKING:
     from .strategies import Segment
 
 
+def answer_evaluation(
+    answer: str, answerable: bool, expected_answers: tuple[str, ...]
+) -> dict[str, Json]:
+    """Apply the existing eval-v1 answer and abstention rules."""
+    abstained = answer.strip().casefold() == "insufficient_information"
+    normalized = f" {normalize(answer)} "
+    matched = any(f" {normalize(variant)} " in normalized for variant in expected_answers)
+    outcome = (
+        ("unjustified_abstention" if answerable else "justified_abstention")
+        if abstained
+        else ("correct" if answerable and matched else "incorrect")
+    )
+    return {
+        "outcome": outcome,
+        "abstained": abstained,
+        "answer_score": (
+            {"value": int(matched), "origin": "calculated", "rule": "variant-containment"}
+            if answerable and not abstained
+            else missing("not_applicable", "abstention or unanswerable question")
+        ),
+    }
+
+
 def evaluate(
     status: str,
     answer: str | None,
@@ -36,22 +59,8 @@ def evaluate(
         },
     }
     if status == "completed" and answer is not None:
-        abstained = answer.strip().casefold() == "insufficient_information"
-        matched = any(
-            f" {normalize(v)} " in f" {normalize(answer)} " for v in annotation.expected_answers
-        )
-        outcome = (
-            ("unjustified_abstention" if annotation.answerable else "justified_abstention")
-            if abstained
-            else ("correct" if annotation.answerable and matched else "incorrect")
-        )
-        result.update({"outcome": outcome, "abstained": abstained})
+        result.update(answer_evaluation(answer, annotation.answerable, annotation.expected_answers))
         result.pop("reason")
-        result["answer_score"] = (
-            {"value": int(matched), "origin": "calculated", "rule": "variant-containment"}
-            if annotation.answerable and not abstained
-            else {"origin": "not_applicable", "reason": "abstention or unanswerable question"}
-        )
     if status in {"completed", "failed"} and request_attempted and annotation.evidence:
         count = sum(
             any(

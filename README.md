@@ -174,43 +174,39 @@ flowchart TB
     CORPUS --> FC["Full Context"]
     CORPUS --> BM["Lexical RAG"]
     CORPUS --> DR["Dense RAG"]
-    CORPUS -.-> HY["Hybrid Delivery"]
+    CORPUS --> HY["Hybrid Delivery"]
 
     FC --> ALL["Entire Corpus"]
     BM --> LEX["BM25 Passage Ranking"]
     DR --> VEC["Embedding Similarity"]
-    HY -.-> MIX["Combined Delivery"]
+    HY --> CAP["Capacity Routing"]
+    CAP -->|Within routing cap| ALL
+    CAP -->|Above routing cap| LEX
 
     ALL --> LLM["Shared Generation Model"]
     LEX --> LLM
     VEC --> LLM
-    MIX -.-> LLM
 
     LLM --> EVAL["Shared Evaluation"]
     EVAL --> RESULTS["Comparative Results"]
 
     classDef corpus fill:#1D4ED8,color:#FFFFFF,stroke:#60A5FA
     classDef implemented fill:#0F766E,color:#FFFFFF,stroke:#2DD4BF
-    classDef planned fill:#334155,color:#E2E8F0,stroke:#94A3B8,stroke-dasharray:5 5
     classDef shared fill:#172554,color:#FFFFFF,stroke:#60A5FA
     classDef result fill:#312E81,color:#FFFFFF,stroke:#818CF8
 
     class CORPUS corpus
-    class FC,BM,DR,ALL,LEX,VEC implemented
-    class HY,MIX planned
+    class FC,BM,DR,HY,ALL,LEX,VEC,CAP implemented
     class LLM,EVAL shared
     class RESULTS result
 ```
-
-Solid connections represent implemented strategies. Dashed connections
-represent planned Hybrid Delivery.
 
 | Strategy | Knowledge delivery | Retrieval mechanism | Status |
 |:---|:---|:---|:---|
 | **Full Context** | Entire authorized corpus | None | Implemented |
 | **Lexical RAG** | Selected passages | BM25 lexical ranking | Implemented |
 | **Dense RAG** | Selected passages | Exact cosine similarity over embeddings | Implemented |
-| **Hybrid Delivery** | Combined knowledge-delivery methods | Configuration-dependent | Planned |
+| **Hybrid Delivery** | Entire corpus or selected passages, chosen before generation | BM25 on the lexical route | Implemented, opt-in |
 
 ### Full Context
 
@@ -239,12 +235,14 @@ paragraph-v1 segmentation, passage IDs, rendering and top-k.
 
 ### Hybrid Delivery
 
-Future milestones will investigate controlled combinations of different
-knowledge-delivery mechanisms.
+Enable `hybrid` to estimate whether the entire authorized corpus fits a
+configured routing cap for each question. Hybrid uses Full Context when
+the estimate including reserved output is within the cap. Above the cap,
+it uses the existing lexical BM25 strategy. The result records `hybrid`
+as the configured strategy and the selected route separately.
 
-Hybrid lexical-semantic retrieval and hybrid knowledge delivery are related
-but distinct concepts. Future experiments will identify their actual
-configuration rather than treating all hybrid approaches as equivalent.
+Hybrid uses a single route and makes the decision before generation.
+Dense RAG remains available as a standalone comparator.
 
 ---
 
@@ -413,6 +411,13 @@ contextra validate-dataset --builtin semantic-v1
 contextra run examples/dense-offline/config.toml --output-dir out
 ```
 
+For an offline comparison that exercises both Hybrid routes alongside
+Full Context and lexical RAG:
+
+```bash
+contextra run examples/hybrid-offline/config.toml --output-dir out
+```
+
 ### 6. Inspect the results
 
 Each persisted execution creates a uniquely reserved result directory.
@@ -438,6 +443,7 @@ command.
 ```bash
 python examples/offline_demo.py
 python examples/dense_offline_demo.py
+python examples/hybrid_offline_demo.py
 ```
 
 > [!TIP]
@@ -637,6 +643,7 @@ The configuration specifies:
 | `prompt` | Shared generation instructions |
 | `generation` | Generation parameters |
 | `budget` | Context-window constraints |
+| `hybrid` | Optional routing cap for `hybrid` |
 | `provider` | Generation-provider configuration |
 | `embedding` | Required with `dense_rag`. Select `offline` or `ollama` and set the document and query prefixes, batch size and limits. |
 | `embedding_pricing` | Optional pricing ID, currency and `embedding_per_million_tokens` for embedding input |
@@ -657,6 +664,11 @@ an explicit `embedding` table. See the
 can independently inject an embedding provider through `embedding_provider=`;
 its identity must match the effective configuration, and custom providers
 require explicit injection authorization.
+
+To enable Hybrid, include `hybrid` in `strategies.enabled`. Set
+`hybrid.full_context_max_tokens` to a positive integer up to the hard context
+window. The cap defaults to the window. The example uses a cap of 1,630
+tokens and a window of 2,048 tokens, with 256 tokens reserved for output.
 
 ---
 
@@ -1087,6 +1099,12 @@ $$
 
 This check includes the rendered instructions, identifiers, delimiters,
 context, and question.
+
+Hybrid uses the same estimate on the complete request to choose a route.
+A total equal to the routing cap selects Full Context. The selected request
+then uses the shared hard window. If the selected lexical request exceeds
+that window, the observation is incompatible and makes no generation
+attempt.
 
 > [!WARNING]
 > The current context estimator is a heuristic, not the generation model's
@@ -1702,9 +1720,10 @@ The report provides an inspectable summary suitable for:
 | Schema | Purpose | Status |
 |:---|:---|:---|
 | `contextra.result/1` | Original M1 result contract | Readable and reportable |
-| `contextra.result/2` | Embedding-aware result contract | Written by new runs |
+| `contextra.result/2` | Embedding-aware result contract | Written by runs without Hybrid |
+| `contextra.result/3` | Hybrid routing and resource contract | Written by runs with Hybrid |
 
-Historical v1 results are read and reported without rewriting them.
+Historical v1 and v2 results are read and reported without rewriting them.
 V2 adds these fields when applicable:
 
 | Section | Meaning |
@@ -1724,6 +1743,12 @@ UTF-8 token estimator is recorded separately from tokenizer identity.
 Embedding failures identify `corpus_embedding` or `query_embedding` in
 `failure_stage`. Generation attempt flags and existing span and generation
 measurements retain their M1 meaning.
+
+V3 records the configured strategy, effective route, routing reason,
+complete-corpus estimate, selected budget check, and delivered references.
+It reports Hybrid preparation once and separates routing, retrieval and
+generation measurements. Generation usage covers attempted requests only.
+Saved reports can be rendered without the source dataset or model access.
 
 ### Measurement Transparency
 
@@ -1927,11 +1952,14 @@ contextra/
 │   │   └── config.toml
 │   ├── failure-demo/
 │   │   └── config.toml
+│   ├── hybrid-offline/
+│   │   └── config.toml
 │   ├── offline-demo/
 │   │   └── config.toml
 │   ├── real-model/
 │   │   └── config.toml
 │   ├── dense_offline_demo.py
+│   ├── hybrid_offline_demo.py
 │   └── offline_demo.py
 │
 ├── specs/
@@ -2056,19 +2084,19 @@ python -m pip install -e '.[dev]'
 Check formatting:
 
 ```bash
-ruff format --check src tests examples/offline_demo.py examples/dense_offline_demo.py
+ruff format --check src tests examples/offline_demo.py examples/dense_offline_demo.py examples/hybrid_offline_demo.py
 ```
 
 Run linting:
 
 ```bash
-ruff check src tests examples/offline_demo.py examples/dense_offline_demo.py
+ruff check src tests examples/offline_demo.py examples/dense_offline_demo.py examples/hybrid_offline_demo.py
 ```
 
 Run strict static type checking:
 
 ```bash
-mypy --strict src tests examples/offline_demo.py examples/dense_offline_demo.py
+mypy --strict src tests examples/offline_demo.py examples/dense_offline_demo.py examples/hybrid_offline_demo.py
 ```
 
 Execute the test suite:
@@ -2122,17 +2150,17 @@ flowchart LR
     classDef active fill:#1D4ED8,color:#FFFFFF,stroke:#60A5FA
     classDef planned fill:#334155,color:#E2E8F0,stroke:#94A3B8
 
-    class M0,M1 complete
-    class M2 active
-    class M3,M4,M5 planned
+    class M0,M1,M2 complete
+    class M3 active
+    class M4,M5 planned
 ```
 
 | Milestone | Focus | Status |
 |:---|:---|:---|
 | M0 | Minimal project foundation | Complete |
 | M1 | First Full Context versus RAG comparison | Complete |
-| M2 | Provider and dense retrieval extensions | Implemented, real-model validation pending |
-| M3 | Hybrid knowledge delivery | Planned |
+| M2 | Provider and dense retrieval extensions | Complete |
+| M3 | Hybrid knowledge delivery | Implemented, offline verification |
 | M4 | Expanded evaluation and economics | Planned |
 | M5 | Reporting and usability | Planned |
 | M6 | Reusable scenario and dataset framework | Planned |
@@ -2228,7 +2256,10 @@ The completed M1 baseline has several intentionally disclosed limitations:
   provides no evidence of semantic quality or billing.
 - Dense retrieval is exhaustive and keeps its index in memory for each run.
   There is no persistent cache or vector database.
-- Hybrid delivery and broader workloads remain planned.
+- Hybrid has deterministic offline acceptance evidence. Broader workloads
+  and live Hybrid measurements remain outside that evidence.
+- Versioned compositional evaluation for `CONTEXTRA-EVAL-001` is deferred
+  to M4. The documented `eval-v1` scoring rule still applies.
 
 These limitations are part of the project's documented experimental
 boundary rather than hidden assumptions.

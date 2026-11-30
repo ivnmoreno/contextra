@@ -95,6 +95,7 @@ mcp.local.json
 /ai-logs/
 /ai-sessions/
 /ai-notes/
+/agent-notes/
 
 # Optional: uncomment if these are private planning artifacts, not public docs.
 # /intent.md

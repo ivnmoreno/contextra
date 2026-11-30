@@ -6,7 +6,13 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Protocol
 
-from .accounting import embedding_tokens, measured, missing, sum_embedding_measurements
+from .accounting import (
+    embedding_tokens,
+    measured,
+    missing,
+    prompt_estimate,
+    sum_embedding_measurements,
+)
 from .dataset import Corpus, ExecutionQuestion
 from .embeddings import (
     EmbeddingError,
@@ -157,6 +163,72 @@ def _render_passages(passages: tuple[Passage, ...]) -> tuple[str, tuple[Segment,
             for p in passages
         ),
     )
+
+
+HYBRID_POLICY = "context_capacity_router_v1"
+
+
+@dataclass(frozen=True)
+class HybridDecision:
+    prompt_tokens: int
+    total_tokens: int
+    full_context: ContextResult | None
+    full_user_message: str = field(repr=False)
+
+    @property
+    def route(self) -> str:
+        return "full_context" if self.full_context is not None else "lexical_rag"
+
+
+class HybridRAG:
+    strategy_id = "hybrid"
+
+    def __init__(
+        self,
+        top_k: int,
+        system: str,
+        output_tokens: int,
+        cap: int,
+        window: int,
+        clock: Callable[[], int] = time.perf_counter_ns,
+    ) -> None:
+        self.full = FullContext()
+        self.lexical = LexicalRAG(top_k, clock)
+        self.system = system
+        self.output_tokens = output_tokens
+        self.cap = cap
+        self.window = window
+
+    def describe(self) -> dict[str, Json]:
+        return {
+            "strategy": self.strategy_id,
+            "policy": HYBRID_POLICY,
+            "fallback": "lexical_rag",
+            "top_k": self.lexical.top_k,
+            "full_context_max_tokens": self.cap,
+            "partitions": missing("not_applicable", "single authorized corpus"),
+        }
+
+    def prepare(self, corpus: Corpus) -> None:
+        self.full.prepare(corpus)
+        self.lexical.prepare(corpus)
+
+    def release(self) -> None:
+        self.full.corpus = ()
+        self.lexical.passages = ()
+
+    def decide(self, question: ExecutionQuestion) -> HybridDecision:
+        context = self.full.build_context(question)
+        user = render_user(context.rendered_text, question.text)
+        prompt_tokens = prompt_estimate(self.system, user)
+        total = prompt_tokens + self.output_tokens
+        if total <= self.cap:
+            return HybridDecision(prompt_tokens, total, context, user)
+        return HybridDecision(prompt_tokens, total, None, "")
+
+    def build_context(self, question: ExecutionQuestion) -> ContextResult:
+        decision = self.decide(question)
+        return decision.full_context or self.lexical.build_context(question)
 
 
 DENSE_METHOD = "cosine-f64-v1"

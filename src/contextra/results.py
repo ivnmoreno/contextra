@@ -6,13 +6,24 @@ import statistics
 from collections import Counter
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
+from hashlib import sha256
 from pathlib import Path
 from types import MappingProxyType
 from typing import TextIO
 from uuid import UUID
 
-from .accounting import ESTIMATOR, embedding_cost, missing, sum_embedding_measurements
+from .accounting import (
+    ESTIMATOR,
+    cost,
+    embedding_cost,
+    estimate,
+    missing,
+    sum_embedding_measurements,
+)
+from .config import STRATEGY_IDS, ExperimentConfig, hybrid_settings
+from .dataset import normalize
 from .embeddings import EMBEDDING_CATEGORIES, ResolvedIdentity
+from .evaluation import answer_evaluation
 from .jsonio import (
     ContextraError,
     Json,
@@ -26,8 +37,10 @@ from .jsonio import (
     loads,
     nonempty,
 )
+from .strategies import HYBRID_POLICY, HybridRAG, LexicalRAG
 
 STATUSES = ("completed", "failed", "incompatible", "skipped", "interrupted")
+HYBRID_SCHEMA = "contextra.result/3"
 OUTCOMES = ("correct", "incorrect", "justified_abstention", "unjustified_abstention")
 _FloatSum = Callable[[Iterable[float]], float]
 METHODS: Mapping[str, Json] = MappingProxyType(
@@ -101,11 +114,15 @@ class OutputError(ContextraError):
         super().__init__(message)
 
 
+def result_schema(strategies: Iterable[str]) -> str:
+    return HYBRID_SCHEMA if "hybrid" in strategies else "contextra.result/2"
+
+
 def deterministic_fingerprint(result: dict[str, Json]) -> str:
     projected = as_object(loads(canonical(result)))
     for name in ("deterministic_content_sha256", "artifacts", "strategy_preparation_ms"):
         projected.pop(name, None)
-    if projected["schema"] == "contextra.result/2":
+    if projected["schema"] in ("contextra.result/2", HYBRID_SCHEMA):
         projected.pop("embedding_preparation_timings", None)
     run = as_object(projected["run"])
     for name in ("run_id", "started_at", "finished_at", "python_version", "platform"):
@@ -116,8 +133,10 @@ def deterministic_fingerprint(result: dict[str, Json]) -> str:
         strategy = as_object(value)
         strategy.pop("latency_ms", None)
         strategy.pop("attempted_execution_ms", None)
-        if projected["schema"] == "contextra.result/2":
+        if projected["schema"] in ("contextra.result/2", HYBRID_SCHEMA):
             strategy.pop("embedding_timings", None)
+        if projected["schema"] == HYBRID_SCHEMA:
+            strategy.pop("routing_timings", None)
     return fingerprint(projected)
 
 
@@ -185,209 +204,223 @@ def aggregate(
     *,
     _legacy_sum: _FloatSum | None = None,
 ) -> dict[str, Json]:
-    sum_measurements = math.fsum if _legacy_sum is None else _legacy_sum
     by_pair = {_pair(e): e for e in evaluations}
-    result: dict[str, Json] = {}
-    for strategy_id in dict.fromkeys(as_string(o["strategy_id"]) for o in observations):
-        rows = [o for o in observations if o["strategy_id"] == strategy_id]
-        completed = [o for o in rows if o["status"] == "completed"]
-        counts: dict[str, Json] = {
-            status: sum(o["status"] == status for o in rows) for status in STATUSES
-        }
-        counts["total"] = len(rows)
-        outcomes: dict[str, Json] = {
-            outcome: sum(by_pair[_pair(o)]["outcome"] == outcome for o in completed)
-            for outcome in OUTCOMES
-        }
-        group: dict[str, Json] = {
-            "status_counts": _metadata(rows, rows, "count by status", "observations")
-            | {"value": counts},
-            "outcome_counts": _metadata(
-                rows, completed, "count completed by outcome", "observations"
-            )
-            | {"value": outcomes},
-        }
-        correct = as_number(outcomes["correct"]) + as_number(outcomes["justified_abstention"])
-        group["outcome_correct_rate"] = _metadata(
-            rows, completed, "(correct + justified_abstention) / completed", "ratio", len(completed)
-        ) | (
-            {"value": correct / len(completed)}
-            if completed
-            else missing("unavailable", "no completed observations")
-        )
-        answerable = [
-            o for o in completed if as_object(by_pair[_pair(o)]["reference"])["answerable"] is True
-        ]
-        group["answerable_correct_rate"] = _metadata(
-            rows, answerable, "correct / completed answerable", "ratio", len(answerable)
-        ) | (
-            {"value": as_number(outcomes["correct"]) / len(answerable)}
-            if answerable
-            else missing("unavailable", "no completed answerable observations")
-        )
-        evidence_rows = [
-            o
-            for o in rows
-            if o["status"] in {"completed", "failed"}
-            and "coverage" in as_object(by_pair[_pair(o)]["evidence"])
-        ]
-        group["evidence_coverage_mean"] = _mean(
+    groups: dict[str, list[dict[str, Json]]] = {}
+    for row in observations:
+        groups.setdefault(as_string(row["strategy_id"]), []).append(row)
+    return {
+        strategy_id: _aggregate_group(
             rows,
-            evidence_rows,
-            [
-                as_number(as_object(by_pair[_pair(o)]["evidence"])["coverage"])
-                for o in evidence_rows
-            ],
-            "mean(applicable numeric evidence coverage)",
+            by_pair,
+            as_object(rows[0]["cost"])["labeling"],
+            retrieval_applicable=strategy_id != "full_context",
+            legacy_sum=_legacy_sum,
         )
-        latency: dict[str, Json] = {}
-        attempted: dict[str, Json] = {}
-        for component in ("end_to_end_ms", "retrieval_ms", "generation_ms"):
-            all_measured = [o for o in rows if "value" in _timing(o, component)]
-            selected = [o for o in completed if "value" in _timing(o, component)]
-            values = [as_number(_timing(o, component)["value"]) for o in selected]
-            summary = _metadata(rows, selected, f"min/median/mean/max completed {component}", "ms")
-            if values:
-                summary.update(
-                    {
-                        "min": min(values),
-                        "median": statistics.median(values),
-                        "mean": statistics.mean(values),
-                        "max": max(values),
-                        "origin": "measured",
-                    }
-                )
-            else:
-                summary.update(
-                    missing(
-                        "not_applicable"
-                        if component == "retrieval_ms" and strategy_id == "full_context"
-                        else "unavailable",
-                        "no applicable measured observations",
-                    )
-                )
-            if component == "end_to_end_ms":
-                latency.update(summary)
-            else:
-                latency[component] = summary
-            total = _metadata(rows, all_measured, f"sum(all measured {component})", "ms")
-            total.update(
+        for strategy_id, rows in groups.items()
+    }
+
+
+def _aggregate_group(
+    rows: list[dict[str, Json]],
+    by_pair: dict[tuple[str, str], dict[str, Json]],
+    cost_label: Json,
+    *,
+    retrieval_applicable: bool,
+    legacy_sum: _FloatSum | None = None,
+) -> dict[str, Json]:
+    sum_measurements = math.fsum if legacy_sum is None else legacy_sum
+    completed = [o for o in rows if o["status"] == "completed"]
+    counts: dict[str, Json] = {
+        status: sum(o["status"] == status for o in rows) for status in STATUSES
+    }
+    counts["total"] = len(rows)
+    outcomes: dict[str, Json] = {
+        outcome: sum(by_pair[_pair(o)]["outcome"] == outcome for o in completed)
+        for outcome in OUTCOMES
+    }
+    group: dict[str, Json] = {
+        "status_counts": _metadata(rows, rows, "count by status", "observations")
+        | {"value": counts},
+        "outcome_counts": _metadata(rows, completed, "count completed by outcome", "observations")
+        | {"value": outcomes},
+    }
+    correct = as_number(outcomes["correct"]) + as_number(outcomes["justified_abstention"])
+    group["outcome_correct_rate"] = _metadata(
+        rows, completed, "(correct + justified_abstention) / completed", "ratio", len(completed)
+    ) | (
+        {"value": correct / len(completed)}
+        if completed
+        else missing("unavailable", "no completed observations")
+    )
+    answerable = [
+        o for o in completed if as_object(by_pair[_pair(o)]["reference"])["answerable"] is True
+    ]
+    group["answerable_correct_rate"] = _metadata(
+        rows, answerable, "correct / completed answerable", "ratio", len(answerable)
+    ) | (
+        {"value": as_number(outcomes["correct"]) / len(answerable)}
+        if answerable
+        else missing("unavailable", "no completed answerable observations")
+    )
+    evidence_rows = [
+        o
+        for o in rows
+        if o["status"] in {"completed", "failed"}
+        and "coverage" in as_object(by_pair[_pair(o)]["evidence"])
+    ]
+    group["evidence_coverage_mean"] = _mean(
+        rows,
+        evidence_rows,
+        [as_number(as_object(by_pair[_pair(o)]["evidence"])["coverage"]) for o in evidence_rows],
+        "mean(applicable numeric evidence coverage)",
+    )
+    latency: dict[str, Json] = {}
+    attempted: dict[str, Json] = {}
+    for component in ("end_to_end_ms", "retrieval_ms", "generation_ms"):
+        all_measured = [o for o in rows if "value" in _timing(o, component)]
+        selected = [o for o in completed if "value" in _timing(o, component)]
+        values = [as_number(_timing(o, component)["value"]) for o in selected]
+        summary = _metadata(rows, selected, f"min/median/mean/max completed {component}", "ms")
+        if values:
+            summary.update(
                 {
-                    "value": sum_measurements(
-                        as_number(_timing(o, component)["value"]) for o in all_measured
-                    ),
+                    "min": min(values),
+                    "median": statistics.median(values),
+                    "mean": statistics.mean(values),
+                    "max": max(values),
                     "origin": "measured",
-                }
-                if all_measured
-                else missing(
-                    "not_applicable"
-                    if component == "retrieval_ms" and strategy_id == "full_context"
-                    else "unavailable",
-                    "no applicable measured attempts",
-                )
-            )
-            attempted[component] = total
-        group["latency_ms"], group["attempted_execution_ms"] = latency, attempted
-        token_aggregates: dict[str, Json] = {}
-        for component in ("prompt", "completion", "context"):
-            selected = [
-                o
-                for o in rows
-                if "value" in as_object(as_object(o["tokens"])[component])
-                and (component == "context" or o["request_attempted"] is True)
-            ]
-            meta = _metadata(
-                rows,
-                selected,
-                "mean(context size)"
-                if component == "context"
-                else f"sum(known attempted {component} tokens) by origin",
-                "tokens",
-            )
-            values_by_origin: dict[str, list[int]] = {"provider_reported": [], "estimated": []}
-            for o in selected:
-                token = as_object(as_object(o["tokens"])[component])
-                values_by_origin[as_string(token["origin"])].append(_count(token["value"]))
-            for origin, amounts in values_by_origin.items():
-                meta[origin] = (
-                    _generation_token_total(amounts, _legacy_sum)
-                    if amounts
-                    else missing("unavailable", "no observations from this origin")
-                )
-            meta["unavailable_count"] = sum(
-                o["request_attempted"] is True
-                and "value" not in as_object(as_object(o["tokens"])[component])
-                for o in rows
-            )
-            if component == "context":
-                meta.update(
-                    {
-                        "value": statistics.mean(
-                            as_number(as_object(as_object(o["tokens"])[component])["value"])
-                            for o in selected
-                        )
-                    }
-                    if selected
-                    else missing("unavailable", "no context sizes")
-                )
-            token_aggregates[component] = meta
-        group["tokens"] = token_aggregates
-        cost_rows = [o for o in rows if "value" in as_object(as_object(o["cost"])["total"])]
-        currency = (
-            as_object(as_object(cost_rows[0]["cost"])["total"])["currency"]
-            if cost_rows
-            else "currency_unavailable"
-        )
-        cost_summary = _metadata(
-            rows,
-            cost_rows,
-            "sum(known input/output costs over applicable attempts)",
-            as_string(currency),
-        )
-        absent: list[Json] = []
-        bases: list[Json] = []
-        for o in rows:
-            row_cost = as_object(o["cost"])
-            if o["request_attempted"] is True:
-                components: list[Json] = [
-                    c for c in ("input", "output") if "value" not in as_object(row_cost[c])
-                ]
-                if components:
-                    absent.append({"observation": list(_pair(o)), "components": components})
-                bases.append({"observation": list(_pair(o)), "basis": row_cost["basis"]})
-        cost_summary.update(
-            {
-                "basis": bases,
-                "missing_components": absent,
-                "scope": "token-based generation only",
-                "excluded_categories": [
-                    "preparation",
-                    "retrieval_infrastructure",
-                    "evaluator",
-                    "embeddings",
-                    "retries",
-                ],
-                "labeling": as_object(rows[0]["cost"])["labeling"],
-            }
-        )
-        if cost_rows:
-            cost_summary.update(
-                {
-                    "value": as_number(
-                        sum_measurements(
-                            as_number(as_object(as_object(o["cost"])["total"])["value"])
-                            for o in cost_rows
-                        )
-                    ),
-                    "origin": "calculated_estimate",
-                    "completeness": "partial" if absent else "complete",
                 }
             )
         else:
-            cost_summary.update(missing("unavailable", "no known applicable costs"))
-        group["cost"] = cost_summary
-        result[strategy_id] = group
-    return result
+            summary.update(
+                missing(
+                    "not_applicable"
+                    if component == "retrieval_ms" and not retrieval_applicable
+                    else "unavailable",
+                    "no applicable measured observations",
+                )
+            )
+        if component == "end_to_end_ms":
+            latency.update(summary)
+        else:
+            latency[component] = summary
+        total = _metadata(rows, all_measured, f"sum(all measured {component})", "ms")
+        total.update(
+            {
+                "value": sum_measurements(
+                    as_number(_timing(o, component)["value"]) for o in all_measured
+                ),
+                "origin": "measured",
+            }
+            if all_measured
+            else missing(
+                "not_applicable"
+                if component == "retrieval_ms" and not retrieval_applicable
+                else "unavailable",
+                "no applicable measured attempts",
+            )
+        )
+        attempted[component] = total
+    group["latency_ms"], group["attempted_execution_ms"] = latency, attempted
+    token_aggregates: dict[str, Json] = {}
+    for component in ("prompt", "completion", "context"):
+        selected = [
+            o
+            for o in rows
+            if "value" in as_object(as_object(o["tokens"])[component])
+            and (component == "context" or o["request_attempted"] is True)
+        ]
+        meta = _metadata(
+            rows,
+            selected,
+            "mean(context size)"
+            if component == "context"
+            else f"sum(known attempted {component} tokens) by origin",
+            "tokens",
+        )
+        values_by_origin: dict[str, list[int]] = {"provider_reported": [], "estimated": []}
+        for o in selected:
+            token = as_object(as_object(o["tokens"])[component])
+            values_by_origin[as_string(token["origin"])].append(_count(token["value"]))
+        for origin, amounts in values_by_origin.items():
+            meta[origin] = (
+                _generation_token_total(amounts, legacy_sum)
+                if amounts
+                else missing("unavailable", "no observations from this origin")
+            )
+        meta["unavailable_count"] = sum(
+            o["request_attempted"] is True
+            and "value" not in as_object(as_object(o["tokens"])[component])
+            for o in rows
+        )
+        if component == "context":
+            meta.update(
+                {
+                    "value": statistics.mean(
+                        as_number(as_object(as_object(o["tokens"])[component])["value"])
+                        for o in selected
+                    )
+                }
+                if selected
+                else missing("unavailable", "no context sizes")
+            )
+        token_aggregates[component] = meta
+    group["tokens"] = token_aggregates
+    cost_rows = [o for o in rows if "value" in as_object(as_object(o["cost"])["total"])]
+    currency = (
+        as_object(as_object(cost_rows[0]["cost"])["total"])["currency"]
+        if cost_rows
+        else "currency_unavailable"
+    )
+    cost_summary = _metadata(
+        rows,
+        cost_rows,
+        "sum(known input/output costs over applicable attempts)",
+        as_string(currency),
+    )
+    absent: list[Json] = []
+    bases: list[Json] = []
+    for o in rows:
+        row_cost = as_object(o["cost"])
+        if o["request_attempted"] is True:
+            components: list[Json] = [
+                c for c in ("input", "output") if "value" not in as_object(row_cost[c])
+            ]
+            if components:
+                absent.append({"observation": list(_pair(o)), "components": components})
+            bases.append({"observation": list(_pair(o)), "basis": row_cost["basis"]})
+    cost_summary.update(
+        {
+            "basis": bases,
+            "missing_components": absent,
+            "scope": "token-based generation only",
+            "excluded_categories": [
+                "preparation",
+                "retrieval_infrastructure",
+                "evaluator",
+                "embeddings",
+                "retries",
+            ],
+            "labeling": cost_label,
+        }
+    )
+    if cost_rows:
+        cost_summary.update(
+            {
+                "value": as_number(
+                    sum_measurements(
+                        as_number(as_object(as_object(o["cost"])["total"])["value"])
+                        for o in cost_rows
+                    )
+                ),
+                "origin": "calculated_estimate",
+                "completeness": "partial" if absent else "complete",
+            }
+        )
+    else:
+        cost_summary.update(missing("unavailable", "no known applicable costs"))
+    group["cost"] = cost_summary
+    return group
 
 
 def reserve_output(output_dir: Path, run_id: str) -> tuple[Path, TextIO, TextIO]:
@@ -466,17 +499,8 @@ def aggregate_v2(
             stage: dict[str, Json](counts) for stage, counts in breakdown.items()
         }
         for name in ("document_coverage", "passage_coverage"):
-            if not any(name in by_pair[_pair(row)] for row in selected):
-                continue
-            applicable = [
-                row for row in selected if "value" in as_object(by_pair[_pair(row)][name])
-            ]
-            group[name] = _mean(
-                selected,
-                applicable,
-                [as_number(as_object(by_pair[_pair(row)][name])["value"]) for row in applicable],
-                f"mean of applicable per-observation {name} ratios",
-            )
+            if any(name in by_pair[_pair(row)] for row in selected):
+                group[name] = _coverage_mean(selected, by_pair, name)
         if strategy != "dense_rag":
             continue
         corpus_tokens = as_object(preparation["tokens"])
@@ -502,6 +526,90 @@ def aggregate_v2(
                 "ms",
             )
         group["embedding_timings"] = query_timings
+    return result
+
+
+def _coverage_mean(
+    rows: list[dict[str, Json]],
+    by_pair: dict[tuple[str, str], dict[str, Json]],
+    name: str,
+) -> dict[str, Json]:
+    applicable = [row for row in rows if "value" in as_object(by_pair[_pair(row)][name])]
+    return _mean(
+        rows,
+        applicable,
+        [as_number(as_object(by_pair[_pair(row)][name])["value"]) for row in applicable],
+        f"mean of applicable per-observation {name} ratios",
+    )
+
+
+def _routing_elapsed(rows: list[dict[str, Json]]) -> dict[str, Json]:
+    measured_rows = [row for row in rows if "value" in _timing(row, "routing_ms")]
+    meta = _metadata(rows, measured_rows, "sum(all measured routing_ms)", "ms")
+    if not measured_rows:
+        return meta | missing("unavailable", "no measured routing work")
+    return meta | {
+        "value": math.fsum(as_number(_timing(o, "routing_ms")["value"]) for o in measured_rows),
+        "origin": "measured",
+    }
+
+
+def aggregate_v3(
+    rows: list[dict[str, Json]],
+    evaluations: list[dict[str, Json]],
+    preparation: dict[str, Json],
+    prices: dict[str, Json] | None,
+    fixture: bool,
+) -> dict[str, Json]:
+    result = aggregate_v2(rows, evaluations, preparation, prices, fixture)
+    hybrid = as_object(result["hybrid"])
+    by_pair = {_pair(e): e for e in evaluations}
+    populations: dict[str, list[dict[str, Json]]] = {
+        "full_context": [],
+        "lexical_rag": [],
+        "no_decision": [],
+    }
+    hybrid_rows = [row for row in rows if row["strategy_id"] == "hybrid"]
+    reasons: Counter[str] = Counter()
+    lexical_starts = 0
+    for row in hybrid_rows:
+        routing = as_object(row["routing"])
+        populations[as_string(routing.get("route", "no_decision"))].append(row)
+        reasons[as_string(routing["reason"])] += 1
+        lexical_starts += routing["lexical_retrieval_started"] is True
+
+    by_route: dict[str, Json] = {}
+    timings_by_route: dict[str, Json] = {}
+    for route, subset in populations.items():
+        group = _aggregate_group(
+            subset,
+            by_pair,
+            as_object(hybrid["cost"])["labeling"],
+            retrieval_applicable=route != "full_context",
+        )
+        timings_by_route[route] = {
+            "latency_ms": group.pop("latency_ms"),
+            "attempted_execution_ms": group.pop("attempted_execution_ms"),
+            "routing_ms": _routing_elapsed(subset),
+        }
+        for name in ("document_coverage", "passage_coverage"):
+            if name in hybrid:
+                group[name] = _coverage_mean(subset, by_pair, name)
+        by_route[route] = group
+    if not populations["lexical_rag"] and not populations["no_decision"]:
+        for container in ("latency_ms", "attempted_execution_ms"):
+            as_object(as_object(hybrid[container])["retrieval_ms"])["origin"] = "not_applicable"
+    hybrid["routing"] = {
+        "route_counts": {key: len(subset) for key, subset in populations.items()},
+        "reason_counts": dict[str, Json](reasons),
+        "lexical_retrieval_started": lexical_starts,
+        "extra_generation_attempts": 0,
+        "by_route": by_route,
+    }
+    hybrid["routing_timings"] = {
+        "routing_ms": _routing_elapsed(hybrid_rows),
+        "by_route": timings_by_route,
+    }
     return result
 
 
@@ -830,13 +938,14 @@ def _coverage_count_bounds(
     gold: dict[str, set[str]],
     references: _DocumentReferences,
     intervals: _PassageIntervals,
+    effective_route: str | None = None,
 ) -> dict[str, tuple[int, int, int]]:
     """Return the gold count and lower/upper delivered counts supported by saved references."""
     trace = as_object(row["trace"])
     # The standard Full Context trace declares that its zero-based references
     # describe whole documents. Other unnamed references are only intervals.
     whole_context = (
-        row["strategy_id"] == "full_context"
+        (effective_route or row["strategy_id"]) == "full_context"
         and trace.get("document_order") == list(references)
         and trace.get("documents_delivered") == trace.get("documents_in_corpus") == len(references)
         and all(
@@ -879,6 +988,7 @@ def _validate_passage_coverage(
     passage_evidence: bool,
     references: _DocumentReferences,
     intervals: _PassageIntervals,
+    effective_route: str | None = None,
 ) -> None:
     reference = as_object(evaluation["reference"])
     if not passage_evidence:
@@ -903,7 +1013,11 @@ def _validate_passage_coverage(
     for item in evidence:
         doc = nonempty(item["document_id"])
         gold.setdefault(doc, set()).add(_passage_id(item["passage_id"], doc))
-    bounds = _coverage_count_bounds(row, gold, references, intervals) if applicable else {}
+    bounds = (
+        _coverage_count_bounds(row, gold, references, intervals, effective_route)
+        if applicable
+        else {}
+    )
     for scope in ("document_coverage", "passage_coverage"):
         value = as_object(evaluation[scope])
         if not applicable:
@@ -919,6 +1033,574 @@ def _validate_passage_coverage(
             or as_number(value["value"]) != delivered / count
         ):
             raise ValueError("invalid coverage measurement")
+
+
+def _v3_duration(value: Json) -> None:
+    if as_object(value).get("origin") == "not_applicable":
+        _missing_value(value, "not_applicable")
+    else:
+        _stage_time(value)
+
+
+def _v3_budget(row: dict[str, Json], window: int, output: int) -> dict[str, Json]:
+    budget = as_object(row["budget_check"])
+    attempted = row["request_attempted"] is True
+    status = row["status"]
+    if "estimated_prompt_tokens" not in budget:
+        _missing_value(budget, "not_applicable")
+        if attempted or status in {"completed", "incompatible"}:
+            raise ValueError("completed budget required")
+        return budget
+    fields(
+        budget,
+        {
+            "origin",
+            "method",
+            "estimated_prompt_tokens",
+            "context_window_tokens",
+            "max_output_tokens",
+            "compatible",
+        },
+    )
+    fits = _count(budget["estimated_prompt_tokens"]) + output <= window
+    if (
+        budget["origin"] != "estimated"
+        or budget["method"] != ESTIMATOR
+        or _count(budget["context_window_tokens"]) != window
+        or _count(budget["max_output_tokens"]) != output
+        or budget["compatible"] is not fits
+        or (attempted and not fits)
+        or (status == "incompatible" and fits)
+        or (status == "completed" and not attempted)
+    ):
+        raise ValueError("invalid chosen prompt budget or attempt")
+    return budget
+
+
+def _v3_routing(
+    row: dict[str, Json],
+    static: dict[str, Json],
+    budget: dict[str, Json],
+    prepared: bool,
+    built: bool,
+) -> str | None:
+    routing = as_object(row["routing"])
+    fixed = {"state", "reason", "lexical_retrieval_started", *static}
+    state = routing["state"]
+    started = routing["lexical_retrieval_started"]
+    timing = _timing(row, "routing_ms")
+    retrieval = _timing(row, "retrieval_ms")
+    _stage_time(timing)
+    if type(started) is not bool or canonical({key: routing[key] for key in static}) != canonical(
+        static
+    ):
+        raise ValueError("inconsistent routing settings")
+    if state != "selected":
+        fields(routing, fixed)
+        status = row["status"]
+        if state == "not_reached" and (
+            status == "interrupted" or (status == "skipped" and prepared)
+        ):
+            reason = (
+                "skipped_after_generation_failure"
+                if status == "skipped"
+                else "interrupted_before_routing"
+            )
+            _missing_value(timing, "unavailable")
+        elif state == "interrupted" and status == "interrupted" and prepared:
+            reason = "interrupted_during_routing"
+        else:
+            raise ValueError("invalid absent routing state")
+        if (
+            routing["reason"] != reason
+            or started
+            or built
+            or row["request_attempted"] is not False
+            or "compatible" in budget
+            or "value" in retrieval
+        ):
+            raise ValueError("invalid absent routing stages")
+        return None
+
+    fields(
+        routing,
+        fixed
+        | {
+            "route",
+            "full_context_prompt_tokens",
+            "full_context_total_tokens",
+            "full_context_eligible",
+        },
+    )
+    prompt = _count(routing["full_context_prompt_tokens"])
+    total = prompt + _count(static["max_output_tokens"])
+    full = total <= _count(static["full_context_max_tokens"])
+    route = "full_context" if full else "lexical_rag"
+    if (
+        not prepared
+        or row["status"] == "skipped"
+        or (row["status"] != "interrupted" and ("value" not in timing or not built))
+        or (row["status"] == "failed" and row["request_attempted"] is not True)
+        or _count(routing["full_context_total_tokens"]) != total
+        or routing["full_context_eligible"] is not full
+        or routing["route"] != route
+        or routing["reason"] != ("within_full_context_cap" if full else "above_full_context_cap")
+    ):
+        raise ValueError("contradictory routing decision")
+    if full:
+        _missing_value(retrieval, "not_applicable")
+        if started or budget.get("estimated_prompt_tokens", prompt) != prompt:
+            raise ValueError("invalid Full Context route")
+    elif (
+        (built and not started)
+        or (not started and ("value" in retrieval or row["status"] != "interrupted"))
+        or (built != ("value" in retrieval))
+    ):
+        raise ValueError("invalid lexical delegate stages")
+    return route
+
+
+def _v3_references(delivered: dict[str, Json], *, strict: bool) -> list[dict[str, Json]]:
+    refs = [as_object(x) for x in as_array(delivered["segments"])]
+    for ref in refs:
+        fields(ref, {"document_id", "char_start", "char_end", "sha256"}, {"passage_id"})
+        doc = nonempty(ref["document_id"])
+        left, right = _count(ref["char_start"]), _count(ref["char_end"])
+        if right < left or (strict and left == right):
+            raise ValueError("invalid delivered segment")
+        nonempty(ref["sha256"])
+        if strict:
+            _vector_hash(ref["sha256"])
+        if "passage_id" in ref:
+            _passage_id(ref["passage_id"], doc)
+            if left == right:
+                raise ValueError("empty passage reference")
+    return refs
+
+
+def _v3_full_trace(
+    trace: dict[str, Json], refs: list[dict[str, Json]], dataset: dict[str, Json]
+) -> None:
+    fields(trace, {"strategy", "document_order", "documents_delivered", "documents_in_corpus"})
+    order = [ref["document_id"] for ref in refs]
+    if (
+        trace["strategy"] != "full_context"
+        or trace["document_order"] != order
+        or len(set(map(as_string, order))) != len(order)
+        or _count(trace["documents_delivered"]) != len(order)
+        or _count(trace["documents_in_corpus"]) != len(order)
+        or _count(dataset["document_count"]) != len(order)
+        or fingerprint(order) != dataset["document_order_sha256"]
+        or any(ref["char_start"] != 0 or "passage_id" in ref for ref in refs)
+    ):
+        raise ValueError("Full Context trace disagrees with committed corpus")
+
+
+def _v3_lexical_trace(
+    trace: dict[str, Json],
+    refs: list[dict[str, Json]],
+    settings: dict[str, Json],
+    document_order: dict[str, int] | None,
+) -> None:
+    fields(trace, {*settings, "query_tokens", "ranked", "selected", "qualifying_count"})
+    if canonical({k: trace[k] for k in settings}) != canonical(settings):
+        raise ValueError("invalid lexical trace settings")
+    for token in as_array(trace["query_tokens"]):
+        nonempty(token)
+    ranked = [as_object(x) for x in as_array(trace["ranked"])]
+    identifiers: list[str] = []
+    last_by_doc: dict[str, int] = {}
+    score = math.inf
+    last_doc_position = -1
+    for rank, item in enumerate(ranked, 1):
+        fields(item, {"rank", "passage_id", "score"})
+        identifier = nonempty(item["passage_id"])
+        doc, _, position_text = identifier.rpartition("#")
+        _passage_id(identifier, nonempty(doc))
+        position = int(position_text)
+        current = as_number(item["score"])
+        doc_position = document_order[doc] if document_order is not None else -1
+        if _count(item["rank"]) != rank or not 0 <= current <= score:
+            raise ValueError("invalid lexical ranking")
+        if current != score:
+            last_by_doc.clear()
+            last_doc_position = -1
+        if last_by_doc.get(doc, 0) >= position or last_doc_position > doc_position:
+            raise ValueError("invalid lexical tie order")
+        last_by_doc[doc] = position
+        score, last_doc_position = current, doc_position
+        identifiers.append(identifier)
+    if (
+        len(set(identifiers)) != len(identifiers)
+        or _count(trace["qualifying_count"]) != len(identifiers)
+        or trace["selected"] != identifiers[: _count(settings["top_k"])]
+        or trace["selected"] != [ref["passage_id"] for ref in refs]
+    ):
+        raise ValueError("inconsistent lexical selection or context")
+
+
+def _v3_saved_segments(
+    route: str, context: str, refs: list[dict[str, Json]]
+) -> tuple[tuple[str, str], ...]:
+    """Decode the built-in framing using retained character lengths, not delimiters in prose."""
+    offset = 0
+    segments = []
+    for i, ref in enumerate(refs):
+        doc = as_string(ref["document_id"])
+        if route == "full_context":
+            prefix, suffix = f"[DOCUMENT id={doc}]\n", "\n[/DOCUMENT]"
+        else:
+            position = as_string(ref["passage_id"]).rsplit("#", 1)[1]
+            prefix = f"[PASSAGE document={doc} position={position}]\n"
+            suffix = "\n[/PASSAGE]"
+        if i:
+            prefix = "\n\n" + prefix
+        start = offset + len(prefix)
+        end = start + _count(ref["char_end"]) - _count(ref["char_start"])
+        segment = context[start:end]
+        if (
+            not context.startswith(prefix, offset)
+            or not context.startswith(suffix, end)
+            or sha256(segment.encode("utf-8")).hexdigest() != ref["sha256"]
+        ):
+            raise ValueError("retained context disagrees with segment references")
+        segments.append((doc, segment))
+        offset = end + len(suffix)
+    if offset != len(context):
+        raise ValueError("unexpected retained context text")
+    return tuple(segments)
+
+
+def _v3_usage(
+    row: dict[str, Json],
+    budget: dict[str, Json],
+    context: str | None,
+    built: bool,
+    prices: dict[str, Json] | None,
+    offline: bool,
+) -> None:
+    attempted = row["request_attempted"] is True
+    tokens = as_object(row["tokens"])
+    fields(tokens, {"context", "prompt", "completion"})
+    if not attempted and ("answer" in row or "value" in as_object(tokens["completion"])):
+        raise ValueError("answer or completion tokens without a generation attempt")
+    for name in ("context", "prompt", "completion"):
+        value = as_object(tokens[name])
+        if "value" not in value:
+            origin = "unavailable" if name == "context" or attempted else "not_applicable"
+            _missing_value(value, origin)
+            if name == "prompt" and "compatible" in budget:
+                raise ValueError("prompt estimate missing after budget check")
+            if name == "context" and built:
+                raise ValueError("built context lacks token estimate")
+            if name == "completion" and "answer" in row:
+                raise ValueError("usable response lacks token measurement")
+            continue
+        actual = _count(value["value"])
+        if name == "prompt" and "compatible" not in budget:
+            raise ValueError("prompt estimate without finalized budget")
+        if name == "context" and not built:
+            raise ValueError("context estimate without built context")
+        scope = (
+            "context_size"
+            if name == "context"
+            else ("attempted_request" if attempted else "not_submitted")
+        )
+        if value["origin"] == "provider_reported":
+            fields(value, {"value", "scope", "origin", "source"})
+            if (
+                not attempted
+                or name == "context"
+                or value["source"] != ("offline_fixture" if offline else "endpoint")
+            ):
+                raise ValueError("invalid provider usage or source")
+        elif value["origin"] == "estimated":
+            fields(value, {"value", "scope", "origin", "method"})
+            if value["method"] != ESTIMATOR:
+                raise ValueError("invalid usage estimator")
+            if name == "prompt" and "compatible" in budget:
+                expected = _count(budget["estimated_prompt_tokens"])
+            elif name == "context" and context is not None:
+                expected = estimate(context)
+            elif name == "completion":
+                expected = estimate(as_string(row["answer"]))
+            else:
+                expected = actual  # Exact source text is unavailable for this estimate.
+            if actual != expected:
+                raise ValueError("estimated usage disagrees with retained inputs")
+        else:
+            raise ValueError("invalid usage origin")
+        if value["scope"] != scope:
+            raise ValueError("invalid usage scope")
+    expected_cost = cost(tokens, prices, attempted, offline)
+    if row["strategy_id"] == "dense_rag":
+        as_object(expected_cost["excluded"])["embeddings"] = "reported separately from generation"
+    if canonical(expected_cost) != canonical(row["cost"]):
+        raise ValueError("generation cost disagrees with retained usage and pricing")
+
+
+def _v3_evaluation(
+    row: dict[str, Json],
+    evaluation: dict[str, Json],
+    refs: list[dict[str, Json]],
+    spans: tuple[tuple[str, str], ...] | None,
+) -> None:
+    reference = as_object(evaluation["reference"])
+    answerable = reference["answerable"]
+    variants = tuple(nonempty(v) for v in as_array(reference["expected_answers"]))
+    gold = [as_object(item) for item in as_array(reference["gold_quotes"])]
+    if (
+        type(answerable) is not bool
+        or bool(variants) != answerable
+        or bool(gold) != answerable
+        or any(not normalize(value) for value in variants)
+    ):
+        raise ValueError("invalid evaluation reference")
+    if row["status"] == "completed":
+        answer = as_string(row["answer"])
+        expected = answer_evaluation(answer, answerable, variants)
+        if "reason" in evaluation or canonical({k: evaluation[k] for k in expected}) != canonical(
+            expected
+        ):
+            raise ValueError("saved answer outcome or score mismatch")
+    elif (
+        "abstained" in evaluation
+        or "answer_score" in evaluation
+        or evaluation.get("reason") != f"execution {row['status']}"
+    ):
+        raise ValueError("unevaluated observation includes an evaluation")
+    evidence = as_object(evaluation["evidence"])
+    if (
+        row["request_attempted"] is not True
+        or row["status"] not in {"completed", "failed"}
+        or not gold
+    ):
+        _missing_value(evidence, "not_applicable")
+        return
+    fields(evidence, {"origin", "granularity", "gold_count", "delivered_count", "coverage"})
+    delivered = _count(evidence["delivered_count"])
+    doc_ids = {as_string(ref["document_id"]) for ref in refs}
+    if (
+        evidence["origin"] != "calculated"
+        or evidence["granularity"] != "span"
+        or _count(evidence["gold_count"]) != len(gold)
+        or delivered > sum(as_string(item["document_id"]) in doc_ids for item in gold)
+        or as_number(evidence["coverage"]) != delivered / len(gold)
+    ):
+        raise ValueError("invalid saved span coverage")
+    if spans is not None and delivered != sum(
+        any(
+            doc == item["document_id"]
+            and " ".join(as_string(item["quote"]).split()) in " ".join(text.split())
+            for doc, text in spans
+        )
+        for item in gold
+    ):
+        raise ValueError("span coverage disagrees with retained text")
+
+
+def _v3_execution_order(rows: list[dict[str, Json]]) -> None:
+    """Check question-major stop precedence, including Dense-only fatal failures."""
+    global_stop: str | None = None
+    dense_stopped = False
+    for row in rows:
+        status = row["status"]
+        dense = row["strategy_id"] == "dense_rag"
+        pending = global_stop or ("skipped" if dense and dense_stopped else None)
+        if pending is not None and status != pending:
+            raise ValueError("execution continued after a terminal failure or interruption")
+        if status == "skipped" and pending is None:
+            raise ValueError("skipped observation without preceding fatal failure")
+        if pending is not None:
+            delivered = as_object(row["delivered_context"])
+            trace = as_object(row["trace"])
+            if (
+                row["request_attempted"] is not False
+                or "compatible" in as_object(row["budget_check"])
+                or delivered["segments"] != []
+                or "text" in delivered
+                or set(trace) != {"origin", "reason"}
+                or any("value" in as_object(v) for v in as_object(row["timings"]).values())
+                or (dense and as_object(row["embedding"])["attempted"] is not False)
+            ):
+                raise ValueError("pending observation contains execution work")
+            continue
+        if status == "interrupted":
+            global_stop = "interrupted"
+        elif status == "failed" and row.get("failure_category") in (
+            "authentication",
+            "access_denied",
+        ):
+            if dense and row.get("failure_stage") in ("corpus_embedding", "query_embedding"):
+                dense_stopped = True
+            else:
+                global_stop = "skipped"
+
+
+def _validate_v3(
+    data: dict[str, Json],
+    config: dict[str, Json],
+    rows: list[dict[str, Json]],
+    evaluations: list[dict[str, Json]],
+    question_ids: list[str],
+    strategy_ids: list[str],
+) -> dict[tuple[str, str], str]:
+    expected = [(question, strategy) for question in question_ids for strategy in strategy_ids]
+    if (
+        set(strategy_ids) - STRATEGY_IDS
+        or [_pair(row) for row in rows] != expected
+        or [_pair(e) for e in evaluations] != expected
+    ):
+        raise ValueError("invalid v3 workload order")
+    _v3_execution_order(rows)
+    dataset = as_object(data["dataset"])
+    if not _count(dataset["document_count"]):
+        raise ValueError("empty v3 corpus")
+    _vector_hash(dataset["document_order_sha256"])
+    prep = as_object(data["hybrid_preparation"])
+    prep_status = prep["status"]
+    preparation = as_object(data["strategy_preparation_ms"])
+    fields(preparation, set(strategy_ids))
+    for elapsed in preparation.values():
+        _v3_duration(elapsed)
+    time = as_object(preparation["hybrid"])
+    if prep_status == "completed":
+        fields(prep, {"status"})
+    else:
+        fields(prep, {"status", "reason"})
+        nonempty(prep["reason"])
+        if (
+            prep_status not in ("skipped", "interrupted")
+            or as_object(data["run"])["status"] != "interrupted"
+        ):
+            raise ValueError("invalid Hybrid preparation status")
+    _stage_time(time)
+    if ("value" in time) is (prep_status == "skipped"):
+        raise ValueError("invalid Hybrid preparation timing")
+
+    window = _count(as_object(config["budget"])["context_window_tokens"])
+    output = _count(as_object(config["generation"])["max_output_tokens"])
+    top_k = _count(as_object(config["rag"])["top_k"])
+    if not 1 <= output < window or top_k < 1:
+        raise ValueError("invalid v3 budget or retrieval settings")
+    settings = hybrid_settings(config, window)
+    if canonical(settings) != canonical(config["hybrid"]):
+        raise ValueError("v3 requires resolved Hybrid settings")
+    static: dict[str, Json] = {
+        "policy": HYBRID_POLICY,
+        "estimator": ESTIMATOR,
+        "full_context_max_tokens": settings["full_context_max_tokens"],
+        "context_window_tokens": window,
+        "max_output_tokens": output,
+    }
+    experiment = as_object(data["experiment"])
+    methods = as_object(experiment["methods"])
+    expected_methods = dict(METHODS) | {"hybrid_routing": HYBRID_POLICY}
+    if "evidence_coverage" in methods:
+        expected_methods["evidence_coverage"] = "doc-passage-v1"
+    if methods != expected_methods:
+        raise ValueError("invalid v3 methods")
+    descriptions = as_array(experiment["strategy_descriptions"])
+    strategy = HybridRAG(
+        top_k,
+        as_string(as_object(config["prompt"])["instructions"]),
+        output,
+        _count(settings["full_context_max_tokens"]),
+        window,
+    )
+    if len(descriptions) != len(strategy_ids) or canonical(
+        descriptions[strategy_ids.index("hybrid")]
+    ) != canonical(strategy.describe()):
+        raise ValueError("invalid Hybrid strategy description")
+    provider = ExperimentConfig(canonical(config)).provider_identity
+    if canonical(provider.to_dict()) != canonical(data["provider"]):
+        raise ValueError("inconsistent v3 provider identity")
+    retention = as_object(data["retention"])
+    if (
+        retention["generated_answers"] is not True
+        or retention["evaluator_reference_data"] is not True
+    ):
+        raise ValueError("inconsistent v3 answer and evaluation retention")
+    retain_text = retention["delivered_context"] == "full_text"
+    raw_prices = config.get("pricing")
+    prices = as_object(raw_prices) if raw_prices is not None else None
+
+    routes: dict[tuple[str, str], str] = {}
+    document_order: dict[str, int] | None = None
+    full_references: list[dict[str, Json]] | None = None
+    lexical_traces: list[tuple[dict[str, Json], list[dict[str, Json]]]] = []
+    references_by_question: dict[str, str] = {}
+    for row, evaluation in zip(rows, evaluations, strict=True):
+        reference = canonical(evaluation["reference"])
+        if references_by_question.setdefault(as_string(row["question_id"]), reference) != reference:
+            raise ValueError("inconsistent evaluation references for the same question")
+        hybrid = row["strategy_id"] == "hybrid"
+        trace = as_object(row["trace"])
+        delivered = as_object(row["delivered_context"])
+        fields(delivered, {"segments"}, {"text"} if retain_text else set())
+        refs = _v3_references(delivered, strict=hybrid)
+        text = as_string(delivered["text"]) if "text" in delivered else None
+        times = as_object(row["timings"])
+        for component in ("end_to_end_ms", "retrieval_ms", "generation_ms"):
+            _v3_duration(times[component])
+        generation_time = _timing(row, "generation_ms")
+        if row["request_attempted"] is True:
+            if row["status"] not in ("completed", "failed", "interrupted"):
+                raise ValueError("generation attempt outside executable status")
+            if "value" not in generation_time:
+                if row["status"] != "interrupted":
+                    raise ValueError("generation timing disagrees with attempts")
+                _missing_value(generation_time, "unavailable")
+        else:
+            _missing_value(generation_time, "not_applicable")
+        if (
+            row["status"] in ("completed", "incompatible")
+            or (row["status"] == "failed" and row["request_attempted"] is True)
+        ) and "value" not in _timing(row, "end_to_end_ms"):
+            raise ValueError("executed observation lacks end-to-end timing")
+        budget = _v3_budget(row, window, output)
+        built = "compatible" in budget or set(trace) != {"origin", "reason"}
+        spans = None
+        if hybrid:
+            if not built:
+                _missing_value(trace, "not_applicable")
+                if refs or text is not None or "estimated_prompt_tokens" in budget:
+                    raise ValueError("retained context without completed assembly")
+            elif retain_text and text is None:
+                raise ValueError("missing retained Hybrid context")
+            route = _v3_routing(row, static, budget, prep_status == "completed", built)
+            if route is not None:
+                routes[_pair(row)] = route
+                if built and route == "full_context":
+                    _v3_full_trace(trace, refs, dataset)
+                    if full_references is None:
+                        full_references = refs
+                        document_order = {
+                            as_string(ref["document_id"]): i for i, ref in enumerate(refs)
+                        }
+                    elif refs != full_references:
+                        raise ValueError("inconsistent Full Context references")
+                elif built:
+                    lexical_traces.append((trace, refs))
+                if text is not None:
+                    spans = _v3_saved_segments(route, text, refs)
+        elif "routing" in row or "routing_ms" in times:
+            raise ValueError("routing metadata outside Hybrid")
+        elif row["strategy_id"] == "full_context" and trace.get("strategy") == "full_context":
+            # Enforce the standard trace's explicit whole-corpus claims, while leaving
+            # injected strategies that use their own trace contract supported.
+            full_fields = {"document_order", "documents_delivered", "documents_in_corpus"}
+            if full_fields <= trace.keys():
+                _v3_full_trace(
+                    {key: trace[key] for key in full_fields | {"strategy"}}, refs, dataset
+                )
+        _v3_usage(row, budget, text, built, prices, provider.kind == "offline")
+        _v3_evaluation(row, evaluation, refs, spans)
+    if lexical_traces:
+        lexical_settings = LexicalRAG(top_k).describe()
+        for trace, refs in lexical_traces:
+            _v3_lexical_trace(trace, refs, lexical_settings, document_order)
+    return routes
 
 
 def _sequential_sum(values: Iterable[float]) -> float:
@@ -950,6 +1632,17 @@ def _validate_aggregates(
 ) -> None:
     stored = canonical(data["aggregates"])
     raw_prices = config.get("embedding_pricing")
+    if data["schema"] == HYBRID_SCHEMA:
+        summary = aggregate_v3(
+            rows,
+            evaluations,
+            as_object(data["embedding_preparation"]),
+            as_object(raw_prices) if raw_prices is not None else None,
+            as_object(data["embedding"]).get("fixture") is True,
+        )
+        if canonical(summary) != stored:
+            raise ValueError("v3 aggregate mismatch")
+        return
     # Allow only exact outcomes of the current and historical reductions on the
     # retained inputs, in their original order. Replay changes only attempted
     # duration sums, generation cost sums and legacy float token totals above 2**53.
@@ -994,11 +1687,14 @@ def load_result(path: str | Path) -> ExperimentResult:
             "deterministic_content_sha256",
         }
         schema = data.get("schema")
-        if schema not in ("contextra.result/1", "contextra.result/2"):
-            raise ResultError("unsupported result schema: expected contextra.result/1 or /2")
-        v2 = schema == "contextra.result/2"
+        if schema not in ("contextra.result/1", "contextra.result/2", HYBRID_SCHEMA):
+            raise ResultError("unsupported result schema: expected contextra.result/1, /2 or /3")
+        v3 = schema == HYBRID_SCHEMA
+        v2 = schema != "contextra.result/1"
         if v2:
             required |= {"embedding", "embedding_preparation", "embedding_preparation_timings"}
+        if v3:
+            required.add("hybrid_preparation")
         if not required <= data.keys():
             raise ValueError("missing result sections")
         for section in (
@@ -1027,6 +1723,14 @@ def load_result(path: str | Path) -> ExperimentResult:
         UUID(as_string(run["run_id"]))
         experiment = as_object(data["experiment"])
         config = as_object(experiment["effective_config"])
+        strategies = config.get("strategies")
+        configured = strategies.get("enabled") if isinstance(strategies, dict) else None
+        if (
+            (isinstance(configured, list) and "hybrid" in configured) is not v3
+            or ("hybrid" in config) is not v3
+            or ("hybrid_preparation" in data) is not v3
+        ):
+            raise ValueError("result schema and configured strategy mismatch")
         config_hash = fingerprint(config)
         if config_hash != experiment["config_fingerprint"]:
             raise ValueError("configuration identity mismatch")
@@ -1065,6 +1769,8 @@ def load_result(path: str | Path) -> ExperimentResult:
             or len(evaluations) != len(rows)
         ):
             raise ValueError("invalid observation/evaluation identities")
+        question_ids: list[str] = []
+        strategy_ids: list[str] = []
         if v2:
             question_ids = [as_string(q) for q in as_array(dataset["question_ids"])]
             strategy_ids = [
@@ -1090,6 +1796,8 @@ def load_result(path: str | Path) -> ExperimentResult:
                 raise ValueError("invalid observation status/reason")
             if "answer" in row:
                 as_string(row["answer"])
+            if not v3 and ("routing" in row or row["strategy_id"] == "hybrid"):
+                raise ValueError("Hybrid observation requires v3")
             if row["status"] == "failed":
                 as_string(row["failure_category"])
             for component in ("end_to_end_ms", "retrieval_ms", "generation_ms"):
@@ -1104,6 +1812,9 @@ def load_result(path: str | Path) -> ExperimentResult:
                     raise ValueError("invalid token count")
         passage_evidence = (
             as_object(experiment["methods"]).get("evidence_coverage") == "doc-passage-v1"
+        )
+        routes = (
+            _validate_v3(data, config, rows, evaluations, question_ids, strategy_ids) if v3 else {}
         )
         references, intervals = _coverage_references(rows) if v2 and passage_evidence else ({}, {})
         rows_by_pair = {_pair(row): row for row in rows}
@@ -1120,6 +1831,7 @@ def load_result(path: str | Path) -> ExperimentResult:
                     passage_evidence,
                     references.get(_pair(row), {}),
                     intervals,
+                    routes.get(_pair(row)),
                 )
             evidence = as_object(evaluation["evidence"])
             if "coverage" in evidence and not 0 <= as_number(evidence["coverage"]) <= 1:

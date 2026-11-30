@@ -57,3 +57,12 @@ class RecordingEmbedding:
     def embed(self, request: EmbeddingRequest) -> EmbeddingResponse:
         self.calls.append(request)
         return self.behavior(request)
+
+
+def hybrid_config(extra: dict[str, Json] | None = None) -> ExperimentConfig:
+    defaults: dict[str, Json] = {
+        "strategies": {"enabled": ["hybrid"]},
+        "budget": {"context_window_tokens": 2048},
+        "hybrid": {"full_context_max_tokens": 1630},
+    }
+    return config(defaults | (extra or {}))
