@@ -1,0 +1,1232 @@
+<!doctype html><html lang="en" data-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="description" content="Beginner tutorial for Contextra through M3, Feature 003. Standalone offline field guide."><title>Contextra | M3 Beginner Tutorial</title><style>
+:root{color-scheme:light;--bg:#f4f6fa;--surface:#fff;--soft:#eef3f8;--ink:#17263a;--sub:#506178;--line:#d7e0eb;--accent:#225eb3;--accent2:#007d78;--hero:#0b1528;--full:#13826f;--lexical:#326cbb;--dense:#8262c8;--hybrid:#b67323;--good:#16774f;--bad:#b44646;--warn:#94630f;--shadow:0 6px 25px #19344a0b;--code:#121e30;--codeink:#edf5ff}
+html[data-theme=dark]{color-scheme:dark;--bg:#101722;--surface:#192433;--soft:#212f41;--ink:#e7edf7;--sub:#b1c0d3;--line:#34455c;--accent:#83b8ff;--accent2:#64dfc7;--hero:#0b1528;--good:#73d8a8;--bad:#ffaaa9;--warn:#ffd78a;--shadow:none}
+*{box-sizing:border-box}html{scroll-behavior:smooth;scroll-padding-top:82px}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.65 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}a{color:var(--accent);text-decoration:none}a:hover{text-decoration:underline}button,input,select{font:inherit}button{cursor:pointer;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px 13px;font-size:.88rem;font-weight:650}button:hover{border-color:var(--accent);color:var(--accent)}button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible,summary:focus-visible{outline:3px solid var(--accent);outline-offset:3px}input[type=checkbox]{accent-color:var(--accent2);width:18px;height:18px;vertical-align:middle}input[type=range]{accent-color:var(--accent);width:100%}input[type=number],select{width:100%;border:1px solid var(--line);background:var(--surface);color:var(--ink);padding:10px;border-radius:8px;min-width:0}input[type=number]:invalid{border-color:var(--bad)}.skip{position:absolute;left:8px;top:-60px;z-index:99;background:var(--surface);padding:10px}.skip:focus{top:8px}.topbar{position:sticky;top:0;z-index:10;background:var(--surface);border-bottom:1px solid var(--line);display:flex;align-items:center;gap:14px;padding:12px 25px;height:65px}.wordmark{font-weight:850;font-size:1.18rem;letter-spacing:-.04em;color:var(--ink)}.wordmark i{font-style:normal;color:var(--accent2)}.edition{font-size:.77rem;letter-spacing:.08em;text-transform:uppercase;color:var(--sub);border-left:1px solid var(--line);padding-left:12px}.topbar .spacer{flex:1}.layout{display:grid;grid-template-columns:252px minmax(0,1fr);max-width:1530px;margin:auto}.sidebar{position:sticky;top:65px;height:calc(100vh - 65px);padding:24px 16px;overflow:auto;border-right:1px solid var(--line);align-self:start;background:var(--bg)}.sidebar h2{font-size:.8rem;text-transform:uppercase;letter-spacing:.12em;margin:0 0 12px;color:var(--sub)}.nav-link{display:flex;align-items:baseline;gap:10px;padding:9px 10px;border-radius:7px;color:var(--ink);font-size:.88rem;line-height:1.35;margin:2px 0}.nav-link .num{color:var(--sub);font-variant-numeric:tabular-nums;font-size:.78rem}.nav-link.active{background:var(--soft);box-shadow:inset 3px 0 var(--accent);color:var(--accent);font-weight:700}.nav-link.done .num{color:var(--accent2);font-weight:850}.progressbox{padding:14px;background:var(--surface);border:1px solid var(--line);border-radius:12px;margin-bottom:24px}.progressbox strong{font-size:.87rem}.progressbar{height:8px;background:var(--soft);border-radius:30px;overflow:hidden;margin:10px 0}.progressbar span{display:block;width:0;height:100%;background:var(--accent2);transition:width .2s}.progressbox small{color:var(--sub)}main{padding:28px 42px 60px;max-width:1160px;width:100%;min-width:0;margin:auto}.hero{border-radius:20px;overflow:hidden;background:linear-gradient(125deg,#0b1528,#122e4b);color:#eaf4ff;padding:42px 40px;position:relative;box-shadow:0 10px 30px #15283d22}.hero .eyebrow{color:#7edbd1}.hero h1{font-size:clamp(2.4rem,5vw,4.35rem);line-height:1.02;letter-spacing:-.065em;margin:12px 0 18px;font-weight:850;max-width:680px}.hero p{color:#c3d6e9;max-width:670px;font-size:1.05rem}.hero .pill{display:inline-block;border:1px solid #ffffff3d;border-radius:99px;color:#dbeeff;font-size:.78rem;padding:5px 10px;margin:3px 6px 3px 0}.hero-metrics{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;border-top:1px solid #ffffff30;margin-top:30px;padding-top:20px}.hero-metrics b{display:block;font-size:1.8rem;line-height:1.2;color:#fff}.hero-metrics span{font-size:.79rem;color:#c3d6e9}.hero-graphic{display:block;width:100%;max-height:180px;margin:25px 0 0}.hero a{color:#98f1e0}.intro{margin:24px 0 34px}.eyebrow{display:block;text-transform:uppercase;font-size:.72rem;letter-spacing:.12em;color:var(--accent2);font-weight:800}.muted{color:var(--sub);font-size:.86rem}.lesson{background:var(--surface);border:1px solid var(--line);border-radius:16px;margin:0 0 24px;padding:32px 32px 24px;box-shadow:var(--shadow);scroll-margin-top:12px}.lesson-head{display:flex;gap:17px;align-items:flex-start;border-bottom:1px solid var(--line);padding-bottom:18px;margin-bottom:23px}.lesson-number{flex:none;border:1px solid var(--line);background:var(--soft);font-size:1.7rem;font-weight:850;letter-spacing:-.04em;line-height:1;color:var(--accent);padding:14px;border-radius:12px}.lesson-head h2{font-size:clamp(1.5rem,3vw,2.1rem);letter-spacing:-.035em;line-height:1.15;margin:6px 0}.lesson-head p{color:var(--sub);margin:4px 0;font-size:.96rem}h2,h3,h4{line-height:1.25}h3{font-size:1.25rem;letter-spacing:-.015em;margin:28px 0 12px}h4{font-size:1.04rem;margin:10px 0}p{margin:12px 0 16px}ul,ol{padding-left:1.4em}li{margin:6px 0}blockquote{margin:18px 0;border-left:4px solid var(--accent2);padding:8px 18px;background:var(--soft);border-radius:0 8px 8px 0}blockquote p{margin:5px 0}code{font: .85em/1.5 ui-monospace,SFMono-Regular,Consolas,monospace;background:var(--soft);padding:2px 5px;border-radius:4px;overflow-wrap:anywhere}pre{margin:0;padding:16px 18px;overflow:auto;tab-size:4;line-height:1.55;white-space:pre}pre code{font:13px/1.58 ui-monospace,SFMono-Regular,Consolas,monospace;background:none;color:var(--codeink);padding:0;overflow-wrap:normal}.codebox{margin:16px 0 22px;background:var(--code);color:var(--codeink);border:1px solid #263d55;border-radius:10px;overflow:hidden}.codehead{display:flex;align-items:center;justify-content:space-between;background:#1f3047;padding:8px 12px;gap:12px}.codehead span{font:11px/1.4 ui-monospace,Consolas,monospace;letter-spacing:.055em;color:#bfd0e4;overflow-wrap:anywhere}.codehead button{font-size:.75rem;border-color:#51637a;background:transparent;color:#e5f1ff;padding:4px 10px;flex-shrink:0}.codehead button:hover{border-color:#9fc6ff}.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:12px;margin:18px 0}.cards.two{grid-template-columns:repeat(2,minmax(0,1fr))}.mini,.node{border:1px solid var(--line);border-radius:10px;padding:16px;background:var(--surface);min-width:0}.mini h3{margin:8px 0;font-size:1.12rem}.mini p{margin:6px 0 0;font-size:.92rem;color:var(--sub)}.flow{display:flex;align-items:stretch;gap:7px;background:var(--soft);padding:14px;border-radius:12px;margin:20px 0}.flow .node{flex:1;padding:13px 10px;display:flex;flex-direction:column;justify-content:center;text-align:center;line-height:1.35}.node b{display:block;overflow-wrap:anywhere}.node small{display:block;color:var(--sub);font-size:.78rem;line-height:1.4;margin-top:6px}.node-index{font-size:.72rem;color:var(--accent);font-weight:750;margin-bottom:5px}.arrow{align-self:center;color:var(--accent);font-size:1.3rem}.callout{border-left:4px solid var(--accent);background:var(--soft);border-radius:0 10px 10px 0;padding:15px 19px;margin:20px 0}.callout strong{color:var(--accent);font-size:.96rem}.callout p{margin:5px 0 0;font-size:.92rem}.callout.warning{border-color:#b98623}.callout.warning strong{color:var(--warn)}.callout.success{border-color:var(--accent2)}.callout.success strong{color:var(--accent2)}.tablewrap{overflow-x:auto;margin:18px 0;border:1px solid var(--line);border-radius:10px}table{border-collapse:collapse;width:100%;font-size:.88rem;line-height:1.5}th,td{text-align:left;padding:11px 12px;border-bottom:1px solid var(--line);vertical-align:top}thead th{background:var(--soft);font-weight:750}tbody tr:last-child>*{border-bottom:0}tbody tr:nth-child(even){background:color-mix(in srgb,var(--soft) 35%,transparent)}td code{overflow-wrap:anywhere}.diagram{background:var(--soft);border:1px solid var(--line);padding:18px;border-radius:12px;margin:18px 0;text-align:center}.diagram svg{width:100%;height:auto}.svg-bg{fill:var(--surface)}.svgtext{fill:var(--ink)}.axis{fill:none;stroke:var(--sub);stroke-width:1;opacity:.5}.diagram figcaption{font-size:.86rem;color:var(--sub);margin-top:8px}.branchgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:14px 0}.decision{border:1px solid #b98623;border-radius:10px;background:var(--surface);padding:13px;max-width:270px;margin:auto;font-weight:750}.down-arrow{color:var(--accent);font-size:1.7rem;line-height:1.4;text-align:center}.route-label{font-size:.75rem;letter-spacing:.08em;font-weight:700;color:var(--sub)}.fullnode{border-top:4px solid var(--full)}.lexnode{border-top:4px solid var(--lexical)}.private{border-style:dashed;border-color:var(--accent2)}.interactive{background:var(--soft);padding:22px;border:1px solid var(--line);border-radius:13px;margin:22px 0}.interactive h3{margin:7px 0 12px}.segmented{display:flex;flex-wrap:wrap;gap:8px;margin:15px 0}.segmented button[aria-pressed=true]{background:var(--accent);color:var(--surface);border-color:var(--accent)}html[data-theme=dark] .segmented button[aria-pressed=true]{color:#102137}.segmented.vertical{flex-direction:column;align-items:stretch}.segmented.vertical button{text-align:left}.docgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.doc-tile{background:var(--surface);padding:14px;border:1px solid var(--line);border-radius:9px;min-width:0}.doc-tile.selected{border:2px solid var(--full);padding:13px}.doc-icon{font-size:1.4rem;color:var(--accent2);display:block}.doc-tile b{display:block;font-size:.93rem}.doc-tile small{display:block;color:var(--sub);font-size:.77rem}.docstate{font-size:.73rem;color:var(--sub);display:block;margin-top:8px;font-weight:650}.selected .docstate{color:var(--accent2)}.model-target{text-align:center}.model-target p{margin:3px 0 8px}.quiz{border:1px solid var(--line);padding:18px;border-radius:12px;margin:26px 0 20px}.quiz-option{display:block;text-align:left;width:100%;margin:7px 0;font-weight:500}.quiz-option.right{border-color:var(--good);box-shadow:inset 3px 0 var(--good)}.quiz-option.wrong{border-color:var(--bad);box-shadow:inset 3px 0 var(--bad)}.quiz-feedback{color:var(--ink);padding:12px 13px;background:var(--soft);border-radius:8px;margin-bottom:0}.complete{border-top:1px solid var(--line);display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;justify-content:space-between;padding-top:16px;margin-top:22px}.complete label{font-weight:750;font-size:.9rem}.complete span{font-size:.8rem;color:var(--sub);flex:1;min-width:160px;text-align:right}.checks{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0}.result-number{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}.result-number output{font-size:2.6rem;color:var(--accent2);font-weight:800;letter-spacing:-.05em}.chart{border:1px solid var(--line);border-radius:12px;padding:18px;margin:18px 0;background:var(--surface)}.chart figcaption{font-size:1.05rem;font-weight:750;margin-bottom:14px}.barrow{display:grid;grid-template-columns:minmax(75px,135px) minmax(70px,1fr) minmax(55px,auto);gap:10px;align-items:center;font-size:.85rem;margin:10px 0}.barrow b{text-align:right;font-size:.86rem;font-variant-numeric:tabular-nums}.bartrack{height:20px;border-radius:6px;background:var(--soft);overflow:hidden}.bar{height:100%;border-radius:6px;min-width:0}.full{background:var(--full)}.lexical{background:var(--lexical)}.dense{background:var(--dense)}.hybrid{background:var(--hybrid)}.successbar{background:#18845d}.errorbar{background:#b74848}.warnbar{background:#b67c1c}.stacked{display:flex;gap:2px;overflow:hidden;border-radius:8px;height:30px;margin:14px 0;color:#fff;font-size:.82rem;font-weight:700}.stacked.small{margin:0;height:28px}.stacked span{display:flex;align-items:center;justify-content:center;min-width:0;white-space:nowrap;overflow:hidden}.legend{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:.8rem;color:var(--sub);margin-bottom:0}.dot{display:inline-block;width:11px;height:11px;border-radius:3px}.outcome-good{border-left:4px solid var(--good)}.outcome-bad{border-left:4px solid var(--bad)}.matrix{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin:18px 0}.matrix-axis{color:var(--sub);font-size:.8rem;font-weight:700;text-align:center}.inputgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.inputgrid label{font-size:.85rem;font-weight:650}.inputgrid input{display:block;margin-top:5px}.preset-buttons{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0}.formula{background:var(--soft);border:1px solid var(--line);border-radius:10px;padding:18px;text-align:center;margin:20px 0}.formula span,.formula small{display:block;color:var(--sub);font-size:.84rem}.formula strong{display:block;margin:8px 0;color:var(--accent);font:700 clamp(.85rem,2vw,1.15rem)/1.5 ui-monospace,monospace}.routegrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:18px 0}.routecell{color:#fff;border-radius:8px;text-align:center;padding:11px 6px}.routecell span,.routecell b,.routecell small{display:block}.routecell span{font-size:.75rem;opacity:.9}.routecell small{font-size:.72rem;opacity:.92}.routecell b{font-size:1.15rem}.summary-status{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:14px;background:var(--surface);border:1px solid var(--line);border-radius:10px}.summary-status b{font-size:1.25rem}.tag{border:1px solid currentColor;border-radius:99px;padding:3px 9px;font-size:.73rem;font-weight:750;display:inline-block}.tag.good{color:var(--good)}.tag.bad{color:var(--bad)}.tag.neutral{color:var(--sub)}details{border:1px solid var(--line);border-radius:10px;margin:16px 0;background:var(--surface)}summary{cursor:pointer;font-weight:700;padding:14px 16px}details>div{padding:0 16px 12px}.footer{padding:18px 8px;color:var(--sub);font-size:.86rem}.refcard{background:var(--surface);border:1px solid var(--line);padding:22px;border-radius:14px;margin:20px 0}.refcard h2{margin-top:0}.qrow{border:1px solid var(--line);background:var(--surface);border-radius:10px;margin-top:10px;padding:14px}.qrow h4{margin:0 0 7px}.qrow p{font-size:.92rem;margin:7px 0}.qrow .refs{font-size:.78rem;color:var(--sub);overflow-wrap:anywhere}.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0)}.toast{position:fixed;bottom:18px;right:18px;background:var(--ink);color:var(--surface);border-radius:10px;padding:10px 14px;z-index:20;font-size:.88rem}.mobile-nav{display:none}
+@media(max-width:1050px){main{padding:24px}.layout{grid-template-columns:220px minmax(0,1fr)}.lesson{padding:25px}.flow{flex-wrap:wrap}.flow .node{min-width:110px}.arrow{display:none}}
+@media(max-width:760px){.layout{display:block}.sidebar{position:static;height:auto;border-right:0;border-bottom:1px solid var(--line);padding:14px 18px}.sidebar nav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1px}.sidebar h2{margin-top:6px}.progressbox{margin-bottom:12px}.topbar{padding:9px 14px;height:60px}.edition{display:none}.topbar button{font-size:.78rem;padding:6px 9px}main{padding:14px 12px 30px}.hero{padding:25px 20px}.hero-metrics{grid-template-columns:repeat(2,1fr)}.lesson{padding:20px 16px}.lesson-number{font-size:1.35rem;padding:11px}.lesson-head{gap:12px}.cards.two{grid-template-columns:1fr}.docgrid{grid-template-columns:repeat(2,minmax(0,1fr))}.routegrid{grid-template-columns:repeat(3,minmax(0,1fr))}.interactive{padding:16px}.barrow{grid-template-columns:minmax(60px,95px) minmax(50px,1fr) minmax(38px,auto);gap:6px;font-size:.78rem}.barrow b{font-size:.75rem}.complete span{text-align:left}.flow .node{min-width:120px}.chart{padding:14px}.tablewrap{margin:14px 0}.inputgrid{gap:9px}.sidebar nav .nav-link{font-size:.8rem;padding:6px 8px}.mobile-nav{display:inline-block}.hero h1{font-size:2.6rem}}
+@media(max-width:390px){.inputgrid{grid-template-columns:1fr}.topbar .wordmark{font-size:1rem}.branchgrid{grid-template-columns:1fr}.matrix{font-size:.85rem}.docgrid{grid-template-columns:1fr 1fr}.barrow{grid-template-columns:78px 1fr auto}.checks{grid-template-columns:1fr}.topbar{gap:7px}}
+@media print{html{color-scheme:light}body{background:white;color:black;font-size:10pt}.topbar,.sidebar,.copy,.complete,.quiz-option,.preset-buttons,.toast,.mobile-nav{display:none!important}.layout{display:block}main{max-width:none;padding:0}.hero{background:#0b1528!important;print-color-adjust:exact;-webkit-print-color-adjust:exact;border-radius:0;padding:20px}.lesson{box-shadow:none;border:0;padding:12px 0;break-before:page}.lesson-head{break-after:avoid}.codebox,.chart,.diagram,.cards,.tablewrap{break-inside:avoid}.codebox pre{white-space:pre-wrap;overflow-wrap:anywhere}pre code{font-size:8pt;white-space:pre-wrap}.interactive{break-inside:avoid}.bar,.routecell,.stacked span{print-color-adjust:exact;-webkit-print-color-adjust:exact}.quiz-feedback[hidden]{display:none}.footer{font-size:9pt}}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important}}
+
+pre { line-height: 125%; }
+td.linenos .normal { color: inherit; background-color: transparent; padding-left: 5px; padding-right: 5px; }
+span.linenos { color: inherit; background-color: transparent; padding-left: 5px; padding-right: 5px; }
+td.linenos .special { color: #000000; background-color: #ffffc0; padding-left: 5px; padding-right: 5px; }
+span.linenos.special { color: #000000; background-color: #ffffc0; padding-left: 5px; padding-right: 5px; }
+.codebox .hll { background-color: #49483e }
+.codebox { background: #272822; color: #F8F8F2 }
+.codebox .c { color: #959077 } /* Comment */
+.codebox .err { color: #ED007E; background-color: #1E0010 } /* Error */
+.codebox .esc { color: #F8F8F2 } /* Escape */
+.codebox .g { color: #F8F8F2 } /* Generic */
+.codebox .k { color: #66D9EF } /* Keyword */
+.codebox .l { color: #AE81FF } /* Literal */
+.codebox .n { color: #F8F8F2 } /* Name */
+.codebox .o { color: #FF4689 } /* Operator */
+.codebox .x { color: #F8F8F2 } /* Other */
+.codebox .p { color: #F8F8F2 } /* Punctuation */
+.codebox .ch { color: #959077 } /* Comment.Hashbang */
+.codebox .cm { color: #959077 } /* Comment.Multiline */
+.codebox .cp { color: #959077 } /* Comment.Preproc */
+.codebox .cpf { color: #959077 } /* Comment.PreprocFile */
+.codebox .c1 { color: #959077 } /* Comment.Single */
+.codebox .cs { color: #959077 } /* Comment.Special */
+.codebox .gd { color: #FF4689 } /* Generic.Deleted */
+.codebox .ge { color: #F8F8F2; font-style: italic } /* Generic.Emph */
+.codebox .ges { color: #F8F8F2; font-weight: bold; font-style: italic } /* Generic.EmphStrong */
+.codebox .gr { color: #F8F8F2 } /* Generic.Error */
+.codebox .gh { color: #F8F8F2 } /* Generic.Heading */
+.codebox .gi { color: #A6E22E } /* Generic.Inserted */
+.codebox .go { color: #66D9EF } /* Generic.Output */
+.codebox .gp { color: #FF4689; font-weight: bold } /* Generic.Prompt */
+.codebox .gs { color: #F8F8F2; font-weight: bold } /* Generic.Strong */
+.codebox .gu { color: #959077 } /* Generic.Subheading */
+.codebox .gt { color: #F8F8F2 } /* Generic.Traceback */
+.codebox .kc { color: #66D9EF } /* Keyword.Constant */
+.codebox .kd { color: #66D9EF } /* Keyword.Declaration */
+.codebox .kn { color: #FF4689 } /* Keyword.Namespace */
+.codebox .kp { color: #66D9EF } /* Keyword.Pseudo */
+.codebox .kr { color: #66D9EF } /* Keyword.Reserved */
+.codebox .kt { color: #66D9EF } /* Keyword.Type */
+.codebox .ld { color: #E6DB74 } /* Literal.Date */
+.codebox .m { color: #AE81FF } /* Literal.Number */
+.codebox .s { color: #E6DB74 } /* Literal.String */
+.codebox .na { color: #A6E22E } /* Name.Attribute */
+.codebox .nb { color: #F8F8F2 } /* Name.Builtin */
+.codebox .nc { color: #A6E22E } /* Name.Class */
+.codebox .no { color: #66D9EF } /* Name.Constant */
+.codebox .nd { color: #A6E22E } /* Name.Decorator */
+.codebox .ni { color: #F8F8F2 } /* Name.Entity */
+.codebox .ne { color: #A6E22E } /* Name.Exception */
+.codebox .nf { color: #A6E22E } /* Name.Function */
+.codebox .nl { color: #F8F8F2 } /* Name.Label */
+.codebox .nn { color: #F8F8F2 } /* Name.Namespace */
+.codebox .nx { color: #A6E22E } /* Name.Other */
+.codebox .py { color: #F8F8F2 } /* Name.Property */
+.codebox .nt { color: #FF4689 } /* Name.Tag */
+.codebox .nv { color: #F8F8F2 } /* Name.Variable */
+.codebox .ow { color: #FF4689 } /* Operator.Word */
+.codebox .pm { color: #F8F8F2 } /* Punctuation.Marker */
+.codebox .w { color: #F8F8F2 } /* Text.Whitespace */
+.codebox .mb { color: #AE81FF } /* Literal.Number.Bin */
+.codebox .mf { color: #AE81FF } /* Literal.Number.Float */
+.codebox .mh { color: #AE81FF } /* Literal.Number.Hex */
+.codebox .mi { color: #AE81FF } /* Literal.Number.Integer */
+.codebox .mo { color: #AE81FF } /* Literal.Number.Oct */
+.codebox .sa { color: #E6DB74 } /* Literal.String.Affix */
+.codebox .sb { color: #E6DB74 } /* Literal.String.Backtick */
+.codebox .sc { color: #E6DB74 } /* Literal.String.Char */
+.codebox .dl { color: #E6DB74 } /* Literal.String.Delimiter */
+.codebox .sd { color: #E6DB74 } /* Literal.String.Doc */
+.codebox .s2 { color: #E6DB74 } /* Literal.String.Double */
+.codebox .se { color: #AE81FF } /* Literal.String.Escape */
+.codebox .sh { color: #E6DB74 } /* Literal.String.Heredoc */
+.codebox .si { color: #E6DB74 } /* Literal.String.Interpol */
+.codebox .sx { color: #E6DB74 } /* Literal.String.Other */
+.codebox .sr { color: #E6DB74 } /* Literal.String.Regex */
+.codebox .s1 { color: #E6DB74 } /* Literal.String.Single */
+.codebox .ss { color: #E6DB74 } /* Literal.String.Symbol */
+.codebox .bp { color: #F8F8F2 } /* Name.Builtin.Pseudo */
+.codebox .fm { color: #A6E22E } /* Name.Function.Magic */
+.codebox .vc { color: #F8F8F2 } /* Name.Variable.Class */
+.codebox .vg { color: #F8F8F2 } /* Name.Variable.Global */
+.codebox .vi { color: #F8F8F2 } /* Name.Variable.Instance */
+.codebox .vm { color: #F8F8F2 } /* Name.Variable.Magic */
+.codebox .il { color: #AE81FF } /* Literal.Number.Integer.Long */</style></head><body><a class="skip" href="#main">Skip to content</a><header class="topbar"><a class="wordmark" href="#main">context<i>ra</i></a><span class="edition">M3 · Beginner field guide</span><div class="spacer"></div><button id="theme-toggle" type="button">Dark mode</button><button id="print-btn" type="button">Print</button><a class="mobile-nav" href="#course-nav">Lessons</a></header><div class="layout"><aside class="sidebar" id="course-nav"><div class="progressbox"><strong>Your progress</strong><div class="progressbar" role="progressbar" aria-label="Lessons completed" aria-valuemin="0" aria-valuemax="13" aria-valuenow="0"><span id="progress-fill"></span></div><small id="progress-label">0 / 13 lessons</small></div><h2>Course contents</h2><nav aria-label="Tutorial lessons"><a class="nav-link" href="#lesson-1" data-nav="1"><span class="num">01</span><span>What is Contextra?</span></a><a class="nav-link" href="#lesson-2" data-nav="2"><span class="num">02</span><span>The four delivery strategies</span></a><a class="nav-link" href="#lesson-3" data-nav="3"><span class="num">03</span><span>Understand the dataset</span></a><a class="nav-link" href="#lesson-4" data-nav="4"><span class="num">04</span><span>Run your first benchmark</span></a><a class="nav-link" href="#lesson-5" data-nav="5"><span class="num">05</span><span>Read and interpret results</span></a><a class="nav-link" href="#lesson-6" data-nav="6"><span class="num">06</span><span>Control the experiment configuration</span></a><a class="nav-link" href="#lesson-7" data-nav="7"><span class="num">07</span><span>Dense RAG and embeddings</span></a><a class="nav-link" href="#lesson-8" data-nav="8"><span class="num">08</span><span>Hybrid and capacity routing</span></a><a class="nav-link" href="#lesson-9" data-nav="9"><span class="num">09</span><span>Failures are part of the evidence</span></a><a class="nav-link" href="#lesson-10" data-nav="10"><span class="num">10</span><span>Create your own dataset</span></a><a class="nav-link" href="#lesson-11" data-nav="11"><span class="num">11</span><span>Connect to real local models</span></a><a class="nav-link" href="#lesson-12" data-nav="12"><span class="num">12</span><span>Use the Python API</span></a><a class="nav-link" href="#lesson-13" data-nav="13"><span class="num">13</span><span>Think like a benchmark researcher</span></a><a class="nav-link" href="#reference"><span class="num">↳</span>Quick reference</a></nav></aside><main id="main"><header class="hero"><span class="eyebrow">Contextra field guide · Edition 003</span><h1>Measure.<br>Compare.<br>Understand.</h1><p>A practical beginner's handbook for the operating Contextra product through <strong>M3 — Hybrid Knowledge Delivery</strong>. From your first offline benchmark to designing your own controlled comparison.</p><div><span class="pill">M0–M3 implemented</span><span class="pill">Package 0.1.0</span><span class="pill">Before Feature 004</span><span class="pill">Offline-first</span></div><svg class="hero-graphic" viewBox="0 0 820 164" role="img" aria-labelledby="hero-diagram"><title id="hero-diagram">Four delivery strategies lead to a common evaluation</title><g fill="none" stroke="#9db9d3" opacity=".55" stroke-width="1.5"><path d="M91 46 V89 H412 M301 46 V89 H412 M511 46 V89 H412 M721 46 V89 H412 V108"/></g><g font-family="system-ui" font-size="14" text-anchor="middle" font-weight="650"><rect x="5" y="4" rx="8" width="172" height="42" fill="#145c54" stroke="#61d7c3"/><text x="91" y="30" fill="#e4fffa">Full Context</text><rect x="215" y="4" rx="8" width="172" height="42" fill="#244976" stroke="#8cb9fc"/><text x="301" y="30" fill="#eef6ff">Lexical RAG</text><rect x="425" y="4" rx="8" width="172" height="42" fill="#493b72" stroke="#c5acff"/><text x="511" y="30" fill="#f2ebff">Dense RAG</text><rect x="635" y="4" rx="8" width="172" height="42" fill="#684b29" stroke="#f7c875"/><text x="721" y="30" fill="#fff4df">Hybrid</text><rect x="274" y="108" rx="8" width="276" height="48" fill="#1f3954" stroke="#91b9e2"/><text x="412" y="128" fill="#f2f8ff">Shared generation + evaluation</text><text x="412" y="144" font-size="11" fill="#c3d6e9" font-weight="400">Comparable observations · inspectable evidence</text></g></svg><div class="hero-metrics"><div><b>13</b><span>Step-by-step lessons</span></div><div><b>4</b><span>Delivery strategies</span></div><div><b>2</b><span>Built-in workloads</span></div><div><b>399</b><span>Tests at M3 local acceptance</span></div></div></header><div class="intro"><div class="callout"><strong>About this edition · November 30, 2026</strong><p>This standalone tutorial documents the operating product up to development milestone M3 (Feature 003), before the M4 / Feature 004 evaluation work. The maintainer confirmed M3 was merged. Examples were checked against the final reviewed M3 source reconstructed from the supplied snapshots and corrective patch, not a fresh export of the merged commit. All numeric fixture comparisons in this handbook are offline; real-model exercises are optional and have not been executed here.</p></div><h2>Start here</h2><p>No prior RAG or benchmark experience is needed. Use the lessons in order, keep the terminal open at the repository root, and copy one command block at a time. Mark each lesson complete after doing its exercise. All diagrams, examples, charts and interactive labs are embedded in this one file; the handbook works without external libraries or internet access.</p><div class="cards"><article class="mini"><span class="eyebrow">01–04</span><h3>Learn the basics</h3><p>Understand the corpus, strategies and first benchmark.</p><a href="#lesson-1">Start here →</a></article><article class="mini"><span class="eyebrow">05–09</span><h3>Explore results</h3><p>Read evidence, control settings and investigate failures.</p><a href="#lesson-5">Start here →</a></article><article class="mini"><span class="eyebrow">10–13</span><h3>Run your own studies</h3><p>Build a dataset, use local models and write Python integrations.</p><a href="#lesson-10">Start here →</a></article></div></div><section class="lesson" id="lesson-1"><header class="lesson-head"><div class="lesson-number">01</div><div><span class="eyebrow">LESSON 01 / 13</span><h2>What is Contextra?</h2><p>Understand the problem before learning the commands.</p></div></header><p>Imagine a company with 100 instruction manuals. An employee asks, <strong>“What is the recommended maintenance interval for the hydraulic pump?”</strong> The AI cannot necessarily answer using its training data alone. It needs the organization's information at the moment it answers.</p>
+<p>Should we send every manual to the model? Search for relevant paragraphs first? Use semantic search? Or select between these approaches according to the available capacity?</p>
+<p><strong>Contextra is a controlled laboratory for measuring these alternatives.</strong> It is a Python library and command-line benchmarking engine. It does not train models, operate as a chatbot, provide a vector database, or replace a production RAG framework.</p>
+<div class="flow"><div class="node"><span class="node-index">01</span><b>Corpus</b><small>Authorized documents</small></div><span class="arrow" aria-hidden="true">→</span><div class="node"><span class="node-index">02</span><b>Question</b><small>What do we need to know?</small></div><span class="arrow" aria-hidden="true">→</span><div class="node"><span class="node-index">03</span><b>Delivery</b><small>Choose a strategy</small></div><span class="arrow" aria-hidden="true">→</span><div class="node"><span class="node-index">04</span><b>Generation</b><small>Ask the same model</small></div><span class="arrow" aria-hidden="true">→</span><div class="node"><span class="node-index">05</span><b>Evaluation</b><small>Measure against references</small></div></div><div class="cards"><article class="mini"><span class="eyebrow">Input</span><h3>The experiment recipe</h3><p>Documents, questions, reference answers, model settings and strategy configuration.</p></article><article class="mini"><span class="eyebrow">Engine</span><h3>Independent observations</h3><p>Each selected strategy answers every question independently under shared conditions.</p></article><article class="mini"><span class="eyebrow">Output</span><h3>Inspectable evidence</h3><p>Answers, correctness, evidence coverage, timings, tokens, cost estimates and failures.</p></article></div><h3>What you can investigate</h3>
+<ul>
+<li>Does Full Context deliver evidence that retrieval misses?</li>
+<li>Does lexical or dense retrieval reduce input tokens?</li>
+<li>How much preparation does Dense RAG require?</li>
+<li>Can Hybrid avoid sending a complete corpus when the request is too large?</li>
+<li>Can the model correctly abstain when the information is absent?</li>
+</ul>
+<h3>Essential language</h3>
+<table>
+<thead>
+<tr>
+  <th>Term</th>
+  <th>In plain English</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+  <td>LLM</td>
+  <td>The model that generates an answer.</td>
+</tr>
+<tr>
+  <td>Corpus</td>
+  <td>All documents available to the experiment.</td>
+</tr>
+<tr>
+  <td>Context</td>
+  <td>The portion of the corpus actually supplied to the model.</td>
+</tr>
+<tr>
+  <td>Prompt</td>
+  <td>Instructions, formatted context and question.</td>
+</tr>
+<tr>
+  <td>Token</td>
+  <td>A unit of model input or output. Not necessarily a word.</td>
+</tr>
+<tr>
+  <td>Context window</td>
+  <td>Configured or model-supported capacity for input and output.</td>
+</tr>
+<tr>
+  <td>Passage</td>
+  <td>A smaller section of a document.</td>
+</tr>
+<tr>
+  <td>Retrieval</td>
+  <td>Selecting relevant information.</td>
+</tr>
+<tr>
+  <td>Embedding</td>
+  <td>A numerical representation of text.</td>
+</tr>
+<tr>
+  <td>Benchmark</td>
+  <td>A controlled measurement experiment.</td>
+</tr>
+<tr>
+  <td>Ground truth</td>
+  <td>Reference answers and evidence for scoring.</td>
+</tr>
+<tr>
+  <td>Observation</td>
+  <td>One strategy's execution of one question.</td>
+</tr>
+<tr>
+  <td>Provider</td>
+  <td>A service or deterministic fixture that performs generation or embedding.</td>
+</tr>
+</tbody>
+</table>
+<aside class="callout note"><strong>Keep the goal in mind</strong><p>Contextra does not decide which architecture is universally best. It measures what happens under the conditions you specify.</p>
+</aside><div class="quiz"><p class="eyebrow">Knowledge check</p><h4>What is Contextra primarily designed to do?</h4><button type="button" class="quiz-option" data-correct="false">Train a language model</button><button type="button" class="quiz-option" data-correct="true">Compare knowledge-delivery strategies under controlled conditions</button><button type="button" class="quiz-option" data-correct="false">Replace a vector database</button><p class="quiz-feedback" aria-live="polite" hidden>It is a benchmark engine. It compares ways to supply knowledge to a generation model.</p></div><div class="complete"><label><input type="checkbox" data-progress="1"> Mark lesson 1 complete</label><span>Explain corpus, context and benchmark in your own words.</span></div></section><section class="lesson" id="lesson-2"><header class="lesson-head"><div class="lesson-number">02</div><div><span class="eyebrow">LESSON 02 / 13</span><h2>The four delivery strategies</h2><p>Learn how knowledge travels from source documents to an answer.</p></div></header><div class="interactive" id="strategy-lab"><div class="labhead"><span class="eyebrow">Interactive concept demo</span><h3>Which documents reach the model?</h3><p>Question: How frequently should we service the hydraulic pump?</p></div><div class="segmented" role="group" aria-label="Knowledge delivery strategy"><button data-strategy="full" aria-pressed="true">Full Context</button><button data-strategy="lexical" aria-pressed="false">Lexical RAG</button><button data-strategy="dense" aria-pressed="false">Dense RAG</button><button data-strategy="hybrid" aria-pressed="false">Hybrid</button></div><div class="docgrid"><div class="doc-tile" data-doc="1"><span class="doc-icon">▤</span><b>Maintenance</b><small>Equipment procedures</small><span class="docstate">Delivered</span></div><div class="doc-tile" data-doc="2"><span class="doc-icon">▤</span><b>Safety</b><small>Emergency instructions</small><span class="docstate">Delivered</span></div><div class="doc-tile" data-doc="3"><span class="doc-icon">▤</span><b>Pump manual</b><small>Hydraulic equipment</small><span class="docstate">Delivered</span></div><div class="doc-tile" data-doc="4"><span class="doc-icon">▤</span><b>Finance</b><small>Expense policies</small><span class="docstate">Delivered</span></div><div class="doc-tile" data-doc="5"><span class="doc-icon">▤</span><b>Service log</b><small>Inspection history</small><span class="docstate">Delivered</span></div><div class="doc-tile" data-doc="6"><span class="doc-icon">▤</span><b>Equipment care</b><small>Servicing schedules</small><span class="docstate">Delivered</span></div></div><div class="model-target"><div class="down-arrow">↓</div><b>Same generation model</b><p id="strategy-message" aria-live="polite">All six documents are delivered.</p></div><p class="muted">Illustration only: selected sources are hypothetical; a real run selects passages, not necessarily whole documents. Hybrid above the cap selects exactly the same lexical delegate.</p></div><h3>Full Context — send everything</h3>
+<p>The complete authorized corpus is rendered in its original order. There is no query-based search. If the full request does not fit the hard window, Contextra records an incompatible observation; it does not truncate it.</p>
+<div class="flow"><div class="node"><span class="node-index">01</span><b>All documents</b><small>Original order</small></div><span class="arrow" aria-hidden="true">→</span><div class="node"><span class="node-index">02</span><b>Full request</b><small>Instructions + corpus + question</small></div><span class="arrow" aria-hidden="true">→</span><div class="node"><span class="node-index">03</span><b>Budget check</b><small>Fits?</small></div><span class="arrow" aria-hidden="true">→</span><div class="node"><span class="node-index">04</span><b>Generation</b><small>One attempt if feasible</small></div></div><p><strong>Strength:</strong> No information is lost through retrieval selection. <strong>Trade-off:</strong> Large requests may consume more resources or fail the capacity check. The model may still fail to reason over the supplied information.</p>
+<h3>Lexical RAG — keyword-based retrieval</h3>
+<p>RAG means Retrieval-Augmented Generation. Contextra splits each document into paragraphs and ranks passages using <strong>BM25</strong>, a lexical relevance algorithm. It rewards matching terms, considers their rarity and frequency, and normalizes for passage length.</p>
+<div class="flow"><div class="node"><span class="node-index">01</span><b>Documents</b><small>Split into paragraphs</small></div><span class="arrow" aria-hidden="true">→</span><div class="node"><span class="node-index">02</span><b>BM25</b><small>Rank using question terms</small></div><span class="arrow" aria-hidden="true">→</span><div class="node"><span class="node-index">03</span><b>Top-k</b><small>Only positive-scoring passages</small></div><span class="arrow" aria-hidden="true">→</span><div class="node"><span class="node-index">04</span><b>Generation</b><small>Selected context + question</small></div></div><p><code>top_k = 3</code> means at most three qualifying passages. If only one matches, it delivers one; if none match, the selected context is empty. BM25 is deterministic, local, and requires no embedding model. It can miss relevant passages that use different vocabulary.</p>
+<h3>Dense RAG — similarity-based retrieval</h3>
+<p>An embedding model transforms passages and the question into vectors: lists of numbers. Contextra compares the question vector against all passage vectors using exact cosine similarity, then selects the highest-ranked available passages. Unlike BM25, the dense baseline may select zero- or negative-similarity candidates if they rank within top-k.</p>
+<figure class="diagram"><svg viewBox="0 0 640 265" role="img" aria-labelledby="dense-title"><title id="dense-title">Illustrative two-dimensional embedding space</title><rect x="12" y="10" width="616" height="245" rx="12" class="svg-bg"/><path d="M65 225 H600 M65 225 V35" class="axis"/><ellipse cx="190" cy="115" rx="102" ry="61" fill="#25b7aa" opacity=".1" stroke="#25b7aa" stroke-width="2" stroke-dasharray="6 5"/><g fill="#25b7aa"><circle cx="180" cy="145" r="8"/><circle cx="241" cy="105" r="8"/></g><circle cx="188" cy="99" r="9" fill="#4679db"/><g class="svgtext" font-size="13"><text x="115" y="83">Question: lunch storage</text><text x="105" y="169">Food storage</text><text x="245" y="128">Staff meals</text><text x="455" y="75">Finance</text><text x="465" y="203">Equipment</text></g><circle cx="481" cy="88" r="7" fill="#8996a9"/><circle cx="493" cy="185" r="7" fill="#8996a9"/><path d="M188 99 L180 145 M188 99 L241 105" stroke="#25b7aa" stroke-width="2" stroke-dasharray="5 4"/><text x="330" y="246" text-anchor="middle" class="svgtext" font-size="12">Illustration only — real vectors are high-dimensional</text></svg><figcaption>Similar meanings can have similar vectors. The embedding model determines whether that relationship is captured.</figcaption></figure><p>A trained embedding model can retrieve semantically related text even with different wording. It requires preparation and query embeddings. The current Contextra implementation uses exact in-memory search; it does not need a vector database.</p>
+<h3>Hybrid — capacity-based routing</h3>
+<p>Hybrid is the new M3 strategy. It estimates the full rendered request, including the output reservation, then selects Full Context if it fits a separate routing cap; otherwise it selects <strong>the existing lexical BM25 delegate</strong>. The chosen request must pass the shared hard budget.</p>
+<div class="branch diagram"><div class="node"><b>Full rendered request estimate + output reservation</b></div><div class="down-arrow">↓</div><div class="decision">Within routing cap?</div><div class="branchgrid"><div><span class="route-label">YES · ≤ cap</span><div class="node fullnode"><b>Full Context</b><small>Complete corpus</small></div></div><div><span class="route-label">NO · &gt; cap</span><div class="node lexnode"><b>Lexical RAG</b><small>BM25 passages</small></div></div></div><div class="down-arrow">↓</div><div class="node"><b>Hard budget check</b><small>Generation if feasible; incompatible otherwise.</small></div></div><p>Hybrid prepares its own lexical state eagerly, even if it is never used. It neither fuses lexical and dense rankings nor learns which strategy is best. It does not switch routes after a provider failure.</p>
+<table>
+<thead>
+<tr>
+  <th>Strategy</th>
+  <th>Context delivered</th>
+  <th>Search</th>
+  <th>Embeddings required?</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+  <td>Full Context</td>
+  <td>Complete corpus</td>
+  <td>None</td>
+  <td>No</td>
+</tr>
+<tr>
+  <td>Lexical RAG</td>
+  <td>Qualifying passages</td>
+  <td>BM25</td>
+  <td>No</td>
+</tr>
+<tr>
+  <td>Dense RAG</td>
+  <td>Highest-ranked passages</td>
+  <td>Cosine similarity</td>
+  <td>Yes</td>
+</tr>
+<tr>
+  <td>Hybrid</td>
+  <td>Complete corpus or BM25 passages</td>
+  <td>Capacity decision</td>
+  <td>No</td>
+</tr>
+</tbody>
+</table>
+<div class="quiz"><p class="eyebrow">Knowledge check</p><h4>Which retrieval method can Hybrid choose in M3?</h4><button type="button" class="quiz-option" data-correct="false">Dense RAG</button><button type="button" class="quiz-option" data-correct="true">Lexical BM25</button><button type="button" class="quiz-option" data-correct="false">A fusion of both</button><p class="quiz-feedback" aria-live="polite" hidden>M3 Hybrid routes only between complete corpus delivery and existing lexical BM25.</p></div><div class="complete"><label><input type="checkbox" data-progress="2"> Mark lesson 2 complete</label><span>Describe each strategy without looking at the table.</span></div></section><section class="lesson" id="lesson-3"><header class="lesson-head"><div class="lesson-number">03</div><div><span class="eyebrow">LESSON 03 / 13</span><h2>Understand the dataset</h2><p>A benchmark is like an examination: study material, questions and an answer sheet.</p></div></header><div class="cards"><article class="mini"><span class="eyebrow">01 · JSON</span><h3>manifest.json</h3><p>Dataset identity, version, license, language and file names.</p></article><article class="mini"><span class="eyebrow">02 · JSONL</span><h3>documents.jsonl</h3><p>The corpus available to the strategies.</p></article><article class="mini"><span class="eyebrow">03 · JSONL</span><h3>questions.jsonl</h3><p>The questions asked independently of each strategy.</p></article><article class="mini"><span class="eyebrow">04 · JSONL</span><h3>annotations.jsonl</h3><p>Reference answers, answerability and gold evidence for evaluation.</p></article></div><h3>Built-in workloads</h3>
+<table>
+<thead>
+<tr>
+  <th>Property</th>
+  <th style="text-align:right">reference-v1</th>
+  <th style="text-align:right">semantic-v1</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+  <td>Documents</td>
+  <td style="text-align:right">12</td>
+  <td style="text-align:right">12</td>
+</tr>
+<tr>
+  <td>Questions</td>
+  <td style="text-align:right">12</td>
+  <td style="text-align:right">20</td>
+</tr>
+<tr>
+  <td>Answerable</td>
+  <td style="text-align:right">10</td>
+  <td style="text-align:right">16</td>
+</tr>
+<tr>
+  <td>Unanswerable</td>
+  <td style="text-align:right">2</td>
+  <td style="text-align:right">4</td>
+</tr>
+<tr>
+  <td>Dataset schema</td>
+  <td style="text-align:right">1</td>
+  <td style="text-align:right">2</td>
+</tr>
+<tr>
+  <td>Focus</td>
+  <td style="text-align:right">Facts and lexical distractors</td>
+  <td style="text-align:right">Paraphrases and difficult retrieval</td>
+</tr>
+</tbody>
+</table>
+<p>Both datasets use original fictional material. Schema 2 adds category and passage-aware evidence information. Neither is intended to be a broad benchmark of all real-world tasks.</p>
+<div class="codebox"><div class="codehead"><span>DATASET DIRECTORY STRUCTURE</span><button class="copy" type="button" aria-label="Copy code">Copy</button></div><pre><code>src/contextra/data/
+├── reference-v1/
+│   ├── manifest.json
+│   ├── documents.jsonl
+│   ├── questions.jsonl
+│   └── annotations.jsonl
+└── semantic-v1/
+    ├── manifest.json
+    ├── documents.jsonl
+    ├── questions.jsonl
+    └── annotations.jsonl
+</code></pre></div><div class="diagram datasetdiagram"><div class="node"><span class="eyebrow">Source · fact-2</span><b>KX-4471-B voltage is 48 volts.</b></div><div class="branchgrid"><div class="node"><span class="eyebrow">Question · q-002</span><b>What is the KX-4471-B voltage?</b><small>Available during execution</small></div><div class="node private"><span class="eyebrow">Evaluator-only annotation</span><b>48 volts</b><small>Gold quote and document ID</small></div></div><div class="down-arrow">↓</div><div class="branchgrid"><div class="node"><b>Strategy → generation</b><small>Question + delivered context</small></div><div class="node private"><b>Evaluator</b><small>Answer + annotation + delivered evidence</small></div></div><p class="muted">Ground-truth isolation: the reference annotation is not passed to retrieval, routing or generation.</p></div><h3>Lab 01 — inspect the material</h3>
+<p>Start in your Ubuntu terminal. The <code>$</code> shell prompt, if displayed by your terminal, is not part of the commands.</p>
+<div class="codebox"><div class="codehead"><span>TERMINAL · BASH</span><button class="copy" type="button" aria-label="Copy code">Copy</button></div><pre><code><span class="nb">cd</span><span class="w"> </span>~/LifeFolder/10_PUBLIC/projects/contextra
+<span class="nb">source</span><span class="w"> </span>.venv/bin/activate
+cat<span class="w"> </span>src/contextra/data/reference-v1/manifest.json
+cat<span class="w"> </span>src/contextra/data/reference-v1/questions.jsonl
+cat<span class="w"> </span>src/contextra/data/reference-v1/annotations.jsonl
+</code></pre></div><p>Look for <code>q-002</code> in both question and annotation files. The expected answer is stored separately from the question. Inspect <code>q-011</code>: it asks about a warranty that is absent from the source corpus.</p>
+<details><summary>Inspect the actual reference dataset inside this handbook</summary><div><div class="codebox"><div class="codehead"><span>MANIFEST</span><button class="copy" type="button" aria-label="Copy code">Copy</button></div><pre><code><span class="p">{</span>
+<span class="w">  </span><span class="nt">&quot;schema_version&quot;</span><span class="p">:</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">&quot;dataset_id&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;reference-v1&quot;</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">&quot;version&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;1.0.0&quot;</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">&quot;title&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;Contextra reference workload&quot;</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">&quot;description&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;Original fictional English maintenance and policy text with lexical distractors.&quot;</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">&quot;license&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;Apache-2.0&quot;</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">&quot;provenance&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;Written for Contextra; fictional names, policies and equipment; no third-party text.&quot;</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">&quot;language&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;en&quot;</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">&quot;files&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="nt">&quot;documents&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;documents.jsonl&quot;</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">&quot;questions&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;questions.jsonl&quot;</span><span class="p">,</span>
+<span class="w">    </span><span class="nt">&quot;annotations&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;annotations.jsonl&quot;</span>
+<span class="w">  </span><span class="p">}</span>
+<span class="p">}</span>
+</code></pre></div><div class="codebox"><div class="codehead"><span>QUESTIONS.JSONL</span><button class="copy" type="button" aria-label="Copy code">Copy</button></div><pre><code><span class="p">{</span><span class="nt">&quot;id&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;q-001&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;text&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;What is the harbor repair interval?&quot;</span><span class="p">}</span>
+<span class="p">{</span><span class="nt">&quot;id&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;q-002&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;text&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;What is the KX-4471-B voltage?&quot;</span><span class="p">}</span>
+<span class="p">{</span><span class="nt">&quot;id&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;q-003&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;text&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;What is the KX-4471-C voltage?&quot;</span><span class="p">}</span>
+<span class="p">{</span><span class="nt">&quot;id&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;q-004&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;text&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;What is the Atlas storage location?&quot;</span><span class="p">}</span>
+<span class="p">{</span><span class="nt">&quot;id&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;q-005&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;text&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;What is the Birch support owner?&quot;</span><span class="p">}</span>
+<span class="p">{</span><span class="nt">&quot;id&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;q-006&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;text&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;What is the Cedar backup retention?&quot;</span><span class="p">}</span>
+<span class="p">{</span><span class="nt">&quot;id&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;q-007&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;text&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;What is the Delta service port?&quot;</span><span class="p">}</span>
+<span class="p">{</span><span class="nt">&quot;id&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;q-008&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;text&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;What is the Ember release code?&quot;</span><span class="p">}</span>
+<span class="p">{</span><span class="nt">&quot;id&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;q-009&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;text&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;What is the Fjord inspection tool?&quot;</span><span class="p">}</span>
+<span class="p">{</span><span class="nt">&quot;id&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;q-010&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;text&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;What is the harbor service team?&quot;</span><span class="p">}</span>
+<span class="p">{</span><span class="nt">&quot;id&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;q-011&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;text&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;What is the KX-4471-B warranty?&quot;</span><span class="p">}</span>
+<span class="p">{</span><span class="nt">&quot;id&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;q-012&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;text&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;What is the Cedar encryption key?&quot;</span><span class="p">}</span>
+</code></pre></div><div class="codebox"><div class="codehead"><span>ANNOTATIONS.JSONL</span><button class="copy" type="button" aria-label="Copy code">Copy</button></div><pre><code><span class="p">{</span><span class="nt">&quot;question_id&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;q-001&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;answerable&quot;</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;expected_answers&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">&quot;7 days&quot;</span><span class="p">],</span><span class="w"> </span><span class="nt">&quot;evidence&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">[{</span><span class="nt">&quot;document_id&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;harbor-policy&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;quote&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;Harbor repair interval is 7 days.&quot;</span><span class="p">}]}</span>
+<span class="p">{</span><span class="nt">&quot;question_id&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;q-002&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;answerable&quot;</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;expected_answers&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">&quot;48 volts&quot;</span><span class="p">],</span><span class="w"> </span><span class="nt">&quot;evidence&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">[{</span><span class="nt">&quot;document_id&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;fact-2&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;quote&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;KX-4471-B voltage is 48 volts.&quot;</span><span class="p">}]}</span>
+<span class="p">{</span><span class="nt">&quot;question_id&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;q-003&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;answerable&quot;</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;expected_answers&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">&quot;60 volts&quot;</span><span class="p">],</span><span class="w"> </span><span class="nt">&quot;evidence&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">[{</span><span class="nt">&quot;document_id&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;fact-3&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;quote&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;KX-4471-C voltage is 60 volts.&quot;</span><span class="p">}]}</span>
+<span class="p">{</span><span class="nt">&quot;question_id&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;q-004&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;answerable&quot;</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;expected_answers&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">&quot;Cabinet ECHO&quot;</span><span class="p">],</span><span class="w"> </span><span class="nt">&quot;evidence&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">[{</span><span class="nt">&quot;document_id&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;fact-4&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;quote&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;Atlas storage location is Cabinet ECHO.&quot;</span><span class="p">}]}</span>
+<span class="p">{</span><span class="nt">&quot;question_id&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;q-005&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;answerable&quot;</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;expected_answers&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">&quot;Nora&quot;</span><span class="p">],</span><span class="w"> </span><span class="nt">&quot;evidence&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">[{</span><span class="nt">&quot;document_id&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;fact-5&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;quote&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;Birch support owner is Nora.&quot;</span><span class="p">}]}</span>
+<span class="p">{</span><span class="nt">&quot;question_id&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;q-006&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;answerable&quot;</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;expected_answers&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">&quot;21 days&quot;</span><span class="p">],</span><span class="w"> </span><span class="nt">&quot;evidence&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">[{</span><span class="nt">&quot;document_id&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;fact-6&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;quote&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;Cedar backup retention is 21 days.&quot;</span><span class="p">}]}</span>
+<span class="p">{</span><span class="nt">&quot;question_id&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;q-007&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;answerable&quot;</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;expected_answers&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">&quot;7443&quot;</span><span class="p">],</span><span class="w"> </span><span class="nt">&quot;evidence&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">[{</span><span class="nt">&quot;document_id&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;fact-7&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;quote&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;Delta service port is 7443.&quot;</span><span class="p">}]}</span>
+<span class="p">{</span><span class="nt">&quot;question_id&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;q-008&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;answerable&quot;</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;expected_answers&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">&quot;EMBER9&quot;</span><span class="p">],</span><span class="w"> </span><span class="nt">&quot;evidence&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">[{</span><span class="nt">&quot;document_id&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;fact-8&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;quote&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;Ember release code is EMBER9.&quot;</span><span class="p">}]}</span>
+<span class="p">{</span><span class="nt">&quot;question_id&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;q-009&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;answerable&quot;</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;expected_answers&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">&quot;TORQUE6&quot;</span><span class="p">],</span><span class="w"> </span><span class="nt">&quot;evidence&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">[{</span><span class="nt">&quot;document_id&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;fact-9&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;quote&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;Fjord inspection tool is TORQUE6.&quot;</span><span class="p">}]}</span>
+<span class="p">{</span><span class="nt">&quot;question_id&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;q-010&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;answerable&quot;</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;expected_answers&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">&quot;ORBIT&quot;</span><span class="p">],</span><span class="w"> </span><span class="nt">&quot;evidence&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">[{</span><span class="nt">&quot;document_id&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;harbor-policy&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;quote&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;The harbor service team is ORBIT.&quot;</span><span class="p">}]}</span>
+<span class="p">{</span><span class="nt">&quot;question_id&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;q-011&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;answerable&quot;</span><span class="p">:</span><span class="w"> </span><span class="kc">false</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;expected_answers&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">[],</span><span class="w"> </span><span class="nt">&quot;evidence&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">[]}</span>
+<span class="p">{</span><span class="nt">&quot;question_id&quot;</span><span class="p">:</span><span class="w"> </span><span class="s2">&quot;q-012&quot;</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;answerable&quot;</span><span class="p">:</span><span class="w"> </span><span class="kc">false</span><span class="p">,</span><span class="w"> </span><span class="nt">&quot;expected_answers&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">[],</span><span class="w"> </span><span class="nt">&quot;evidence&quot;</span><span class="p">:</span><span class="w"> </span><span class="p">[]}</span>
+</code></pre></div></div></details><div class="quiz"><p class="eyebrow">Knowledge check</p><h4>Why are annotations stored separately?</h4><button type="button" class="quiz-option" data-correct="true">To avoid giving the model the answers</button><button type="button" class="quiz-option" data-correct="false">To improve the model’s training</button><button type="button" class="quiz-option" data-correct="false">Because JSONL cannot store questions</button><p class="quiz-feedback" aria-live="polite" hidden>The reference answers must not influence the retrieval or generation process. Otherwise the comparison is biased.</p></div><div class="complete"><label><input type="checkbox" data-progress="3"> Mark lesson 3 complete</label><span>Locate q-002 and q-011 in the actual dataset.</span></div></section><section class="lesson" id="lesson-4"><header class="lesson-head"><div class="lesson-number">04</div><div><span class="eyebrow">LESSON 04 / 13</span><h2>Run your first benchmark</h2><p>An offline comparison with no API keys, model downloads or network calls.</p></div></header><h3>Step 1 — enter the repository and activate the environment</h3>
+<p>The commands assume your existing editable installation is available in <code>.venv</code>. Contextra requires Python 3.11 or newer. Do not reinstall an environment that already works.</p>
+<div class="codebox"><div class="codehead"><span>TERMINAL · BASH</span><button class="copy" type="button" aria-label="Copy code">Copy</button></div><pre><code><span class="nb">cd</span><span class="w"> </span>~/LifeFolder/10_PUBLIC/projects/contextra
+<span class="nb">source</span><span class="w"> </span>.venv/bin/activate
+python<span class="w"> </span>--version
+contextra<span class="w"> </span>--version
+contextra<span class="w"> </span>--help
+</code></pre></div><p>Expected Contextra package version at M3: <code>0.1.0</code>. The version alone is not a unique development-stage identifier, because earlier milestones use the same version.</p>
+<p>If the <code>contextra</code> command is missing, verify that the environment is activated and that <code>python -m pip show contextra</code> identifies the package. Alternatively, with the package installed, use <code>python -m contextra</code> in place of <code>contextra</code>.</p>
+<table>
+<thead>
+<tr>
+  <th>CLI command</th>
+  <th>Purpose</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+  <td><code>validate-dataset</code></td>
+  <td>Validate local or bundled dataset.</td>
+</tr>
+<tr>
+  <td><code>run</code></td>
+  <td>Execute a benchmark and save its result.</td>
+</tr>
+<tr>
+  <td><code>report</code></td>
+  <td>Read a saved result without inference.</td>
+</tr>
+</tbody>
+</table>
+<h3>Step 2 — validate the dataset</h3>
+<div class="codebox"><div class="codehead"><span>TERMINAL · BASH</span><button class="copy" type="button" aria-label="Copy code">Copy</button></div><pre><code>contextra<span class="w"> </span>validate-dataset<span class="w"> </span>--builtin<span class="w"> </span>reference-v1
+</code></pre></div><div class="codebox"><div class="codehead"><span>EXPECTED FIELDS · EXCERPT</span><button class="copy" type="button" aria-label="Copy code">Copy</button></div><pre><code>documents=12 questions=12 answerable=10 unanswerable=2 license=Apache-2.0
+</code></pre></div><p>The actual output also includes the dataset ID, version and fingerprint. The fingerprint identifies validated content, not merely the file name.</p>
+<h3>Step 3 — inspect the experiment recipe</h3>
+<div class="codebox"><div class="codehead"><span>TERMINAL · BASH</span><button class="copy" type="button" aria-label="Copy code">Copy</button></div><pre><code>cat<span class="w"> </span>examples/offline-demo/config.toml
+</code></pre></div><div class="codebox"><div class="codehead"><span>examples/offline-demo/config.toml</span><button class="copy" type="button" aria-label="Copy code">Copy</button></div><pre><code><span class="n">schema_version</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span>
+
+<span class="k">[dataset]</span>
+<span class="n">builtin</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">&quot;reference-v1&quot;</span>
+
+<span class="k">[strategies]</span>
+<span class="n">enabled</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s2">&quot;full_context&quot;</span><span class="p">,</span><span class="w"> </span><span class="s2">&quot;lexical_rag&quot;</span><span class="p">]</span>
+
+<span class="k">[rag]</span>
+<span class="n">top_k</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">3</span>
+
+<span class="k">[generation]</span>
+<span class="n">temperature</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.0</span>
+<span class="n">max_output_tokens</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">256</span>
+<span class="n">seed</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">7</span>
+
+<span class="k">[budget]</span>
+<span class="n">context_window_tokens</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">8192</span>
+
+<span class="k">[provider]</span>
+<span class="n">kind</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">&quot;offline&quot;</span>
+
+<span class="k">[output]</span>
+<span class="n">retain_delivered_context</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">false</span>
+</code></pre></div><h3>Step 4 — execute the experiment</h3>
+<div class="codebox"><div class="codehead"><span>TERMINAL · BASH</span><button class="copy" type="button" aria-label="Copy code">Copy</button></div><pre><code>contextra<span class="w"> </span>run<span class="w"> </span>examples/offline-demo/config.toml<span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>--output-dir<span class="w"> </span>out/tutorial/01-reference
+</code></pre></div><aside class="callout success"><strong>First benchmark complete</strong><p>The offline provider <code>extractive-v1</code> is a deterministic generation fixture. This is a genuine execution of the software, but it does not measure real LLM intelligence or billing. The output contains 24 observations.</p>
+</aside><div class="flow"><div class="node"><span class="node-index">01</span><b>Validate</b><small>Configuration and data</small></div><span class="arrow" aria-hidden="true">→</span><div class="node"><span class="node-index">02</span><b>Prepare</b><small>Independent strategy state</small></div><span class="arrow" aria-hidden="true">→</span><div class="node"><span class="node-index">03</span><b>Execute</b><small>Question-major, sequential</small></div><span class="arrow" aria-hidden="true">→</span><div class="node"><span class="node-index">04</span><b>Evaluate</b><small>Reference annotations</small></div><span class="arrow" aria-hidden="true">→</span><div class="node"><span class="node-index">05</span><b>Persist</b><small>JSON and Markdown</small></div></div><h3>Step 5 — understand the execution order</h3>
+<p>Contextra runs the first question with Full Context, then with Lexical RAG; it repeats this order for every question. Each strategy has its own observation and answer. A failure is not deleted from the population.</p>
+<div class="interactive"><span class="eyebrow">Observation calculator</span><h3>How many rows should the result contain?</h3><label for="question-count">Questions <output id="question-value">12</output></label><input type="range" id="question-count" min="1" max="100" value="12"><div class="checks"><label><input type="checkbox" class="obs-strategy" checked>Full Context</label><label><input type="checkbox" class="obs-strategy" checked>Lexical RAG</label><label><input type="checkbox" class="obs-strategy" >Dense RAG</label><label><input type="checkbox" class="obs-strategy" >Hybrid</label></div><div class="result-number"><output id="obs-total" aria-live="polite">24</output><span>configured observations</span></div><p id="obs-formula">12 questions × 2 strategies = 24 observations</p><p class="muted">Generation attempts may be fewer; incompatible or skipped observations are retained. A real configuration requires at least one strategy.</p></div><h3>Step 6 — find the two output files</h3>
+<div class="codebox"><div class="codehead"><span>TERMINAL · BASH</span><button class="copy" type="button" aria-label="Copy code">Copy</button></div><pre><code>find<span class="w"> </span>out/tutorial/01-reference<span class="w"> </span>-type<span class="w"> </span>f
+xdg-open<span class="w"> </span>out/tutorial/01-reference
+</code></pre></div><div class="codebox"><div class="codehead"><span>OUTPUT DIRECTORY</span><button class="copy" type="button" aria-label="Copy code">Copy</button></div><pre><code>out/tutorial/01-reference/
+└── &lt;unique-run-id&gt;/
+    ├── result.json
+    └── report.md
+</code></pre></div><div class="cards"><article class="mini"><span class="eyebrow">Machine-readable</span><h3>result.json</h3><p>Structured results, settings, traces, reference data and aggregates. Use for validation and software analysis.</p></article><article class="mini"><span class="eyebrow">Human-readable</span><h3>report.md</h3><p>Readable report with per-question rows, comparison metrics, configuration and limitations.</p></article></div><div class="quiz"><p class="eyebrow">Knowledge check</p><h4>12 questions × two strategies produces how many configured observations?</h4><button type="button" class="quiz-option" data-correct="false">12</button><button type="button" class="quiz-option" data-correct="true">24</button><button type="button" class="quiz-option" data-correct="false">36</button><p class="quiz-feedback" aria-live="polite" hidden>Each question is executed independently by both strategies. There are 24 configured pairs.</p></div><div class="complete"><label><input type="checkbox" data-progress="4"> Mark lesson 4 complete</label><span>Run the offline comparison and locate result.json and report.md.</span></div></section><section class="lesson" id="lesson-5"><header class="lesson-head"><div class="lesson-number">05</div><div><span class="eyebrow">LESSON 05 / 13</span><h2>Read and interpret results</h2><p>Learn what the metrics actually mean, not just which strategy appears to win.</p></div></header><figure class="chart"><figcaption>Correct outcome rate</figcaption><div class="barrow"><span>Full Context</span><div class="bartrack"><div class="bar full" style="width:100.000%"></div></div><b>100%</b></div><div class="barrow"><span>Lexical RAG</span><div class="bartrack"><div class="bar lexical" style="width:91.667%"></div></div><b>91.67%</b></div><p class="muted">Observed deterministic reference-v1 fixture results.</p></figure><figure class="chart"><figcaption>Provider-reported input token counts</figcaption><div class="barrow"><span>Full Context</span><div class="bartrack"><div class="bar full" style="width:100.000%"></div></div><b>7,557 tokens</b></div><div class="barrow"><span>Lexical RAG</span><div class="bartrack"><div class="bar lexical" style="width:7.424%"></div></div><b>561 tokens</b></div><p class="muted">Fixture counters only; not a real tokenizer or commercial billing.</p></figure><p>Full Context obtained a higher correct outcome rate here. Lexical RAG delivered far less input. Neither fact proves a general advantage for real models. Compare correctness, evidence and resource use together.</p>
+<h3>Investigate q-001: a retrieval failure</h3>
+<p>Question: <strong>What is the harbor repair interval?</strong> The reference answer is <code>7 days</code> in <code>harbor-policy</code>.</p>
+<div class="cards two"><article class="mini outcome-good"><span class="eyebrow">Full Context</span><h3>Harbor repair interval is 7 days.</h3><p><b>Correct</b> · Required span coverage 100%</p><p>All source documents were delivered, including the actual policy.</p></article><article class="mini outcome-bad"><span class="eyebrow">Lexical RAG</span><h3>Harbor repair interval review is pending.</h3><p><b>Incorrect</b> · Required span coverage 0%</p><p>Three distracting draft passages were selected instead.</p></article></div><div class="flow"><div class="node"><span class="node-index">01</span><b>Question</b><small>Harbor repair interval?</small></div><span class="arrow" aria-hidden="true">→</span><div class="node"><span class="node-index">02</span><b>BM25 ranking</b><small>Draft 1 · Draft 2 · Draft 3</small></div><span class="arrow" aria-hidden="true">→</span><div class="node"><span class="node-index">03</span><b>Context</b><small>Required policy absent</small></div><span class="arrow" aria-hidden="true">→</span><div class="node"><span class="node-index">04</span><b>Answer</b><small>Review is pending</small></div></div><aside class="callout note"><strong>Diagnosis</strong><p>The generation fixture did not receive the required evidence. Retrieval can fail before the model has an opportunity to reason. Correct evidence delivery is necessary for many tasks, but it is not sufficient for a correct answer.</p>
+</aside><h3>Evidence coverage versus correctness</h3>
+<p>Coverage means that the required source span reached the model. The answer score measures the response. A correct answer with missing evidence might be a guess or prior knowledge, not evidence-grounded success.</p>
+<div class="matrix"><div class="matrix-axis">Evidence delivered</div><div class="matrix-axis">Evidence missing</div><article class="mini outcome-good"><b>Correct answer</b><p>Desired outcome.</p></article><article class="mini"><b>Correct answer</b><p>Possible prior knowledge or guessing.</p></article><article class="mini"><b>Incorrect answer</b><p>Possible reasoning or evaluation issue.</p></article><article class="mini outcome-bad"><b>Incorrect answer</b><p>Investigate knowledge delivery.</p></article></div><h3>Abstention</h3>
+<p><code>q-011</code> asks for a warranty that the corpus does not specify. Under the default instructions the model should reply exactly <code>INSUFFICIENT_INFORMATION</code>. The evaluator strips surrounding whitespace and compares case-insensitively to this sentinel.</p>
+<table>
+<thead>
+<tr>
+  <th>Outcome</th>
+  <th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+  <td><code>correct</code></td>
+  <td>Answerable question satisfies the answer rule.</td>
+</tr>
+<tr>
+  <td><code>incorrect</code></td>
+  <td>Answer does not satisfy the rule.</td>
+</tr>
+<tr>
+  <td><code>justified_abstention</code></td>
+  <td>Unanswerable question receives the sentinel.</td>
+</tr>
+<tr>
+  <td><code>unjustified_abstention</code></td>
+  <td>Answerable question receives the sentinel.</td>
+</tr>
+<tr>
+  <td><code>not_evaluated</code></td>
+  <td>Scoring is not applicable because execution did not complete.</td>
+</tr>
+</tbody>
+</table>
+<h3>How to read each measurement</h3>
+<table>
+<thead>
+<tr>
+  <th>Metric</th>
+  <th>What it tells you</th>
+  <th>Important limit</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+  <td>Correct outcome rate</td>
+  <td>(Correct + justified abstentions) / completed</td>
+  <td>Does not include failures in denominator.</td>
+</tr>
+<tr>
+  <td>Answerable accuracy</td>
+  <td>Correct completed answerable / completed answerable</td>
+  <td>Not the same as all-question correctness.</td>
+</tr>
+<tr>
+  <td>Required-span coverage</td>
+  <td>Delivered gold spans / required spans</td>
+  <td>No applicable evidence for unanswerable rows.</td>
+</tr>
+<tr>
+  <td>Document/passage coverage</td>
+  <td>Delivery coverage at respective granularity</td>
+  <td>Schema-2 evidence only where applicable.</td>
+</tr>
+<tr>
+  <td>Preparation latency</td>
+  <td>Once-per-strategy setup</td>
+  <td>Not a per-query charge.</td>
+</tr>
+<tr>
+  <td>Retrieval latency</td>
+  <td>Query ranking/selection</td>
+  <td>Applicable only if the stage runs.</td>
+</tr>
+<tr>
+  <td>Routing latency</td>
+  <td>Candidate rendering, estimate and decision</td>
+  <td>Hybrid only; no routing model request.</td>
+</tr>
+<tr>
+  <td>Generation latency</td>
+  <td>Time for actual generation attempt</td>
+  <td>Unavailable if interrupted before measurement.</td>
+</tr>
+<tr>
+  <td>End-to-end latency</td>
+  <td>Actual question-level execution</td>
+  <td>Excludes separately measured preparation.</td>
+</tr>
+<tr>
+  <td>Input/output usage</td>
+  <td>Reported or estimated attempted request tokens</td>
+  <td>Track origin; do not sum unsent candidates.</td>
+</tr>
+<tr>
+  <td>Cost</td>
+  <td>Token-based estimate using supplied pricing</td>
+  <td>Not billing; excludes unmodeled local costs.</td>
+</tr>
+</tbody>
+</table>
+<p>Zero, unavailable and not applicable are different. If no pricing is provided, cost can be unavailable rather than zero.</p>
+<h3>Inspect a saved result without calling any model</h3>
+<div class="codebox"><div class="codehead"><span>TERMINAL · BASH</span><button class="copy" type="button" aria-label="Copy code">Copy</button></div><pre><code><span class="nv">run_dir</span><span class="o">=</span><span class="k">$(</span>ls<span class="w"> </span>-td<span class="w"> </span>out/tutorial/01-reference/*/<span class="w"> </span><span class="p">|</span><span class="w"> </span>head<span class="w"> </span>-n<span class="w"> </span><span class="m">1</span><span class="k">)</span>
+contextra<span class="w"> </span>report<span class="w"> </span><span class="s2">&quot;</span><span class="nv">$run_dir</span><span class="s2">/result.json&quot;</span>
+contextra<span class="w"> </span>report<span class="w"> </span><span class="s2">&quot;</span><span class="nv">$run_dir</span><span class="s2">/result.json&quot;</span><span class="w"> </span><span class="p">|</span><span class="w"> </span>less<span class="w"> </span>-S
+</code></pre></div><p>Press <code>q</code> to exit <code>less</code>. The command validates and renders the existing result; it never regenerates answers.</p>
+<div class="interactive"><span class="eyebrow">Actual M3 fixture data</span><h3>Question-by-question explorer</h3><p>Choose any reference question and compare the three H03 strategies.</p><label for="question-select">Question</label><select id="question-select"><option value="q-001">q-001 — What is the harbor repair interval?</option><option value="q-002">q-002 — What is the KX-4471-B voltage?</option><option value="q-003">q-003 — What is the KX-4471-C voltage?</option><option value="q-004">q-004 — What is the Atlas storage location?</option><option value="q-005">q-005 — What is the Birch support owner?</option><option value="q-006">q-006 — What is the Cedar backup retention?</option><option value="q-007">q-007 — What is the Delta service port?</option><option value="q-008">q-008 — What is the Ember release code?</option><option value="q-009">q-009 — What is the Fjord inspection tool?</option><option value="q-010">q-010 — What is the harbor service team?</option><option value="q-011">q-011 — What is the KX-4471-B warranty?</option><option value="q-012">q-012 — What is the Cedar encryption key?</option></select><div id="question-explorer" aria-live="polite"></div><p class="muted">Derived from the offline Hybrid demo executed for this edition. Timings omitted because they vary.</p></div><div class="quiz"><p class="eyebrow">Knowledge check</p><h4>A strategy answers 1 question correctly and cannot execute the other 99. Is its 100% completed-answer correctness enough to declare success?</h4><button type="button" class="quiz-option" data-correct="false">Yes</button><button type="button" class="quiz-option" data-correct="true">No — check completion and population</button><p class="quiz-feedback" aria-live="polite" hidden>Accuracy is conditional on completed responses. Reliability requires the status counts and all configured pairs.</p></div><div class="complete"><label><input type="checkbox" data-progress="5"> Mark lesson 5 complete</label><span>Inspect q-001 and q-011 in your own report.</span></div></section><section class="lesson" id="lesson-6"><header class="lesson-head"><div class="lesson-number">06</div><div><span class="eyebrow">LESSON 06 / 13</span><h2>Control the experiment configuration</h2><p>A TOML file is the recipe that determines what will run.</p></div></header><div class="codebox"><div class="codehead"><span>examples/offline-demo/config.toml</span><button class="copy" type="button" aria-label="Copy code">Copy</button></div><pre><code><span class="n">schema_version</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span>
+
+<span class="k">[dataset]</span>
+<span class="n">builtin</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">&quot;reference-v1&quot;</span>
+
+<span class="k">[strategies]</span>
+<span class="n">enabled</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s2">&quot;full_context&quot;</span><span class="p">,</span><span class="w"> </span><span class="s2">&quot;lexical_rag&quot;</span><span class="p">]</span>
+
+<span class="k">[rag]</span>
+<span class="n">top_k</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">3</span>
+
+<span class="k">[generation]</span>
+<span class="n">temperature</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.0</span>
+<span class="n">max_output_tokens</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">256</span>
+<span class="n">seed</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">7</span>
+
+<span class="k">[budget]</span>
+<span class="n">context_window_tokens</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">8192</span>
+
+<span class="k">[provider]</span>
+<span class="n">kind</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">&quot;offline&quot;</span>
+
+<span class="k">[output]</span>
+<span class="n">retain_delivered_context</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">false</span>
+</code></pre></div><table>
+<thead>
+<tr>
+  <th>Section</th>
+  <th>Purpose</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+  <td><code>schema_version = 1</code></td>
+  <td>Configuration contract version (not result schema).</td>
+</tr>
+<tr>
+  <td><code>[dataset]</code></td>
+  <td>Select a built-in dataset or a path relative to the config.</td>
+</tr>
+<tr>
+  <td><code>[strategies]</code></td>
+  <td>Ordered nonempty list of enabled strategy IDs.</td>
+</tr>
+<tr>
+  <td><code>[rag]</code></td>
+  <td>Shared lexical/dense top-k.</td>
+</tr>
+<tr>
+  <td><code>[generation]</code></td>
+  <td>Requested temperature, max output and optional seed.</td>
+</tr>
+<tr>
+  <td><code>[budget]</code></td>
+  <td>Hard configured context window.</td>
+</tr>
+<tr>
+  <td><code>[provider]</code></td>
+  <td>Generation provider; defaults are offline.</td>
+</tr>
+<tr>
+  <td><code>[output]</code></td>
+  <td>Whether to retain delivered text.</td>
+</tr>
+</tbody>
+</table>
+<p>Contextra resolves defaults into an effective configuration and records it in the result. It rejects unsupported or inactive provider/strategy settings rather than silently accepting them. Temperature zero and a seed do not guarantee deterministic real-model behavior.</p>
+<h3>Lab 02 — controlled top-k comparison</h3>
+<p>Use the ignored <code>out/</code> directory to create your own experiments. Keep the public examples unchanged.</p>
+<div class="codebox"><div class="codehead"><span>TERMINAL · BASH</span><button class="copy" type="button" aria-label="Copy code">Copy</button></div><pre><code>mkdir<span class="w"> </span>-p<span class="w"> </span>out/tutorial/configs
+cp<span class="w"> </span>examples/offline-demo/config.toml<span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>out/tutorial/configs/top-k-3.toml
+sed<span class="w"> </span><span class="s1">&#39;s/^top_k = 3$/top_k = 1/&#39;</span><span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>out/tutorial/configs/top-k-3.toml<span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>&gt;<span class="w"> </span>out/tutorial/configs/top-k-1.toml
+sed<span class="w"> </span><span class="s1">&#39;s/^top_k = 3$/top_k = 5/&#39;</span><span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>out/tutorial/configs/top-k-3.toml<span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>&gt;<span class="w"> </span>out/tutorial/configs/top-k-5.toml
+</code></pre></div><div class="codebox"><div class="codehead"><span>TERMINAL · BASH</span><button class="copy" type="button" aria-label="Copy code">Copy</button></div><pre><code><span class="k">for</span><span class="w"> </span>k<span class="w"> </span><span class="k">in</span><span class="w"> </span><span class="m">1</span><span class="w"> </span><span class="m">3</span><span class="w"> </span><span class="m">5</span><span class="p">;</span><span class="w"> </span><span class="k">do</span>
+<span class="w">    </span>contextra<span class="w"> </span>run<span class="w"> </span><span class="s2">&quot;out/tutorial/configs/top-k-</span><span class="nv">$k</span><span class="s2">.toml&quot;</span><span class="w"> </span><span class="se">\</span>
+<span class="w">        </span>--output-dir<span class="w"> </span><span class="s2">&quot;out/tutorial/top-k-</span><span class="nv">$k</span><span class="s2">&quot;</span>
+<span class="k">done</span>
+</code></pre></div><p>Only top-k changes. The model, corpus, questions, budget, instructions, generation parameters and evaluation remain constant. Examine the lexical metrics in each report before revealing the example answers.</p>
+<div class="interactive"><span class="eyebrow">Research notebook</span><h3>Record your own measurements</h3><div class="tablewrap"><table id="topk-notes"><thead><tr><th>Top-k</th><th>Outcome %</th><th>Span coverage %</th><th>Input tokens</th></tr></thead><tbody><tr><th>1</th><td><input aria-label="Top-k 1 outcome percent" type="number" min="0" step="any" data-note="1-0" placeholder="—"></td><td><input aria-label="Top-k 1 coverage percent" type="number" min="0" step="any" data-note="1-1" placeholder="—"></td><td><input aria-label="Top-k 1 input tokens" type="number" min="0" step="any" data-note="1-2" placeholder="—"></td></tr><tr><th>3</th><td><input aria-label="Top-k 3 outcome percent" type="number" min="0" step="any" data-note="3-0" placeholder="—"></td><td><input aria-label="Top-k 3 coverage percent" type="number" min="0" step="any" data-note="3-1" placeholder="—"></td><td><input aria-label="Top-k 3 input tokens" type="number" min="0" step="any" data-note="3-2" placeholder="—"></td></tr><tr><th>5</th><td><input aria-label="Top-k 5 outcome percent" type="number" min="0" step="any" data-note="5-0" placeholder="—"></td><td><input aria-label="Top-k 5 coverage percent" type="number" min="0" step="any" data-note="5-1" placeholder="—"></td><td><input aria-label="Top-k 5 input tokens" type="number" min="0" step="any" data-note="5-2" placeholder="—"></td></tr></tbody></table></div><button type="button" id="copy-notes">Copy measurements as CSV</button></div><details><summary>Reveal independently observed fixture results</summary><div><div class="tablewrap"><table><thead><tr><th>Top-k</th><th>Correct outcome</th><th>Span coverage</th><th>Input tokens</th></tr></thead><tbody><tr><td>1</td><td>91.67%</td><td>90%</td><td>494</td></tr><tr><td>3</td><td>91.67%</td><td>90%</td><td>561</td></tr><tr><td>5</td><td>91.67%</td><td>90%</td><td>602</td></tr></tbody></table></div><figure class="chart"><figcaption>Lexical input tokens by top-k</figcaption><div class="barrow"><span>1</span><div class="bartrack"><div class="bar lexical" style="width:82.060%"></div></div><b>494 tokens</b></div><div class="barrow"><span>3</span><div class="bartrack"><div class="bar lexical" style="width:93.189%"></div></div><b>561 tokens</b></div><div class="barrow"><span>5</span><div class="bartrack"><div class="bar lexical" style="width:100.000%"></div></div><b>602 tokens</b></div><p class="muted">All three settings miss the same required policy span in this small fixture.</p></figure></div></details><p>In this workload, increasing top-k increases reported input tokens but does not improve the official correctness or coverage. The BM25 positive-score filter still applies; top-k is a maximum, not a guarantee of how many passages will be selected.</p>
+<div class="quiz"><p class="eyebrow">Knowledge check</p><h4>What should remain fixed when investigating top-k?</h4><button type="button" class="quiz-option" data-correct="true">Everything except the top-k parameter</button><button type="button" class="quiz-option" data-correct="false">Only the model</button><button type="button" class="quiz-option" data-correct="false">Nothing; change all settings</button><p class="quiz-feedback" aria-live="polite" hidden>A controlled comparison changes one intended treatment variable while holding the other conditions constant.</p></div><div class="complete"><label><input type="checkbox" data-progress="6"> Mark lesson 6 complete</label><span>Run all three settings and record what changed.</span></div></section><section class="lesson" id="lesson-7"><header class="lesson-head"><div class="lesson-number">07</div><div><span class="eyebrow">LESSON 07 / 13</span><h2>Dense RAG and embeddings</h2><p>Separate the search model from the generation model.</p></div></header><h3>The semantic workload</h3>
+<p>A passage in <code>semantic-v1</code> says:</p>
+<blockquote>
+<p>Meals brought by night staff belong in the chilled cabinet marked Juniper.</p>
+</blockquote>
+<p>The corresponding question asks where the overnight crew should put food they bring to work. A semantic embedding model may connect the meanings of “meals” and “food,” “night staff” and “overnight crew,” even without exact term matches.</p>
+<div class="cards"><article class="mini"><span class="eyebrow">Retrieval</span><h3>Embedding model</h3><p>Transforms questions and passages into vectors. Exact cosine similarity ranks the candidates.</p></article><article class="mini"><span class="eyebrow">Answering</span><h3>Generation model</h3><p>Receives the delivered context and question and produces the answer. It is not necessarily the embedding model.</p></article></div><div class="codebox"><div class="codehead"><span>TERMINAL · BASH</span><button class="copy" type="button" aria-label="Copy code">Copy</button></div><pre><code>contextra<span class="w"> </span>validate-dataset<span class="w"> </span>--builtin<span class="w"> </span>semantic-v1
+cat<span class="w"> </span>examples/dense-offline/config.toml
+</code></pre></div><div class="codebox"><div class="codehead"><span>examples/dense-offline/config.toml</span><button class="copy" type="button" aria-label="Copy code">Copy</button></div><pre><code><span class="n">schema_version</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span>
+
+<span class="k">[dataset]</span>
+<span class="n">builtin</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">&quot;semantic-v1&quot;</span>
+
+<span class="k">[strategies]</span>
+<span class="n">enabled</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s2">&quot;full_context&quot;</span><span class="p">,</span><span class="w"> </span><span class="s2">&quot;lexical_rag&quot;</span><span class="p">,</span><span class="w"> </span><span class="s2">&quot;dense_rag&quot;</span><span class="p">]</span>
+
+<span class="k">[rag]</span>
+<span class="n">top_k</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">3</span>
+
+<span class="k">[provider]</span>
+<span class="n">kind</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">&quot;offline&quot;</span>
+
+<span class="k">[embedding]</span>
+<span class="n">kind</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">&quot;offline&quot;</span>
+<span class="n">document_prefix</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">&quot;search_document: &quot;</span>
+<span class="n">query_prefix</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">&quot;search_query: &quot;</span>
+<span class="n">batch_size</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">16</span>
+
+<span class="k">[embedding.offline]</span>
+<span class="n">model</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">&quot;hash-bow-v1&quot;</span>
+
+<span class="k">[budget]</span>
+<span class="n">context_window_tokens</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">16384</span>
+
+<span class="k">[generation]</span>
+<span class="n">temperature</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.0</span>
+<span class="n">max_output_tokens</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">256</span>
+<span class="n">seed</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">7</span>
+</code></pre></div><aside class="callout warning"><strong>Offline embeddings are not semantic intelligence</strong><p><code>hash-bow-v1</code> is a deterministic hash-based bag-of-words fixture. It is useful for exercising the embedding path, not for estimating how a trained semantic embedding model will perform.</p>
+</aside><div class="flow"><div class="node"><span class="node-index">01</span><b>Prepare</b><small>Passage embeddings in batches</small></div><span class="arrow" aria-hidden="true">→</span><div class="node"><span class="node-index">02</span><b>Query</b><small>Embed question</small></div><span class="arrow" aria-hidden="true">→</span><div class="node"><span class="node-index">03</span><b>Rank</b><small>Exact cosine similarity</small></div><span class="arrow" aria-hidden="true">→</span><div class="node"><span class="node-index">04</span><b>Deliver</b><small>Top-k passages</small></div><span class="arrow" aria-hidden="true">→</span><div class="node"><span class="node-index">05</span><b>Generate</b><small>Same generation provider</small></div></div><div class="codebox"><div class="codehead"><span>TERMINAL · BASH</span><button class="copy" type="button" aria-label="Copy code">Copy</button></div><pre><code>contextra<span class="w"> </span>run<span class="w"> </span>examples/dense-offline/config.toml<span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>--output-dir<span class="w"> </span>out/tutorial/02-dense
+</code></pre></div><p>20 questions × three strategies = 60 observations. The same generation fixture is used throughout.</p>
+<div class="tablewrap"><table><thead><tr><th>Strategy</th><th>Completed</th><th>Correct outcome</th><th>Mean span coverage</th><th>Input tokens</th></tr></thead><tbody><tr><td>Full Context</td><td>20</td><td>40.00%</td><td>100.00%</td><td>6,919</td></tr><tr><td>Lexical RAG</td><td>20</td><td>40.00%</td><td>81.25%</td><td>1,376</td></tr><tr><td>Dense RAG</td><td>20</td><td>50.00%</td><td>65.62%</td><td>1,658</td></tr></tbody></table></div><figure class="chart"><figcaption>Correct outcome rate</figcaption><div class="barrow"><span>Full Context</span><div class="bartrack"><div class="bar full" style="width:40.000%"></div></div><b>40%</b></div><div class="barrow"><span>Lexical RAG</span><div class="bartrack"><div class="bar lexical" style="width:40.000%"></div></div><b>40%</b></div><div class="barrow"><span>Dense RAG</span><div class="bartrack"><div class="bar dense" style="width:50.000%"></div></div><b>50%</b></div><p class="muted"></p></figure><figure class="chart"><figcaption>Mean required-span coverage</figcaption><div class="barrow"><span>Full Context</span><div class="bartrack"><div class="bar full" style="width:100.000%"></div></div><b>100%</b></div><div class="barrow"><span>Lexical RAG</span><div class="bartrack"><div class="bar lexical" style="width:81.250%"></div></div><b>81.25%</b></div><div class="barrow"><span>Dense RAG</span><div class="bartrack"><div class="bar dense" style="width:65.625%"></div></div><b>65.62%</b></div><p class="muted"></p></figure><p>Full Context delivered all required spans yet achieved only 40% correct outcomes. The offline extractive heuristic does not reason like an LLM. Dense has lower span coverage but a higher outcome rate in this fixture. Treat these as diagnostic software results, not architecture rankings.</p>
+<p>Dense also measures its preparation/query embedding requests and usage separately. Embedding and generation authorizations, costs and usage must not be conflated.</p>
+<div class="quiz"><p class="eyebrow">Knowledge check</p><h4>Can this offline Dense benchmark prove that real semantic embeddings are superior?</h4><button type="button" class="quiz-option" data-correct="false">Yes</button><button type="button" class="quiz-option" data-correct="true">No</button><p class="quiz-feedback" aria-live="polite" hidden>Both the embedding and generation providers are fixtures. Real-model evidence is needed for model performance claims.</p></div><div class="complete"><label><input type="checkbox" data-progress="7"> Mark lesson 7 complete</label><span>Run the 60-observation comparison and inspect embedding preparation.</span></div></section><section class="lesson" id="lesson-8"><header class="lesson-head"><div class="lesson-number">08</div><div><span class="eyebrow">LESSON 08 / 13</span><h2>Hybrid and capacity routing</h2><p>Learn the difference between selecting a route and allowing a request to execute.</p></div></header><p>Hybrid introduces a soft routing cap <strong>C</strong> and a hard context window <strong>W</strong>. The first selects a route. The second determines feasibility. The cap must be positive and no greater than the hard window. When omitted, the cap defaults to the hard window.</p>
+<p>Contextra's current estimator is <code>utf8-bytes-div4-v1</code>. It divides the UTF-8 byte length of each rendered system and user message by four, rounds each separately upward, and adds them. It includes the output reservation when comparing against the cap. This is an estimate, not the model's real tokenizer or a guarantee of provider acceptance.</p>
+<div class="formula"><span>Full request</span><strong>ceil(system bytes / 4) + ceil(user bytes / 4) + reserved output</strong><small>Rendered user message includes the complete corpus, framing and exact question.</small></div><div class="interactive" id="capacity-lab"><span class="eyebrow">Interactive capacity laboratory</span><h3>Try the exact routing rule</h3><div class="inputgrid"><label>Hard context window<input id="hard-window" type="number" step="1" min="1" value="2048"></label><label>Full Context routing cap<input id="routing-cap" type="number" step="1" min="1" value="1630"></label><label>Full prompt estimate<input id="full-estimate" type="number" step="1" min="0" value="1375"></label><label>BM25 prompt estimate<input id="rag-estimate" type="number" step="1" min="0" value="130"></label><label>Output reservation<input id="output-reserve" type="number" step="1" min="1" value="256"></label></div><div class="preset-buttons"><button type="button" data-preset="boundary">Boundary</button><button type="button" data-preset="full">Equality</button><button type="button" data-preset="constrained">Constrained</button><button type="button" data-preset="incompatible">Incompatible</button></div><div id="capacity-output" aria-live="polite"></div><p class="muted">The BM25 estimate is illustrative. The real strategy constructs the selected prompt, then checks the hard budget. A BM25 request can exceed the soft cap and still be feasible.</p></div><p>Try increasing the cap from 1,630 to 1,631. At equality the route becomes Full Context. Now try the constrained and incompatible presets. A selected retrieval route is not guaranteed to fit.</p>
+<h3>Run the actual Hybrid comparison</h3>
+<div class="codebox"><div class="codehead"><span>TERMINAL · BASH</span><button class="copy" type="button" aria-label="Copy code">Copy</button></div><pre><code>contextra<span class="w"> </span>run<span class="w"> </span>examples/hybrid-offline/config.toml<span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>--output-dir<span class="w"> </span>out/tutorial/03-hybrid
+</code></pre></div><div class="codebox"><div class="codehead"><span>examples/hybrid-offline/config.toml</span><button class="copy" type="button" aria-label="Copy code">Copy</button></div><pre><code><span class="n">schema_version</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span>
+
+<span class="k">[dataset]</span>
+<span class="n">builtin</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">&quot;reference-v1&quot;</span>
+
+<span class="k">[strategies]</span>
+<span class="n">enabled</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[</span><span class="s2">&quot;full_context&quot;</span><span class="p">,</span><span class="w"> </span><span class="s2">&quot;lexical_rag&quot;</span><span class="p">,</span><span class="w"> </span><span class="s2">&quot;hybrid&quot;</span><span class="p">]</span>
+
+<span class="k">[rag]</span>
+<span class="n">top_k</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">3</span>
+
+<span class="k">[hybrid]</span>
+<span class="n">policy</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">&quot;context_capacity_router_v1&quot;</span>
+<span class="n">fallback</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">&quot;lexical_rag&quot;</span>
+<span class="n">full_context_max_tokens</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1630</span>
+
+<span class="k">[budget]</span>
+<span class="n">context_window_tokens</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">2048</span>
+
+<span class="k">[generation]</span>
+<span class="n">max_output_tokens</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">256</span>
+<span class="n">temperature</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.0</span>
+<span class="n">seed</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">7</span>
+
+<span class="k">[provider]</span>
+<span class="n">kind</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">&quot;offline&quot;</span>
+</code></pre></div><p>The experiment runs all 12 reference questions with Full Context, BM25 and Hybrid: 36 observations. The Hybrid route for each question is recorded explicitly.</p>
+<h3>Actual H03 route map</h3>
+<p>The complete request estimates vary by one token because the rendered question lengths differ. The cap of 1,630 was deliberately chosen for a boundary demonstration; it is not an empirically optimized setting.</p>
+<div class="routegrid"><div class="routecell lexical"><span>Q-001</span><b>BM25</b><small>1,631 tokens</small></div><div class="routecell full"><span>Q-002</span><b>FULL</b><small>1,630 tokens</small></div><div class="routecell full"><span>Q-003</span><b>FULL</b><small>1,630 tokens</small></div><div class="routecell lexical"><span>Q-004</span><b>BM25</b><small>1,631 tokens</small></div><div class="routecell lexical"><span>Q-005</span><b>BM25</b><small>1,631 tokens</small></div><div class="routecell lexical"><span>Q-006</span><b>BM25</b><small>1,631 tokens</small></div><div class="routecell full"><span>Q-007</span><b>FULL</b><small>1,630 tokens</small></div><div class="routecell full"><span>Q-008</span><b>FULL</b><small>1,630 tokens</small></div><div class="routecell lexical"><span>Q-009</span><b>BM25</b><small>1,631 tokens</small></div><div class="routecell lexical"><span>Q-010</span><b>BM25</b><small>1,631 tokens</small></div><div class="routecell full"><span>Q-011</span><b>FULL</b><small>1,630 tokens</small></div><div class="routecell lexical"><span>Q-012</span><b>BM25</b><small>1,631 tokens</small></div></div><div class="stacked" aria-label="5 Full Context routes and 7 BM25 routes"><span class="full" style="flex:5">5 Full</span><span class="lexical" style="flex:7">7 BM25</span></div><div class="tablewrap"><table><thead><tr><th>Strategy</th><th>Completed</th><th>Correct outcome</th><th>Mean span coverage</th><th>Input tokens</th></tr></thead><tbody><tr><td>Full Context</td><td>12</td><td>100.00%</td><td>100.00%</td><td>7,557</td></tr><tr><td>Lexical RAG</td><td>12</td><td>91.67%</td><td>90.00%</td><td>561</td></tr><tr><td>Hybrid</td><td>12</td><td>91.67%</td><td>90.00%</td><td>3,478</td></tr></tbody></table></div><figure class="chart"><figcaption>Offline fixture input tokens</figcaption><div class="barrow"><span>Full Context</span><div class="bartrack"><div class="bar full" style="width:100.000%"></div></div><b>7,557 tokens</b></div><div class="barrow"><span>Lexical RAG</span><div class="bartrack"><div class="bar lexical" style="width:7.424%"></div></div><b>561 tokens</b></div><div class="barrow"><span>Hybrid</span><div class="bartrack"><div class="bar hybrid" style="width:46.024%"></div></div><b>3,478 tokens</b></div><p class="muted">Hybrid does not reuse standalone answers, preparation or timing measurements.</p></figure><h3>Lab 03 — reproduce H01–H05</h3>
+<p>Create five copies of the example configuration. H01 and H02 hold the hard window fixed and change only the routing cap. H04 and H05 instead change the hard capacity conditions. This distinction matters scientifically.</p>
+<div class="codebox"><div class="codehead"><span>TERMINAL · BASH</span><button class="copy" type="button" aria-label="Copy code">Copy</button></div><pre><code>mkdir<span class="w"> </span>-p<span class="w"> </span>out/tutorial/configs
+<span class="k">for</span><span class="w"> </span>treatment<span class="w"> </span><span class="k">in</span><span class="w"> </span>H01<span class="w"> </span>H02<span class="w"> </span>H03<span class="w"> </span>H04<span class="w"> </span>H05<span class="p">;</span><span class="w"> </span><span class="k">do</span>
+<span class="w">    </span><span class="k">case</span><span class="w"> </span><span class="s2">&quot;</span><span class="nv">$treatment</span><span class="s2">&quot;</span><span class="w"> </span><span class="k">in</span>
+<span class="w">        </span>H01<span class="o">)</span><span class="w"> </span><span class="nv">window</span><span class="o">=</span><span class="m">2048</span><span class="p">;</span><span class="w"> </span><span class="nv">cap</span><span class="o">=</span><span class="m">2048</span><span class="w"> </span><span class="p">;;</span>
+<span class="w">        </span>H02<span class="o">)</span><span class="w"> </span><span class="nv">window</span><span class="o">=</span><span class="m">2048</span><span class="p">;</span><span class="w"> </span><span class="nv">cap</span><span class="o">=</span><span class="m">1024</span><span class="w"> </span><span class="p">;;</span>
+<span class="w">        </span>H03<span class="o">)</span><span class="w"> </span><span class="nv">window</span><span class="o">=</span><span class="m">2048</span><span class="p">;</span><span class="w"> </span><span class="nv">cap</span><span class="o">=</span><span class="m">1630</span><span class="w"> </span><span class="p">;;</span>
+<span class="w">        </span>H04<span class="o">)</span><span class="w"> </span><span class="nv">window</span><span class="o">=</span><span class="m">512</span><span class="p">;</span><span class="w">  </span><span class="nv">cap</span><span class="o">=</span><span class="m">512</span><span class="w"> </span><span class="p">;;</span>
+<span class="w">        </span>H05<span class="o">)</span><span class="w"> </span><span class="nv">window</span><span class="o">=</span><span class="m">300</span><span class="p">;</span><span class="w">  </span><span class="nv">cap</span><span class="o">=</span><span class="m">300</span><span class="w"> </span><span class="p">;;</span>
+<span class="w">    </span><span class="k">esac</span>
+<span class="w">    </span>sed<span class="w"> </span><span class="se">\</span>
+<span class="w">        </span>-e<span class="w"> </span><span class="s2">&quot;s/^context_window_tokens = 2048</span>$<span class="s2">/context_window_tokens = </span><span class="nv">$window</span><span class="s2">/&quot;</span><span class="w"> </span><span class="se">\</span>
+<span class="w">        </span>-e<span class="w"> </span><span class="s2">&quot;s/^full_context_max_tokens = 1630</span>$<span class="s2">/full_context_max_tokens = </span><span class="nv">$cap</span><span class="s2">/&quot;</span><span class="w"> </span><span class="se">\</span>
+<span class="w">        </span>examples/hybrid-offline/config.toml<span class="w"> </span><span class="se">\</span>
+<span class="w">        </span>&gt;<span class="w"> </span><span class="s2">&quot;out/tutorial/configs/</span><span class="nv">$treatment</span><span class="s2">.toml&quot;</span>
+<span class="k">done</span>
+</code></pre></div><div class="codebox"><div class="codehead"><span>TERMINAL · BASH</span><button class="copy" type="button" aria-label="Copy code">Copy</button></div><pre><code><span class="k">for</span><span class="w"> </span>treatment<span class="w"> </span><span class="k">in</span><span class="w"> </span>H01<span class="w"> </span>H02<span class="w"> </span>H03<span class="w"> </span>H04<span class="w"> </span>H05<span class="p">;</span><span class="w"> </span><span class="k">do</span>
+<span class="w">    </span>contextra<span class="w"> </span>run<span class="w"> </span><span class="s2">&quot;out/tutorial/configs/</span><span class="nv">$treatment</span><span class="s2">.toml&quot;</span><span class="w"> </span><span class="se">\</span>
+<span class="w">        </span>--output-dir<span class="w"> </span><span class="s2">&quot;out/tutorial/</span><span class="nv">$treatment</span><span class="s2">&quot;</span>
+<span class="k">done</span>
+</code></pre></div><div class="tablewrap"><table><thead><tr><th>Treatment</th><th>Hard window</th><th>Cap</th><th>Full routes</th><th>BM25 routes</th><th>Hybrid attempts</th></tr></thead><tbody><tr><td>H01 – All full</td><td>2048</td><td>2048</td><td>12</td><td>0</td><td>12</td></tr><tr><td>H02 – All retrieval</td><td>2048</td><td>1024</td><td>0</td><td>12</td><td>12</td></tr><tr><td>H03 – Mixed</td><td>2048</td><td>1630</td><td>5</td><td>7</td><td>12</td></tr><tr><td>H04 – Constrained</td><td>512</td><td>512</td><td>0</td><td>12</td><td>12</td></tr><tr><td>H05 – Incompatible</td><td>300</td><td>300</td><td>0</td><td>12</td><td>0</td></tr></tbody></table></div><figure class="chart"><figcaption>Expected observations across all three configured strategies</figcaption><div class="barrow"><span>H01</span><div class="stacked small" aria-label="36 completed, 0 incompatible"><span class=successbar style=flex:36>36</span></div><b>36</b></div><div class="barrow"><span>H02</span><div class="stacked small" aria-label="36 completed, 0 incompatible"><span class=successbar style=flex:36>36</span></div><b>36</b></div><div class="barrow"><span>H03</span><div class="stacked small" aria-label="36 completed, 0 incompatible"><span class=successbar style=flex:36>36</span></div><b>36</b></div><div class="barrow"><span>H04</span><div class="stacked small" aria-label="24 completed, 12 incompatible"><span class=successbar style=flex:24>24</span><span class=errorbar style=flex:12>12</span></div><b>36</b></div><div class="barrow"><span>H05</span><div class="stacked small" aria-label="0 completed, 36 incompatible"><span class=errorbar style=flex:36>36</span></div><b>36</b></div><p class="legend"><span class="dot successbar"></span> Completed <span class="dot errorbar"></span> Incompatible</p></figure><aside class="callout note"><strong>Interpretation</strong><p>H04 shows retrieval can fit when Full Context cannot. H05 preserves all 36 incompatible observations and makes no generation attempt. The policy does not retry or silently truncate.</p>
+</aside><div class="quiz"><p class="eyebrow">Knowledge check</p><h4>The full request needs 1,631 tokens, C=1,630 and W=2,048. Which route is selected?</h4><button type="button" class="quiz-option" data-correct="false">Full Context because it fits the hard window</button><button type="button" class="quiz-option" data-correct="true">BM25 because it exceeds the soft cap</button><button type="button" class="quiz-option" data-correct="false">Neither; reject immediately</button><p class="quiz-feedback" aria-live="polite" hidden>Route selection uses the soft cap. The selected BM25 request then receives its own hard-budget check.</p></div><div class="complete"><label><input type="checkbox" data-progress="8"> Mark lesson 8 complete</label><span>Run H01–H05 and verify the route and attempt counts.</span></div></section><section class="lesson" id="lesson-9"><header class="lesson-head"><div class="lesson-number">09</div><div><span class="eyebrow">LESSON 09 / 13</span><h2>Failures are part of the evidence</h2><p>Learn to distinguish an unsuccessful answer from an unsuccessful execution.</p></div></header><p>A completed answer can be correct or incorrect. A request can also be incompatible before generation, fail during execution, or be interrupted. In each case Contextra retains the configured observation instead of silently removing it from the experiment.</p>
+<h3>Execute the failure demonstration</h3>
+<div class="codebox"><div class="codehead"><span>TERMINAL · BASH</span><button class="copy" type="button" aria-label="Copy code">Copy</button></div><pre><code>contextra<span class="w"> </span>run<span class="w"> </span>examples/failure-demo/config.toml<span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>--output-dir<span class="w"> </span>out/tutorial/04-failures
+</code></pre></div><div class="codebox"><div class="codehead"><span>examples/failure-demo/config.toml</span><button class="copy" type="button" aria-label="Copy code">Copy</button></div><pre><code><span class="n">schema_version</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span>
+
+<span class="k">[dataset]</span>
+<span class="n">builtin</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">&quot;reference-v1&quot;</span>
+
+<span class="k">[rag]</span>
+<span class="n">top_k</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">3</span>
+
+<span class="k">[generation]</span>
+<span class="n">max_output_tokens</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">256</span>
+
+<span class="k">[budget]</span>
+<span class="n">context_window_tokens</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1200</span>
+
+<span class="k">[provider]</span>
+<span class="n">kind</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">&quot;offline&quot;</span>
+
+<span class="k">[[provider.offline.simulate_failure]]</span>
+<span class="n">when_question_contains</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">&quot;KX-4471-B voltage&quot;</span>
+<span class="n">category</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">&quot;timeout&quot;</span>
+</code></pre></div><p>The hard window of 1,200 tokens cannot accommodate the complete reference corpus plus output reservation. The offline provider also simulates a timeout for the KX-4471-B voltage question.</p>
+<figure class="chart"><figcaption>Actual deterministic failure-demo status counts</figcaption><div class="barrow"><span>Full Context</span><div class="stacked small"><span class="errorbar" style="flex:12">12 incompatible</span></div><b>12</b></div><div class="barrow"><span>Lexical RAG</span><div class="stacked small"><span class="successbar" style="flex:11">11 completed</span><span class="warnbar" style="flex:1">1</span></div><b>12</b></div><p class="legend"><span class="dot successbar"></span> Completed <span class="dot errorbar"></span> Incompatible <span class="dot warnbar"></span> Failed</p></figure><table>
+<thead>
+<tr>
+  <th>Status</th>
+  <th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+  <td><code>completed</code></td>
+  <td>Generation returned an answer; scoring can apply.</td>
+</tr>
+<tr>
+  <td><code>incompatible</code></td>
+  <td>Selected request exceeds configured hard capacity; no generation attempt.</td>
+</tr>
+<tr>
+  <td><code>failed</code></td>
+  <td>An applicable execution or provider error occurred.</td>
+</tr>
+<tr>
+  <td><code>interrupted</code></td>
+  <td>Execution was interrupted; preserve known stage facts.</td>
+</tr>
+<tr>
+  <td><code>skipped</code></td>
+  <td>A prior applicable fatal failure prevented this execution.</td>
+</tr>
+</tbody>
+</table>
+<p>A run can complete even if some observations fail. Inspect the per-question status counts, failure categories and attempt flags rather than treating a CLI success exit code as proof that all answers succeeded. The CLI returns 130 for an interrupted run, 3 for authorization errors, 2 for known Contextra errors and 1 for unexpected errors.</p>
+<p>When a generation access-denied or authentication error aborts further work, the remaining pairs are retained under the existing failure precedence. Dense embedding failures are isolated to the Dense strategy where the contract permits. Hybrid retains a chosen route even if interruption occurs later.</p>
+<h3>Why missingness matters</h3>
+<p>If a request is incompatible, a prompt estimate may exist but no actual generation occurred. Completion usage is not applicable. If generation started but timing was interrupted, the duration may be unavailable, not zero. The v3 reader validates these relationships.</p>
+<div class="quiz"><p class="eyebrow">Knowledge check</p><h4>If Full Context is incompatible, does Contextra send the first portion of the corpus?</h4><button type="button" class="quiz-option" data-correct="false">Yes</button><button type="button" class="quiz-option" data-correct="true">No — it records incompatibility</button><p class="quiz-feedback" aria-live="polite" hidden>Contextra must not silently truncate the authorized corpus. The observation remains visible with zero generation attempts.</p></div><div class="complete"><label><input type="checkbox" data-progress="9"> Mark lesson 9 complete</label><span>Run the failure example and find the timeout row.</span></div></section><section class="lesson" id="lesson-10"><header class="lesson-head"><div class="lesson-number">10</div><div><span class="eyebrow">LESSON 10 / 13</span><h2>Create your own dataset</h2><p>Build a small reproducible research workload from scratch.</p></div></header><p>This is the transition from operating examples to designing your own experiment. We will use two fictional documents, two answerable questions and one unanswerable question. This example was validated and executed with the M3 source for this edition.</p>
+<h3>Step 1 — create the directory</h3>
+<div class="codebox"><div class="codehead"><span>TERMINAL · BASH</span><button class="copy" type="button" aria-label="Copy code">Copy</button></div><pre><code>mkdir<span class="w"> </span>-p<span class="w"> </span>out/tutorial/my-dataset
+</code></pre></div><aside class="callout note"><strong>How to use the next commands</strong><p>Each <code>cat &gt; … &lt;&lt;'EOF'</code> block writes exactly the enclosed text into a file. Copy the complete block including the closing EOF. These commands create or replace only the named tutorial files. Use the ignored <code>out/</code> directory, not the bundled data directories.</p>
+</aside><h3>Step 2 — write the manifest</h3>
+<div class="codebox"><div class="codehead"><span>TERMINAL · BASH</span><button class="copy" type="button" aria-label="Copy code">Copy</button></div><pre><code>cat<span class="w"> </span>&gt;<span class="w"> </span>out/tutorial/my-dataset/manifest.json<span class="w"> </span><span class="s">&lt;&lt;&#39;EOF&#39;</span>
+<span class="s">{</span>
+<span class="s">  &quot;schema_version&quot;: 1,</span>
+<span class="s">  &quot;dataset_id&quot;: &quot;training-v1&quot;,</span>
+<span class="s">  &quot;version&quot;: &quot;1.0.0&quot;,</span>
+<span class="s">  &quot;title&quot;: &quot;Training workshop&quot;,</span>
+<span class="s">  &quot;description&quot;: &quot;Fictional workshop procedures&quot;,</span>
+<span class="s">  &quot;license&quot;: &quot;Apache-2.0&quot;,</span>
+<span class="s">  &quot;provenance&quot;: &quot;Original fictional tutorial content&quot;,</span>
+<span class="s">  &quot;language&quot;: &quot;en&quot;,</span>
+<span class="s">  &quot;files&quot;: {</span>
+<span class="s">    &quot;documents&quot;: &quot;documents.jsonl&quot;,</span>
+<span class="s">    &quot;questions&quot;: &quot;questions.jsonl&quot;,</span>
+<span class="s">    &quot;annotations&quot;: &quot;annotations.jsonl&quot;</span>
+<span class="s">  }</span>
+<span class="s">}</span>
+<span class="s">EOF</span>
+</code></pre></div><h3>Step 3 — write the documents</h3>
+<div class="codebox"><div class="codehead"><span>TERMINAL · BASH</span><button class="copy" type="button" aria-label="Copy code">Copy</button></div><pre><code>cat<span class="w"> </span>&gt;<span class="w"> </span>out/tutorial/my-dataset/documents.jsonl<span class="w"> </span><span class="s">&lt;&lt;&#39;EOF&#39;</span>
+<span class="s">{&quot;id&quot;:&quot;pump&quot;,&quot;text&quot;:&quot;Pump service interval is 30 days.&quot;}</span>
+<span class="s">{&quot;id&quot;:&quot;safety&quot;,&quot;text&quot;:&quot;Safety officer is Maya.&quot;}</span>
+<span class="s">EOF</span>
+</code></pre></div><p>JSONL means JSON Lines. Each line is a separate JSON object, not an array. Keep identifiers unique.</p>
+<h3>Step 4 — write the questions</h3>
+<div class="codebox"><div class="codehead"><span>TERMINAL · BASH</span><button class="copy" type="button" aria-label="Copy code">Copy</button></div><pre><code>cat<span class="w"> </span>&gt;<span class="w"> </span>out/tutorial/my-dataset/questions.jsonl<span class="w"> </span><span class="s">&lt;&lt;&#39;EOF&#39;</span>
+<span class="s">{&quot;id&quot;:&quot;q1&quot;,&quot;text&quot;:&quot;What is the pump service interval?&quot;}</span>
+<span class="s">{&quot;id&quot;:&quot;q2&quot;,&quot;text&quot;:&quot;What is the safety officer?&quot;}</span>
+<span class="s">{&quot;id&quot;:&quot;q3&quot;,&quot;text&quot;:&quot;What is the pump warranty?&quot;}</span>
+<span class="s">EOF</span>
+</code></pre></div><h3>Step 5 — write the reference annotations</h3>
+<div class="codebox"><div class="codehead"><span>TERMINAL · BASH</span><button class="copy" type="button" aria-label="Copy code">Copy</button></div><pre><code>cat<span class="w"> </span>&gt;<span class="w"> </span>out/tutorial/my-dataset/annotations.jsonl<span class="w"> </span><span class="s">&lt;&lt;&#39;EOF&#39;</span>
+<span class="s">{&quot;question_id&quot;:&quot;q1&quot;,&quot;answerable&quot;:true,&quot;expected_answers&quot;:[&quot;30 days&quot;],&quot;evidence&quot;:[{&quot;document_id&quot;:&quot;pump&quot;,&quot;quote&quot;:&quot;Pump service interval is 30 days.&quot;}]}</span>
+<span class="s">{&quot;question_id&quot;:&quot;q2&quot;,&quot;answerable&quot;:true,&quot;expected_answers&quot;:[&quot;Maya&quot;],&quot;evidence&quot;:[{&quot;document_id&quot;:&quot;safety&quot;,&quot;quote&quot;:&quot;Safety officer is Maya.&quot;}]}</span>
+<span class="s">{&quot;question_id&quot;:&quot;q3&quot;,&quot;answerable&quot;:false,&quot;expected_answers&quot;:[],&quot;evidence&quot;:[]}</span>
+<span class="s">EOF</span>
+</code></pre></div><p>Use an actual quote from the identified source for each answerable question. Every question must have its matching annotation. The unanswerable question has no expected answers and no gold evidence. Do not invent evidence.</p>
+<h3>Step 6 — create the experiment configuration</h3>
+<div class="codebox"><div class="codehead"><span>TERMINAL · BASH</span><button class="copy" type="button" aria-label="Copy code">Copy</button></div><pre><code>cat<span class="w"> </span>&gt;<span class="w"> </span>out/tutorial/my-dataset/config.toml<span class="w"> </span><span class="s">&lt;&lt;&#39;EOF&#39;</span>
+<span class="s">schema_version = 1</span>
+
+<span class="s">[dataset]</span>
+<span class="s">path = &quot;.&quot;</span>
+
+<span class="s">[strategies]</span>
+<span class="s">enabled = [&quot;full_context&quot;, &quot;lexical_rag&quot;]</span>
+
+<span class="s">[rag]</span>
+<span class="s">top_k = 1</span>
+
+<span class="s">[provider]</span>
+<span class="s">kind = &quot;offline&quot;</span>
+<span class="s">EOF</span>
+</code></pre></div><p><code>path = &quot;.&quot;</code> resolves relative to the configuration file, so the dataset lives next to the recipe. No built-in dataset is selected.</p>
+<h3>Step 7 — validate, then run</h3>
+<div class="codebox"><div class="codehead"><span>TERMINAL · BASH</span><button class="copy" type="button" aria-label="Copy code">Copy</button></div><pre><code>contextra<span class="w"> </span>validate-dataset<span class="w"> </span>out/tutorial/my-dataset
+contextra<span class="w"> </span>run<span class="w"> </span>out/tutorial/my-dataset/config.toml<span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>--output-dir<span class="w"> </span>out/tutorial/05-custom
+</code></pre></div><div class="codebox"><div class="codehead"><span>EXPECTED VALIDATION FIELDS</span><button class="copy" type="button" aria-label="Copy code">Copy</button></div><pre><code>documents=2 questions=3 answerable=2 unanswerable=1
+</code></pre></div><div class="tablewrap"><table><thead><tr><th>Question</th><th>Expected answer</th><th>Full Context</th><th>Lexical RAG</th></tr></thead><tbody><tr><td>q1</td><td>30 days</td><td>Correct</td><td>Correct</td></tr><tr><td>q2</td><td>Maya</td><td>Correct</td><td>Correct</td></tr><tr><td>q3</td><td>INSUFFICIENT_INFORMATION</td><td>Justified abstention</td><td>Justified abstention</td></tr></tbody></table></div><aside class="callout success"><strong>What you just accomplished</strong><p>You authored a dataset, defined ground truth, specified a controlled experiment, validated the data and executed a six-observation comparison. This is the basic workflow for any custom Contextra study.</p>
+</aside><h3>Can I use PDFs, Word documents or websites?</h3>
+<p>M3 expects validated dataset files, not arbitrary source formats. You must extract and clean the source text before creating the dataset. A separate document-ingestion engine could help preprocess material, but Contextra does not currently integrate one automatically.</p>
+<div class="flow"><div class="node"><span class="node-index">01</span><b>PDF / DOCX / Web</b><small>Source material</small></div><span class="arrow" aria-hidden="true">→</span><div class="node"><span class="node-index">02</span><b>External extraction</b><small>Obtain and clean text</small></div><span class="arrow" aria-hidden="true">→</span><div class="node"><span class="node-index">03</span><b>Dataset</b><small>Manifest, documents, questions, annotations</small></div><span class="arrow" aria-hidden="true">→</span><div class="node"><span class="node-index">04</span><b>Contextra</b><small>Run and analyze</small></div></div><p>For real research, record the source and license, create questions independently, verify reference answers, include difficult and unanswerable cases, and keep evaluator-only content out of the corpus. Never use sensitive material in a real provider request without appropriate authorization.</p>
+<div class="quiz"><p class="eyebrow">Knowledge check</p><h4>Where should expected answers and gold evidence be stored?</h4><button type="button" class="quiz-option" data-correct="false">In the generation prompt</button><button type="button" class="quiz-option" data-correct="true">In annotations.jsonl</button><button type="button" class="quiz-option" data-correct="false">In the provider API key</button><p class="quiz-feedback" aria-live="polite" hidden>The annotations are the evaluation-only reference records, kept separate from execution inputs.</p></div><div class="complete"><label><input type="checkbox" data-progress="10"> Mark lesson 10 complete</label><span>Create, validate and run your own workshop dataset.</span></div></section><section class="lesson" id="lesson-11"><header class="lesson-head"><div class="lesson-number">11</div><div><span class="eyebrow">LESSON 11 / 13</span><h2>Connect to real local models</h2><p>Move from deterministic software fixtures to real model experiments.</p></div></header><aside class="callout warning"><strong>You are changing the type of experiment</strong><p>Everything so far was network-free fixture execution. The next steps make actual requests to a locally running Ollama service. They are optional; no hosted API calls or model downloads are performed by this HTML file. Real-model availability, compatibility and answers must be established on your own machine.</p>
+</aside><div class="diagram"><div class="node"><span class="eyebrow">Benchmark process</span><b>Contextra</b><small>Prepares requests and measures results</small></div><div class="down-arrow">⇅</div><div class="node"><b>Ollama · 127.0.0.1:11434</b><small>Local HTTP service</small></div><div class="branchgrid"><div class="node fullnode"><b>Generation</b><small>OpenAI-compatible /v1 endpoint</small></div><div class="node lexnode"><b>Embeddings</b><small>Native Ollama embedding API</small></div></div></div><p>Contextra is the client. Ollama runs the model and acts as the server. They communicate using HTTP even when both processes are on the same computer. <code>127.0.0.1</code> refers to your own machine. In this example no third-party service is intended.</p>
+<h3>Step 1 — inspect your environment</h3>
+<div class="codebox"><div class="codehead"><span>TERMINAL · BASH</span><button class="copy" type="button" aria-label="Copy code">Copy</button></div><pre><code>ollama<span class="w"> </span>list
+curl<span class="w"> </span>http://127.0.0.1:11434/api/tags
+</code></pre></div><p>If the service is not running, start <code>ollama serve</code> in a separate terminal and leave it running. Do not start a second server if it is already active. The model names in the examples below were present in the previously supplied local inventory; verify they still exist with <code>ollama list</code>. Substitute an exact installed model name if necessary. Downloading a model is outside this tutorial's offline setup.</p>
+<h3>Step 2 — configure real generation only</h3>
+<p>Begin with Full Context and BM25 on <code>reference-v1</code>. A small model is suitable for learning the workflow, not necessarily representative of frontier LLM behavior.</p>
+<div class="codebox"><div class="codehead"><span>TERMINAL · BASH</span><button class="copy" type="button" aria-label="Copy code">Copy</button></div><pre><code>mkdir<span class="w"> </span>-p<span class="w"> </span>out/tutorial/configs
+</code></pre></div><div class="codebox"><div class="codehead"><span>TERMINAL · BASH</span><button class="copy" type="button" aria-label="Copy code">Copy</button></div><pre><code>cat<span class="w"> </span>&gt;<span class="w"> </span>out/tutorial/configs/local-model.toml<span class="w"> </span><span class="s">&lt;&lt;&#39;EOF&#39;</span>
+<span class="s">schema_version = 1</span>
+
+<span class="s">[dataset]</span>
+<span class="s">builtin = &quot;reference-v1&quot;</span>
+
+<span class="s">[strategies]</span>
+<span class="s">enabled = [&quot;full_context&quot;, &quot;lexical_rag&quot;]</span>
+
+<span class="s">[rag]</span>
+<span class="s">top_k = 3</span>
+
+<span class="s">[budget]</span>
+<span class="s">context_window_tokens = 2048</span>
+
+<span class="s">[generation]</span>
+<span class="s">temperature = 0.0</span>
+<span class="s">max_output_tokens = 256</span>
+<span class="s">seed = 7</span>
+
+<span class="s">[provider]</span>
+<span class="s">kind = &quot;openai_compatible&quot;</span>
+
+<span class="s">[provider.openai_compatible]</span>
+<span class="s">base_url = &quot;http://127.0.0.1:11434/v1&quot;</span>
+<span class="s">model = &quot;qwen2.5:1.5b-instruct&quot;</span>
+<span class="s">timeout_seconds = 180</span>
+<span class="s">authorize_external_requests = true</span>
+<span class="s">authorize_loopback_http = true</span>
+
+<span class="s">[output]</span>
+<span class="s">retain_delivered_context = false</span>
+<span class="s">EOF</span>
+</code></pre></div><p>The OpenAI-compatible provider can talk to an Ollama compatibility endpoint. Both <code>authorize_external_requests</code> and <code>authorize_loopback_http</code> must be explicitly enabled for these local HTTP requests; they are false by default. Local authorization does not mean authorization to send data to a remote service. Check the URL before running. A normal unauthenticated local server needs no API-key environment variable.</p>
+<h3>Step 3 — execute when ready</h3>
+<div class="codebox"><div class="codehead"><span>TERMINAL · BASH</span><button class="copy" type="button" aria-label="Copy code">Copy</button></div><pre><code>contextra<span class="w"> </span>run<span class="w"> </span>out/tutorial/configs/local-model.toml<span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>--output-dir<span class="w"> </span>out/tutorial/06-local-model
+</code></pre></div><p>There are up to 24 actual generation attempts. The command can be slower on a CPU-only computer; the timeout applies per request. Your results may differ from the offline fixture and from previous runs. The configured 2,048-token budget is Contextra's estimate-based experimental constraint, not a command that reconfigures the model's actual window. A feasible estimate may still receive a provider rejection.</p>
+<h3>Step 4 — use real embeddings and all four strategies</h3>
+<p>After the preceding experiment succeeds, create a second independent recipe for the semantic dataset. This uses the local embedding model <code>nomic-embed-text:latest</code> and a low Hybrid cap to demonstrate retrieval preference. It does not imply that this cap is optimal.</p>
+<div class="codebox"><div class="codehead"><span>TERMINAL · BASH</span><button class="copy" type="button" aria-label="Copy code">Copy</button></div><pre><code>cat<span class="w"> </span>&gt;<span class="w"> </span>out/tutorial/configs/local-all-strategies.toml<span class="w"> </span><span class="s">&lt;&lt;&#39;EOF&#39;</span>
+<span class="s">schema_version = 1</span>
+
+<span class="s">[dataset]</span>
+<span class="s">builtin = &quot;semantic-v1&quot;</span>
+
+<span class="s">[strategies]</span>
+<span class="s">enabled = [&quot;full_context&quot;, &quot;lexical_rag&quot;, &quot;dense_rag&quot;, &quot;hybrid&quot;]</span>
+
+<span class="s">[rag]</span>
+<span class="s">top_k = 3</span>
+
+<span class="s">[hybrid]</span>
+<span class="s">policy = &quot;context_capacity_router_v1&quot;</span>
+<span class="s">fallback = &quot;lexical_rag&quot;</span>
+<span class="s">full_context_max_tokens = 512</span>
+
+<span class="s">[budget]</span>
+<span class="s">context_window_tokens = 2048</span>
+
+<span class="s">[generation]</span>
+<span class="s">temperature = 0.0</span>
+<span class="s">max_output_tokens = 256</span>
+<span class="s">seed = 7</span>
+
+<span class="s">[provider]</span>
+<span class="s">kind = &quot;openai_compatible&quot;</span>
+
+<span class="s">[provider.openai_compatible]</span>
+<span class="s">base_url = &quot;http://127.0.0.1:11434/v1&quot;</span>
+<span class="s">model = &quot;qwen2.5:1.5b-instruct&quot;</span>
+<span class="s">timeout_seconds = 180</span>
+<span class="s">authorize_external_requests = true</span>
+<span class="s">authorize_loopback_http = true</span>
+
+<span class="s">[embedding]</span>
+<span class="s">kind = &quot;ollama&quot;</span>
+<span class="s">document_prefix = &quot;search_document: &quot;</span>
+<span class="s">query_prefix = &quot;search_query: &quot;</span>
+<span class="s">batch_size = 16</span>
+
+<span class="s">[embedding.ollama]</span>
+<span class="s">base_url = &quot;http://127.0.0.1:11434&quot;</span>
+<span class="s">model = &quot;nomic-embed-text:latest&quot;</span>
+<span class="s">timeout_seconds = 180</span>
+<span class="s">authorize_external_requests = true</span>
+<span class="s">authorize_loopback_http = true</span>
+
+<span class="s">[output]</span>
+<span class="s">retain_delivered_context = false</span>
+<span class="s">EOF</span>
+</code></pre></div><div class="codebox"><div class="codehead"><span>TERMINAL · BASH</span><button class="copy" type="button" aria-label="Copy code">Copy</button></div><pre><code>contextra<span class="w"> </span>run<span class="w"> </span>out/tutorial/configs/local-all-strategies.toml<span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>--output-dir<span class="w"> </span>out/tutorial/07-local-all-strategies
+</code></pre></div><p>There are 80 configured observations (20 questions × four strategies). Dense prepares embeddings and makes query embedding requests; the other strategies do not. Local generation and embedding permissions are independent. Compare the model identity, actual usage origin, preparation and route populations in the report. Record nondeterminism, model availability, hardware and runtime settings before drawing conclusions.</p>
+<h3>Step 5 — optional cloud model experiment</h3>
+<p>The repository also contains <code>examples/real-model/config.toml</code> and <code>examples/dense-ollama/config.toml</code>. These are templates with placeholder generation endpoints and safe authorization defaults. A hosted experiment requires an authorized HTTPS URL, a model ID, a credential environment variable if applicable, and explicit permission for actual usage. Keep credentials out of configuration files and shell history. Never use a cloud provider with private data unless authorized.</p>
+<details><summary>Inspect the unchanged cloud provider template</summary><div><div class="codebox"><div class="codehead"><span>examples/real-model/config.toml</span><button class="copy" type="button" aria-label="Copy code">Copy</button></div><pre><code><span class="n">schema_version</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">1</span>
+
+<span class="k">[dataset]</span>
+<span class="n">builtin</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">&quot;reference-v1&quot;</span>
+
+<span class="k">[generation]</span>
+<span class="n">temperature</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mf">0.0</span>
+<span class="n">max_output_tokens</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">256</span>
+
+<span class="k">[budget]</span>
+<span class="n">context_window_tokens</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">8192</span>
+
+<span class="k">[provider]</span>
+<span class="n">kind</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">&quot;openai_compatible&quot;</span>
+
+<span class="k">[provider.openai_compatible]</span>
+<span class="n">base_url</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">&quot;https://model.example/v1&quot;</span>
+<span class="n">model</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">&quot;replace-with-your-model&quot;</span>
+<span class="n">api_key_env</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">&quot;CONTEXTRA_API_KEY&quot;</span>
+<span class="n">timeout_seconds</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">60</span>
+<span class="n">authorize_external_requests</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">false</span>
+<span class="n">authorize_loopback_http</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="kc">false</span>
+</code></pre></div></div></details><aside class="callout warning"><strong>Important privacy boundary</strong><p>Results retain generated answers and evaluator reference data even with delivered-context retention disabled. A report can reveal sensitive content. Review files before sharing. Do not send private corpus content or credentials to a provider without appropriate permission.</p>
+</aside><div class="quiz"><p class="eyebrow">Knowledge check</p><h4>Does enabling a local generation provider automatically authorize local embeddings?</h4><button type="button" class="quiz-option" data-correct="false">Yes</button><button type="button" class="quiz-option" data-correct="true">No — the embedding provider has its own authorization</button><p class="quiz-feedback" aria-live="polite" hidden>Contextra separates the generation and embedding services and their authorizations. They are distinct stages and resources.</p></div><div class="complete"><label><input type="checkbox" data-progress="11"> Mark lesson 11 complete</label><span>Optionally run the local model comparison and inspect real usage.</span></div></section><section class="lesson" id="lesson-12"><header class="lesson-head"><div class="lesson-number">12</div><div><span class="eyebrow">LESSON 12 / 13</span><h2>Use the Python API</h2><p>Integrate the same engine into your own Python program.</p></div></header><p>You have used the CLI to operate Contextra. The Python API gives a program access to the same execution engine and structured results.</p>
+<h3>Lab 04 — write your first program</h3>
+<div class="codebox"><div class="codehead"><span>TERMINAL · BASH</span><button class="copy" type="button" aria-label="Copy code">Copy</button></div><pre><code>cat<span class="w"> </span>&gt;<span class="w"> </span>out/tutorial/use_contextra.py<span class="w"> </span><span class="s">&lt;&lt;&#39;EOF&#39;</span>
+<span class="s">from pathlib import Path</span>
+<span class="s">import contextra</span>
+
+<span class="s">config = contextra.load_config(&quot;examples/hybrid-offline/config.toml&quot;)</span>
+<span class="s">result = contextra.run_experiment(</span>
+<span class="s">    config,</span>
+<span class="s">    output_dir=Path(&quot;out/tutorial/08-python-api&quot;),</span>
+<span class="s">)</span>
+<span class="s">print(contextra.render_report(result))</span>
+<span class="s">EOF</span>
+</code></pre></div><div class="codebox"><div class="codehead"><span>TERMINAL · BASH</span><button class="copy" type="button" aria-label="Copy code">Copy</button></div><pre><code>python<span class="w"> </span>out/tutorial/use_contextra.py
+</code></pre></div><div class="flow"><div class="node"><span class="node-index">01</span><b>load_config</b><small>Validate the recipe</small></div><span class="arrow" aria-hidden="true">→</span><div class="node"><span class="node-index">02</span><b>run_experiment</b><small>Execute shared engine</small></div><span class="arrow" aria-hidden="true">→</span><div class="node"><span class="node-index">03</span><b>ExperimentResult</b><small>Immutable result object</small></div><span class="arrow" aria-hidden="true">→</span><div class="node"><span class="node-index">04</span><b>render_report</b><small>Human-readable Markdown</small></div></div><p><code>output_dir=Path(...)</code> asks the engine to save the run. <code>output_dir=None</code> executes in memory without saving artifacts. It does not make an experiment offline by itself: that is controlled by provider configuration. Use the offline example below.</p>
+<div class="codebox"><div class="codehead"><span>PYTHON</span><button class="copy" type="button" aria-label="Copy code">Copy</button></div><pre><code><span class="kn">import</span><span class="w"> </span><span class="nn">contextra</span>
+
+<span class="n">config</span> <span class="o">=</span> <span class="n">contextra</span><span class="o">.</span><span class="n">load_config</span><span class="p">(</span><span class="s2">&quot;examples/offline-demo/config.toml&quot;</span><span class="p">)</span>
+<span class="n">result</span> <span class="o">=</span> <span class="n">contextra</span><span class="o">.</span><span class="n">run_experiment</span><span class="p">(</span><span class="n">config</span><span class="p">,</span> <span class="n">output_dir</span><span class="o">=</span><span class="kc">None</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">contextra</span><span class="o">.</span><span class="n">render_report</span><span class="p">(</span><span class="n">result</span><span class="p">))</span>
+</code></pre></div><h3>Write a compact summary application</h3>
+<p><code>result.to_dict()</code> exposes the structured result as ordinary Python data. The following program reads aggregate status counts and outcome rates instead of reproducing the entire report.</p>
+<div class="codebox"><div class="codehead"><span>TERMINAL · BASH</span><button class="copy" type="button" aria-label="Copy code">Copy</button></div><pre><code>cat<span class="w"> </span>&gt;<span class="w"> </span>out/tutorial/summary.py<span class="w"> </span><span class="s">&lt;&lt;&#39;EOF&#39;</span>
+<span class="s">import contextra</span>
+
+<span class="s">config = contextra.load_config(&quot;examples/hybrid-offline/config.toml&quot;)</span>
+<span class="s">result = contextra.run_experiment(config, output_dir=None)</span>
+<span class="s">data = result.to_dict()</span>
+
+<span class="s">print(&quot;Result schema:&quot;, data[&quot;schema&quot;])</span>
+<span class="s">print(&quot;Run status:&quot;, data[&quot;run&quot;][&quot;status&quot;])</span>
+
+<span class="s">for strategy, metrics in data[&quot;aggregates&quot;].items():</span>
+<span class="s">    counts = metrics[&quot;status_counts&quot;][&quot;value&quot;]</span>
+<span class="s">    rate = metrics[&quot;outcome_correct_rate&quot;].get(&quot;value&quot;)</span>
+<span class="s">    print(&quot;\nStrategy:&quot;, strategy)</span>
+<span class="s">    print(&quot;Completed:&quot;, counts[&quot;completed&quot;])</span>
+<span class="s">    if rate is not None:</span>
+<span class="s">        print(&quot;Correct outcome rate:&quot;, f&quot;{rate:.2%}&quot;)</span>
+<span class="s">    else:</span>
+<span class="s">        print(&quot;Correct outcome rate: unavailable&quot;)</span>
+<span class="s">EOF</span>
+</code></pre></div><div class="codebox"><div class="codehead"><span>TERMINAL · BASH</span><button class="copy" type="button" aria-label="Copy code">Copy</button></div><pre><code>python<span class="w"> </span>out/tutorial/summary.py
+</code></pre></div><div class="codebox"><div class="codehead"><span>EXPECTED OUTPUT</span><button class="copy" type="button" aria-label="Copy code">Copy</button></div><pre><code>Result schema: contextra.result/3
+Run status: complete
+
+Strategy: full_context
+Completed: 12
+Correct outcome rate: 100.00%
+
+Strategy: hybrid
+Completed: 12
+Correct outcome rate: 91.67%
+
+Strategy: lexical_rag
+Completed: 12
+Correct outcome rate: 91.67%
+</code></pre></div><h3>Read an existing saved result programmatically</h3>
+<p>Use <code>load_result</code> for version-aware validation and <code>render_report</code> for presentation. This is an inspection operation, not a new experiment.</p>
+<div class="codebox"><div class="codehead"><span>PYTHON</span><button class="copy" type="button" aria-label="Copy code">Copy</button></div><pre><code><span class="kn">from</span><span class="w"> </span><span class="nn">pathlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">Path</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">contextra</span>
+
+<span class="n">base</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="s2">&quot;out/tutorial/03-hybrid&quot;</span><span class="p">)</span>
+<span class="n">latest</span> <span class="o">=</span> <span class="nb">max</span><span class="p">(</span><span class="n">base</span><span class="o">.</span><span class="n">glob</span><span class="p">(</span><span class="s2">&quot;*/result.json&quot;</span><span class="p">),</span> <span class="n">key</span><span class="o">=</span><span class="k">lambda</span> <span class="n">p</span><span class="p">:</span> <span class="n">p</span><span class="o">.</span><span class="n">stat</span><span class="p">()</span><span class="o">.</span><span class="n">st_mtime</span><span class="p">)</span>
+<span class="n">result</span> <span class="o">=</span> <span class="n">contextra</span><span class="o">.</span><span class="n">load_result</span><span class="p">(</span><span class="n">latest</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">contextra</span><span class="o">.</span><span class="n">render_report</span><span class="p">(</span><span class="n">result</span><span class="p">))</span>
+</code></pre></div><h3>Three different version concepts</h3>
+<table>
+<thead>
+<tr>
+  <th>Version</th>
+  <th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+  <td>Package 0.1.0</td>
+  <td>Installed software distribution version.</td>
+</tr>
+<tr>
+  <td>Configuration schema 1</td>
+  <td>Format of the experiment recipe.</td>
+</tr>
+<tr>
+  <td>Dataset schemas 1/2</td>
+  <td>Validated workload format and evidence contract.</td>
+</tr>
+<tr>
+  <td>Result schemas 1/2/3</td>
+  <td>Saved-artifact format and validation rules.</td>
+</tr>
+<tr>
+  <td>eval-v1</td>
+  <td>Answer and evidence evaluation semantics.</td>
+</tr>
+</tbody>
+</table>
+<p>Current writers use result v2 for comparisons without Hybrid and v3 for every Hybrid-bearing run, even if execution never reaches routing. Historical v1/v2 results remain readable and reportable. Saved artifacts include a deterministic content fingerprint; unique run IDs and measured durations are not the same thing as reproducible deterministic content. A matching fingerprint demonstrates consistency with the stored projection, not authenticity or correctness of the external source.</p>
+<div class="quiz"><p class="eyebrow">Knowledge check</p><h4>Does load_result generate new answers?</h4><button type="button" class="quiz-option" data-correct="false">Yes</button><button type="button" class="quiz-option" data-correct="true">No</button><p class="quiz-feedback" aria-live="polite" hidden>It validates and reads an existing artifact. Generation happens in run_experiment.</p></div><div class="complete"><label><input type="checkbox" data-progress="12"> Mark lesson 12 complete</label><span>Run the two Python programs and compare their output.</span></div></section><section class="lesson" id="lesson-13"><header class="lesson-head"><div class="lesson-number">13</div><div><span class="eyebrow">LESSON 13 / 13</span><h2>Think like a benchmark researcher</h2><p>Design fair comparisons and recognize the boundaries of M3.</p></div></header><p>Running a benchmark is not the same as conducting a scientifically meaningful study. A good comparison changes the intended experimental variable while keeping the other conditions fixed.</p>
+<p>Suppose you want to test whether Dense RAG improves correctness relative to BM25. Hold these factors constant:</p>
+<div class="cards"><article class="mini"><span class="eyebrow">Fixed</span><h3>Workload</h3><p>Ordered corpus, questions, gold annotations and source evidence.</p></article><article class="mini"><span class="eyebrow">Fixed</span><h3>Generation</h3><p>Same model, provider, instructions, temperature, output reservation and seed settings.</p></article><article class="mini"><span class="eyebrow">Fixed</span><h3>Constraints</h3><p>Same hard budget and applicable shared top-k.</p></article><article class="mini"><span class="eyebrow">Fixed</span><h3>Evaluation</h3><p>Same evaluator version, denominators and evidence interpretation.</p></article></div><div class="flow"><div class="node"><span class="node-index">01</span><b>Hypothesis</b><small>Dense may improve delivery</small></div><span class="arrow" aria-hidden="true">→</span><div class="node"><span class="node-index">02</span><b>Treatment</b><small>Compare strategy only</small></div><span class="arrow" aria-hidden="true">→</span><div class="node"><span class="node-index">03</span><b>Measure</b><small>Correctness, coverage, cost, failures</small></div><span class="arrow" aria-hidden="true">→</span><div class="node"><span class="node-index">04</span><b>Interpret</b><small>Within workload limits</small></div></div><p>Intrinsic differences such as embedding computation and preparation are part of the measurement, not costs to hide. Do not tune a routing cap against the expected answers. Use an independently specified policy and document the experimental treatment. Compare completed populations as well as configured pairs. Repeat real-model runs as appropriate; temperature zero and seeds do not eliminate nondeterminism.</p>
+<h3>Understand the current evaluator before M4</h3>
+<p><code>eval-v1</code> normalizes text and checks whether any normalized expected variant occurs as a contiguous whole-word sequence in the answer. It is not a semantic judge. For unanswerable questions it recognizes the exact abstention sentinel after stripping surrounding whitespace and case-folding. It does not understand negation or reliably score multi-component requirements.</p>
+<div class="interactive"><span class="eyebrow">Evaluation-rule laboratory</span><h3>Expected variant: 48 volts</h3><p>Choose an answer to see the classification under the current rule. These are fixed illustrative cases using the single expected variant.</p><div class="segmented vertical" role="group" aria-label="Answer example"><button data-answer="0" aria-pressed="true">48 volts</button><button data-answer="1" aria-pressed="false">The voltage is 48 volts.</button><button data-answer="2" aria-pressed="false">It is not 48 volts.</button><button data-answer="3" aria-pressed="false">48 V</button><button data-answer="4" aria-pressed="false">INSUFFICIENT_INFORMATION</button></div><div id="eval-output" aria-live="polite"></div></div><p>The negated answer can still be marked correct because it contains the expected variant. A semantically correct paraphrase can fail if no accepted variant matches. In the M2 empirical campaign, 12 substantively correct multi-component answers were identified by manual assessment as rejected by eval-v1. The issue is tracked as <code>CONTEXTRA-EVAL-001</code> and deferred to M4. Manual adjudication is not a replacement for the official stored historical scores.</p>
+<h3>Research notebook template</h3>
+<p>Write down your experimental question and planned comparison before running it. Use a structure like this:</p>
+<div class="codebox"><div class="codehead"><span>EXPERIMENT RECORD TEMPLATE</span><button class="copy" type="button" aria-label="Copy code">Copy</button></div><pre><code>Experiment ID: E-001
+Question: Does dense retrieval increase span coverage?
+Corpus: semantic-v1, dataset fingerprint from validation
+Strategies: lexical_rag, dense_rag (optionally full_context)
+Generation model: exact provider/model identity
+Embedding model: exact provider/model identity
+Fixed settings: instructions, budget, top-k, max output, temperature, seed
+Treatment variable: knowledge-delivery strategy
+Primary metric: required-span coverage
+Secondary metrics: correctness, completion, resource consumption
+Evidence: result.json, report.md, environment, repetition details
+Limitations: small workload, estimator and eval-v1, model nondeterminism
+Conclusion: bounded to this experiment
+</code></pre></div><h3>Where the product stands</h3>
+<table>
+<thead>
+<tr>
+  <th>Capability</th>
+  <th>M3 status</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+  <td>Full Context, BM25, Dense and Hybrid</td>
+  <td>Implemented</td>
+</tr>
+<tr>
+  <td>Controlled comparisons and custom datasets</td>
+  <td>Implemented</td>
+</tr>
+<tr>
+  <td>Real generation and local embedding providers</td>
+  <td>Implemented</td>
+</tr>
+<tr>
+  <td>Route-aware preparation and resource measurement</td>
+  <td>Implemented</td>
+</tr>
+<tr>
+  <td>Saved result v1/v2/v3 reading</td>
+  <td>Implemented</td>
+</tr>
+<tr>
+  <td>Compositional and versioned evaluation improvements</td>
+  <td>Deferred to M4 / Feature 004</td>
+</tr>
+<tr>
+  <td>Broad reporting and usability redesign</td>
+  <td>Later roadmap work</td>
+</tr>
+<tr>
+  <td>Learned Hybrid routing / rank fusion</td>
+  <td>Not implemented</td>
+</tr>
+<tr>
+  <td>Automatic general-purpose PDF ingestion</td>
+  <td>Not implemented</td>
+</tr>
+<tr>
+  <td>Universal claims about best architecture</td>
+  <td>Not supported by these small fixtures</td>
+</tr>
+</tbody>
+</table>
+<p>This handbook documents the operational product <strong>through M3</strong>, not future development. The interface and contracts may evolve in later milestone editions. Preserve historical evaluation versions when comparing results across stages.</p>
+<div class="quiz"><p class="eyebrow">Knowledge check</p><h4>Why should you preserve the evaluator version when comparing experiments?</h4><button type="button" class="quiz-option" data-correct="true">Scores can change when evaluation rules change</button><button type="button" class="quiz-option" data-correct="false">Versioning makes the model faster</button><button type="button" class="quiz-option" data-correct="false">Only old artifacts need versions</button><p class="quiz-feedback" aria-live="polite" hidden>A change in measurement methodology can alter the conclusion without changing the model answer. Evaluation versions make that distinction explicit.</p></div><div class="complete"><label><input type="checkbox" data-progress="13"> Mark lesson 13 complete</label><span>Write a small research plan before running a new experiment.</span></div></section><section id="reference" class="refcard"><span class="eyebrow">Keep this nearby</span><h2>Quick reference and troubleshooting</h2><table>
+<thead>
+<tr>
+  <th>Symptom</th>
+  <th>First check</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+  <td><code>contextra: command not found</code></td>
+  <td>Activate <code>.venv</code>; verify installed package.</td>
+</tr>
+<tr>
+  <td>Cannot find configuration</td>
+  <td>Run from the repository root; inspect the path.</td>
+</tr>
+<tr>
+  <td>Dataset fails validation</td>
+  <td>Check required files, JSONL syntax, matching IDs and exact evidence quotes.</td>
+</tr>
+<tr>
+  <td>Authorization error</td>
+  <td>Check intended endpoint and explicit permissions; do not bypass security defaults.</td>
+</tr>
+<tr>
+  <td>Provider timeout</td>
+  <td>Check service, model and timeout; inspect the failed observation.</td>
+</tr>
+<tr>
+  <td>Incompatible observation</td>
+  <td>Review chosen prompt estimate, reservation and hard window.</td>
+</tr>
+<tr>
+  <td>Cost unavailable</td>
+  <td>Check pricing settings; unavailable is not zero.</td>
+</tr>
+<tr>
+  <td>Report appears too wide</td>
+  <td>View <code>report.md</code> in a Markdown viewer or use <code>less -S</code>.</td>
+</tr>
+</tbody>
+</table>
+<h3>Essential commands</h3>
+<div class="codebox"><div class="codehead"><span>TERMINAL · BASH</span><button class="copy" type="button" aria-label="Copy code">Copy</button></div><pre><code>contextra<span class="w"> </span>--help
+contextra<span class="w"> </span>validate-dataset<span class="w"> </span>--builtin<span class="w"> </span>reference-v1
+contextra<span class="w"> </span>run<span class="w"> </span>examples/offline-demo/config.toml<span class="w"> </span>--output-dir<span class="w"> </span>out/tutorial/01-reference
+contextra<span class="w"> </span>run<span class="w"> </span>examples/dense-offline/config.toml<span class="w"> </span>--output-dir<span class="w"> </span>out/tutorial/02-dense
+contextra<span class="w"> </span>run<span class="w"> </span>examples/hybrid-offline/config.toml<span class="w"> </span>--output-dir<span class="w"> </span>out/tutorial/03-hybrid
+contextra<span class="w"> </span>run<span class="w"> </span>examples/failure-demo/config.toml<span class="w"> </span>--output-dir<span class="w"> </span>out/tutorial/04-failures
+<span class="c1"># Replace the placeholder with your actual saved result path:</span>
+contextra<span class="w"> </span>report<span class="w"> </span>out/tutorial/03-hybrid/&lt;run-id&gt;/result.json
+</code></pre></div><p>The <code>&lt;run-id&gt;</code> line above is a template, not a directly runnable shell command. Use the exact path printed by <code>contextra run</code>, or use the latest-run command in Lesson 5.</p>
+<h3>Reference materials in the repository</h3>
+<table>
+<thead>
+<tr>
+  <th>Path</th>
+  <th>Purpose</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+  <td><code>README.md</code></td>
+  <td>Product scope, usage, architecture, limitations and empirical baseline.</td>
+</tr>
+<tr>
+  <td><code>intent.md</code> and <code>roadmap.md</code></td>
+  <td>Product direction and milestone scope.</td>
+</tr>
+<tr>
+  <td><code>examples/</code></td>
+  <td>Actual configurations and runnable Python examples.</td>
+</tr>
+<tr>
+  <td><code>src/contextra/data/</code></td>
+  <td>Built-in workloads and reference annotations.</td>
+</tr>
+<tr>
+  <td><code>src/contextra/cli.py</code>, <code>config.py</code></td>
+  <td>Command and configuration contracts.</td>
+</tr>
+<tr>
+  <td><code>src/contextra/runner.py</code>, <code>strategies.py</code></td>
+  <td>Execution and delivery behavior.</td>
+</tr>
+<tr>
+  <td><code>src/contextra/evaluation.py</code>, <code>results.py</code>, <code>report.py</code></td>
+  <td>Evaluation, artifact validation and rendering.</td>
+</tr>
+<tr>
+  <td><code>CONTRIBUTING.md</code></td>
+  <td>Engineering verification commands.</td>
+</tr>
+</tbody>
+</table>
+<h3>Edition verification and limits</h3>
+<p>The four provided offline configurations, the top-k parameter comparison (1, 3 and 5), and the tiny workshop dataset were executed against the reconstructed final reviewed M3 code. The actual row data from the H03 fixture is embedded in the explorer. The H01–H05 expected counts are the documented M3 acceptance outcomes. Local-model recipes are based on the implemented configuration contract; they require a running local service and installed models and have not been executed here. The exact final merge commit and remote CI were not independently inspected for this edition. The handbook is documentation, not a change to the package or its benchmark contracts.</p>
+</section><footer class="footer"><strong>CONTEXTRA · M3 TUTORIAL</strong><p>Measure. Compare. Understand. · Standalone HTML · November 30, 2026</p><p>Progress and notebook entries are saved locally in your browser when storage is available. Nothing is transmitted. This file does not run shell commands, make model requests or modify the repository.</p><button id="reset-progress" type="button">Reset lesson progress and notebook</button></footer></main></div><div id="toast" class="toast" role="status" hidden></div><script type="application/json" id="fixture-data">{"q-001": [{"strategy": "Full Context", "answer": "Harbor repair interval is 7 days.", "outcome": "correct", "coverage": 1.0, "refs": ["harbor-policy", "harbor-draft-1", "harbor-draft-2", "harbor-draft-3", "fact-2", "fact-3", "fact-4", "fact-5", "fact-6", "fact-7", "fact-8", "fact-9"], "prompt": 630, "route": null, "expected": ["7 days"]}, {"strategy": "Lexical RAG", "answer": "Harbor repair interval review is pending.", "outcome": "incorrect", "coverage": 0.0, "refs": ["harbor-draft-1#1", "harbor-draft-2#1", "harbor-draft-3#1"], "prompt": 62, "route": null, "expected": ["7 days"]}, {"strategy": "Hybrid", "answer": "Harbor repair interval review is pending.", "outcome": "incorrect", "coverage": 0.0, "refs": ["harbor-draft-1#1", "harbor-draft-2#1", "harbor-draft-3#1"], "prompt": 62, "route": "lexical_rag", "expected": ["7 days"]}], "q-002": [{"strategy": "Full Context", "answer": "KX-4471-B voltage is 48 volts.", "outcome": "correct", "coverage": 1.0, "refs": ["harbor-policy", "harbor-draft-1", "harbor-draft-2", "harbor-draft-3", "fact-2", "fact-3", "fact-4", "fact-5", "fact-6", "fact-7", "fact-8", "fact-9"], "prompt": 629, "route": null, "expected": ["48 volts"]}, {"strategy": "Lexical RAG", "answer": "KX-4471-B voltage is 48 volts.", "outcome": "correct", "coverage": 1.0, "refs": ["fact-2#1", "fact-3#1"], "prompt": 49, "route": null, "expected": ["48 volts"]}, {"strategy": "Hybrid", "answer": "KX-4471-B voltage is 48 volts.", "outcome": "correct", "coverage": 1.0, "refs": ["harbor-policy", "harbor-draft-1", "harbor-draft-2", "harbor-draft-3", "fact-2", "fact-3", "fact-4", "fact-5", "fact-6", "fact-7", "fact-8", "fact-9"], "prompt": 629, "route": "full_context", "expected": ["48 volts"]}], "q-003": [{"strategy": "Full Context", "answer": "KX-4471-C voltage is 60 volts.", "outcome": "correct", "coverage": 1.0, "refs": ["harbor-policy", "harbor-draft-1", "harbor-draft-2", "harbor-draft-3", "fact-2", "fact-3", "fact-4", "fact-5", "fact-6", "fact-7", "fact-8", "fact-9"], "prompt": 629, "route": null, "expected": ["60 volts"]}, {"strategy": "Lexical RAG", "answer": "KX-4471-C voltage is 60 volts.", "outcome": "correct", "coverage": 1.0, "refs": ["fact-3#1", "fact-2#1"], "prompt": 49, "route": null, "expected": ["60 volts"]}, {"strategy": "Hybrid", "answer": "KX-4471-C voltage is 60 volts.", "outcome": "correct", "coverage": 1.0, "refs": ["harbor-policy", "harbor-draft-1", "harbor-draft-2", "harbor-draft-3", "fact-2", "fact-3", "fact-4", "fact-5", "fact-6", "fact-7", "fact-8", "fact-9"], "prompt": 629, "route": "full_context", "expected": ["60 volts"]}], "q-004": [{"strategy": "Full Context", "answer": "Atlas storage location is Cabinet ECHO.", "outcome": "correct", "coverage": 1.0, "refs": ["harbor-policy", "harbor-draft-1", "harbor-draft-2", "harbor-draft-3", "fact-2", "fact-3", "fact-4", "fact-5", "fact-6", "fact-7", "fact-8", "fact-9"], "prompt": 630, "route": null, "expected": ["Cabinet ECHO"]}, {"strategy": "Lexical RAG", "answer": "Atlas storage location is Cabinet ECHO.", "outcome": "correct", "coverage": 1.0, "refs": ["fact-4#1"], "prompt": 42, "route": null, "expected": ["Cabinet ECHO"]}, {"strategy": "Hybrid", "answer": "Atlas storage location is Cabinet ECHO.", "outcome": "correct", "coverage": 1.0, "refs": ["fact-4#1"], "prompt": 42, "route": "lexical_rag", "expected": ["Cabinet ECHO"]}], "q-005": [{"strategy": "Full Context", "answer": "Birch support owner is Nora.", "outcome": "correct", "coverage": 1.0, "refs": ["harbor-policy", "harbor-draft-1", "harbor-draft-2", "harbor-draft-3", "fact-2", "fact-3", "fact-4", "fact-5", "fact-6", "fact-7", "fact-8", "fact-9"], "prompt": 630, "route": null, "expected": ["Nora"]}, {"strategy": "Lexical RAG", "answer": "Birch support owner is Nora.", "outcome": "correct", "coverage": 1.0, "refs": ["fact-5#1"], "prompt": 41, "route": null, "expected": ["Nora"]}, {"strategy": "Hybrid", "answer": "Birch support owner is Nora.", "outcome": "correct", "coverage": 1.0, "refs": ["fact-5#1"], "prompt": 41, "route": "lexical_rag", "expected": ["Nora"]}], "q-006": [{"strategy": "Full Context", "answer": "Cedar backup retention is 21 days.", "outcome": "correct", "coverage": 1.0, "refs": ["harbor-policy", "harbor-draft-1", "harbor-draft-2", "harbor-draft-3", "fact-2", "fact-3", "fact-4", "fact-5", "fact-6", "fact-7", "fact-8", "fact-9"], "prompt": 630, "route": null, "expected": ["21 days"]}, {"strategy": "Lexical RAG", "answer": "Cedar backup retention is 21 days.", "outcome": "correct", "coverage": 1.0, "refs": ["fact-6#1"], "prompt": 42, "route": null, "expected": ["21 days"]}, {"strategy": "Hybrid", "answer": "Cedar backup retention is 21 days.", "outcome": "correct", "coverage": 1.0, "refs": ["fact-6#1"], "prompt": 42, "route": "lexical_rag", "expected": ["21 days"]}], "q-007": [{"strategy": "Full Context", "answer": "Delta service port is 7443.", "outcome": "correct", "coverage": 1.0, "refs": ["harbor-policy", "harbor-draft-1", "harbor-draft-2", "harbor-draft-3", "fact-2", "fact-3", "fact-4", "fact-5", "fact-6", "fact-7", "fact-8", "fact-9"], "prompt": 630, "route": null, "expected": ["7443"]}, {"strategy": "Lexical RAG", "answer": "Delta service port is 7443.", "outcome": "correct", "coverage": 1.0, "refs": ["fact-7#1", "harbor-policy#2"], "prompt": 51, "route": null, "expected": ["7443"]}, {"strategy": "Hybrid", "answer": "Delta service port is 7443.", "outcome": "correct", "coverage": 1.0, "refs": ["harbor-policy", "harbor-draft-1", "harbor-draft-2", "harbor-draft-3", "fact-2", "fact-3", "fact-4", "fact-5", "fact-6", "fact-7", "fact-8", "fact-9"], "prompt": 630, "route": "full_context", "expected": ["7443"]}], "q-008": [{"strategy": "Full Context", "answer": "Ember release code is EMBER9.", "outcome": "correct", "coverage": 1.0, "refs": ["harbor-policy", "harbor-draft-1", "harbor-draft-2", "harbor-draft-3", "fact-2", "fact-3", "fact-4", "fact-5", "fact-6", "fact-7", "fact-8", "fact-9"], "prompt": 630, "route": null, "expected": ["EMBER9"]}, {"strategy": "Lexical RAG", "answer": "Ember release code is EMBER9.", "outcome": "correct", "coverage": 1.0, "refs": ["fact-8#1"], "prompt": 41, "route": null, "expected": ["EMBER9"]}, {"strategy": "Hybrid", "answer": "Ember release code is EMBER9.", "outcome": "correct", "coverage": 1.0, "refs": ["harbor-policy", "harbor-draft-1", "harbor-draft-2", "harbor-draft-3", "fact-2", "fact-3", "fact-4", "fact-5", "fact-6", "fact-7", "fact-8", "fact-9"], "prompt": 630, "route": "full_context", "expected": ["EMBER9"]}], "q-009": [{"strategy": "Full Context", "answer": "Fjord inspection tool is TORQUE6.", "outcome": "correct", "coverage": 1.0, "refs": ["harbor-policy", "harbor-draft-1", "harbor-draft-2", "harbor-draft-3", "fact-2", "fact-3", "fact-4", "fact-5", "fact-6", "fact-7", "fact-8", "fact-9"], "prompt": 630, "route": null, "expected": ["TORQUE6"]}, {"strategy": "Lexical RAG", "answer": "Fjord inspection tool is TORQUE6.", "outcome": "correct", "coverage": 1.0, "refs": ["fact-9#1"], "prompt": 41, "route": null, "expected": ["TORQUE6"]}, {"strategy": "Hybrid", "answer": "Fjord inspection tool is TORQUE6.", "outcome": "correct", "coverage": 1.0, "refs": ["fact-9#1"], "prompt": 41, "route": "lexical_rag", "expected": ["TORQUE6"]}], "q-010": [{"strategy": "Full Context", "answer": "The harbor service team is ORBIT.", "outcome": "correct", "coverage": 1.0, "refs": ["harbor-policy", "harbor-draft-1", "harbor-draft-2", "harbor-draft-3", "fact-2", "fact-3", "fact-4", "fact-5", "fact-6", "fact-7", "fact-8", "fact-9"], "prompt": 630, "route": null, "expected": ["ORBIT"]}, {"strategy": "Lexical RAG", "answer": "The harbor service team is ORBIT.", "outcome": "correct", "coverage": 1.0, "refs": ["harbor-policy#2", "fact-7#1", "harbor-draft-1#1"], "prompt": 61, "route": null, "expected": ["ORBIT"]}, {"strategy": "Hybrid", "answer": "The harbor service team is ORBIT.", "outcome": "correct", "coverage": 1.0, "refs": ["harbor-policy#2", "fact-7#1", "harbor-draft-1#1"], "prompt": 61, "route": "lexical_rag", "expected": ["ORBIT"]}], "q-011": [{"strategy": "Full Context", "answer": "INSUFFICIENT_INFORMATION", "outcome": "justified_abstention", "coverage": null, "refs": ["harbor-policy", "harbor-draft-1", "harbor-draft-2", "harbor-draft-3", "fact-2", "fact-3", "fact-4", "fact-5", "fact-6", "fact-7", "fact-8", "fact-9"], "prompt": 629, "route": null, "expected": []}, {"strategy": "Lexical RAG", "answer": "INSUFFICIENT_INFORMATION", "outcome": "justified_abstention", "coverage": null, "refs": ["fact-2#1"], "prompt": 40, "route": null, "expected": []}, {"strategy": "Hybrid", "answer": "INSUFFICIENT_INFORMATION", "outcome": "justified_abstention", "coverage": null, "refs": ["harbor-policy", "harbor-draft-1", "harbor-draft-2", "harbor-draft-3", "fact-2", "fact-3", "fact-4", "fact-5", "fact-6", "fact-7", "fact-8", "fact-9"], "prompt": 629, "route": "full_context", "expected": []}], "q-012": [{"strategy": "Full Context", "answer": "INSUFFICIENT_INFORMATION", "outcome": "justified_abstention", "coverage": null, "refs": ["harbor-policy", "harbor-draft-1", "harbor-draft-2", "harbor-draft-3", "fact-2", "fact-3", "fact-4", "fact-5", "fact-6", "fact-7", "fact-8", "fact-9"], "prompt": 630, "route": null, "expected": []}, {"strategy": "Lexical RAG", "answer": "INSUFFICIENT_INFORMATION", "outcome": "justified_abstention", "coverage": null, "refs": ["fact-6#1"], "prompt": 42, "route": null, "expected": []}, {"strategy": "Hybrid", "answer": "INSUFFICIENT_INFORMATION", "outcome": "justified_abstention", "coverage": null, "refs": ["fact-6#1"], "prompt": 42, "route": "lexical_rag", "expected": []}]}</script><script>
+(()=>{'use strict';
+const $=s=>document.querySelector(s), $$=s=>Array.from(document.querySelectorAll(s));
+const get=(k,f)=>{try{return JSON.parse(localStorage.getItem('contextra-m3-tutorial:'+k))??f}catch{return f}};
+const save=(k,v)=>{try{localStorage.setItem('contextra-m3-tutorial:'+k,JSON.stringify(v))}catch{}};
+let toastTimer;const toast=t=>{const el=$('#toast');el.textContent=t;el.hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.hidden=true,2200)};
+async function copy(t){try{await navigator.clipboard.writeText(t);toast('Copied to clipboard');return true}catch{const area=document.createElement('textarea');area.value=t;area.style.position='fixed';area.style.opacity='0';document.body.append(area);area.select();let ok=false;try{ok=document.execCommand('copy')}catch{}area.remove();if(ok){toast('Copied to clipboard');return true}toast('Copy unavailable — select the text manually');return false}}
+$$('.copy').forEach(b=>b.onclick=async()=>{if(await copy(b.closest('.codebox').querySelector('code').textContent)){b.textContent='Copied';setTimeout(()=>b.textContent='Copy',1400)}});
+let theme=get('theme',matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');function setTheme(){document.documentElement.dataset.theme=theme;$('#theme-toggle').textContent=theme==='dark'?'Light mode':'Dark mode';save('theme',theme)}setTheme();$('#theme-toggle').onclick=()=>{theme=theme==='dark'?'light':'dark';setTheme()};$('#print-btn').onclick=()=>window.print();
+const progress=get('progress',{});function updateProgress(){const n=$$('[data-progress]').filter(c=>c.checked).length;$('#progress-label').textContent=n+' / 13 lessons';$('#progress-fill').style.width=n/13*100+'%';$('#progress-fill').parentElement.setAttribute('aria-valuenow',String(n));$$('[data-nav]').forEach(a=>a.classList.toggle('done',!!progress[a.dataset.nav]));save('progress',progress)}$$('[data-progress]').forEach(c=>{c.checked=!!progress[c.dataset.progress];c.onchange=()=>{progress[c.dataset.progress]=c.checked;updateProgress()}});updateProgress();
+let notes=get('notes',{});$$('[data-note]').forEach(i=>{i.value=notes[i.dataset.note]??'';i.oninput=()=>{notes[i.dataset.note]=i.value;save('notes',notes)}});$('#copy-notes').onclick=()=>copy('Top-k,Outcome %,Span coverage %,Input tokens\n'+[1,3,5].map(k=>[k,...[0,1,2].map(j=>notes[k+'-'+j]??'')].join(',')).join('\n'));
+$('#reset-progress').onclick=()=>{if(!confirm('Reset saved lesson progress and top-k notebook entries?'))return;Object.keys(progress).forEach(k=>delete progress[k]);$$('[data-progress]').forEach(c=>c.checked=false);notes={};$$('[data-note]').forEach(i=>i.value='');save('notes',notes);updateProgress();toast('Progress reset')};
+if('IntersectionObserver'in window){const obs=new IntersectionObserver(es=>{for(const e of es)if(e.isIntersecting){$$('[data-nav]').forEach(a=>a.classList.toggle('active',a.getAttribute('href')==='#'+e.target.id))}},{rootMargin:'-70px 0px -60% 0px'});$$('.lesson').forEach(s=>obs.observe(s))}
+const selectStrategy=k=>{const map={full:[[1,2,3,4,5,6],'All six documents are delivered. No query retrieval.'],lexical:[[1,3],'Matching passages from two illustrative documents are delivered by BM25.'],dense:[[3,6],'Two illustrative semantically related sources are selected by vector similarity.'],hybrid:[[1,3],'In this above-cap example, Hybrid selects the same BM25 delegate.']};$$('[data-strategy]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.strategy===k)));$$('[data-doc]').forEach(d=>{const yes=map[k][0].includes(+d.dataset.doc);d.classList.toggle('selected',yes);d.querySelector('.docstate').textContent=yes?'Delivered':'Not delivered'});$('#strategy-message').textContent=map[k][1]};$$('[data-strategy]').forEach(b=>b.onclick=()=>selectStrategy(b.dataset.strategy));selectStrategy('full');
+function observations(){const q=+$('#question-count').value,s=$$('.obs-strategy').filter(x=>x.checked).length;$('#question-value').textContent=q;$('#obs-total').textContent=q*s;$('#obs-formula').textContent=q+' questions × '+s+' strategies = '+q*s+' observations'}$('#question-count').oninput=observations;$$('.obs-strategy').forEach(c=>c.onchange=observations);observations();
+const esc=t=>String(t??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const data=JSON.parse($('#fixture-data').textContent);function showQuestion(){const a=data[$('#question-select').value];$('#question-explorer').innerHTML='<p><b>Expected:</b> '+esc(a[0].expected.length?a[0].expected.join(' / '):'INSUFFICIENT_INFORMATION (unanswerable)')+'</p>'+a.map(r=>'<article class="qrow"><h4>'+esc(r.strategy)+' <span class="tag '+(['correct','justified_abstention'].includes(r.outcome)?'good':'bad')+'">'+esc(r.outcome.replaceAll('_',' '))+'</span></h4><p>'+esc(r.answer)+'</p><p><b>Span coverage:</b> '+(r.coverage==null?'Not applicable':(r.coverage*100).toFixed(0)+'%')+' · <b>Fixture input:</b> '+esc(r.prompt??'Unavailable')+' tokens'+(r.route?' · <b>Route:</b> '+esc(r.route):'')+'</p><p class="refs"><b>Delivered references:</b> '+esc(r.refs.join(', ')||'None')+'</p></article>').join('')}$('#question-select').onchange=showQuestion;showQuestion();
+const keys=['hard-window','routing-cap','full-estimate','rag-estimate','output-reserve'];function capacity(){const [w,c,p,r,o]=keys.map(k=>Number($('#'+k).value));const out=$('#capacity-output');if(keys.some(k=>$('#'+k).value==='')||![w,c,p,r,o].every(Number.isSafeInteger)||w<=0||c<=0||c>w||p<0||r<0||o<=0||o>=w){out.innerHTML='<p class="tag bad">Use valid integer values: 0 &lt; cap ≤ window, and 0 &lt; output &lt; window.</p>';return}const total=p+o,full=total<=c,chosen=(full?p:r)+o,ok=chosen<=w,max=Math.max(total,chosen,w,1);out.innerHTML='<p class="muted">Full request: '+p.toLocaleString()+' + '+o.toLocaleString()+' = <b>'+total.toLocaleString()+'</b> tokens · '+(full?'within':'above')+' cap</p><div class="summary-status"><div><span class="eyebrow">Selected route</span><b>'+(full?'Full Context':'Lexical RAG')+'</b></div><span class="tag '+(ok?'good':'bad')+'">'+(ok?'Compatible':'Incompatible')+'</span></div><p>Selected request: <b>'+chosen.toLocaleString()+'</b> estimated tokens. '+(ok?'One generation attempt is permitted.':'Zero generation attempts permitted.')+'</p>'+[['Full candidate',total,'full'],['Routing cap',c,'hybrid'],['Selected request',chosen,'lexical'],['Hard window',w,'dense']].map(([n,v,cl])=>'<div class="barrow"><span>'+n+'</span><div class="bartrack"><div class="bar '+cl+'" style="width:'+v/max*100+'%"></div></div><b>'+v.toLocaleString()+'</b></div>').join('')};keys.forEach(k=>$('#'+k).oninput=capacity);const presets={boundary:[2048,1630,1375,130,256],full:[2048,1631,1375,130,256],constrained:[512,512,1375,130,256],incompatible:[300,300,1375,130,256]};$$('[data-preset]').forEach(b=>b.onclick=()=>{keys.forEach((k,i)=>$('#'+k).value=presets[b.dataset.preset][i]);capacity()});capacity();
+const answers=[['Correct','The expected variant is present.','good'],['Correct','The expected contiguous variant occurs inside the answer.','good'],['Correct','The variant is present even though the sentence negates it. This is a limitation of eval-v1.','good'],['Incorrect','48 V does not contain the expected variant 48 volts. An independently supplied matching variant could change this.','bad'],['Unjustified abstention','The question is answerable but the model uses the abstention sentinel.','bad']];function evaluate(i){$$('[data-answer]').forEach(b=>b.setAttribute('aria-pressed',String(+b.dataset.answer===i)));const a=answers[i];$('#eval-output').innerHTML='<div class="summary-status"><b>eval-v1: '+a[0]+'</b><span class="tag '+a[2]+'">'+a[0]+'</span></div><p>'+a[1]+'</p>'}$$('[data-answer]').forEach(b=>b.onclick=()=>evaluate(+b.dataset.answer));evaluate(0);
+$$('.quiz-option').forEach(b=>b.onclick=()=>{const quiz=b.closest('.quiz'),ok=b.dataset.correct==='true';quiz.querySelectorAll('.quiz-option').forEach(x=>{x.classList.remove('right','wrong');x.removeAttribute('aria-current')});b.classList.add(ok?'right':'wrong');b.setAttribute('aria-current','true');const f=quiz.querySelector('.quiz-feedback');if(!f.dataset.explanation)f.dataset.explanation=f.textContent;f.textContent=(ok?'Correct. ':'Not quite. ')+f.dataset.explanation;f.hidden=false});
+})();
+</script></body></html>
