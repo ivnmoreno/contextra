@@ -454,6 +454,50 @@ python examples/hybrid_offline_demo.py
 
 ---
 
+### Optional offline evaluation of saved runs
+
+The benchmark still writes its original result using `eval-v1`. Run the separately
+versioned component evaluator on a saved result with its exact original dataset and
+a complete, explicitly authored reference profile. The profile belongs only to
+evaluation and does not change benchmark requests or rankings.
+
+From the repository root with Contextra installed:
+
+```bash
+work=$(mktemp -d)
+contextra run examples/evaluation-demo/config.toml --output-dir "$work/runs"
+set -- "$work"/runs/*/result.json
+contextra evaluate "$1" --evaluator eval-v2 \
+  --reference-profile examples/evaluation-demo/profile.json \
+  --dataset examples/evaluation-demo/dataset --output-dir "$work/new-evaluation"
+
+contextra evaluate tests/fixtures/results/m1-offline-v1.json --evaluator eval-v2 \
+  --reference-profile examples/evaluation-demo/reference-v1-profile.json \
+  --builtin reference-v1 --output-dir "$work/historical-evaluation"
+```
+
+The first workflow yields one strict lexical match and one justified abstention per
+strategy. Its answerable lexical row returns one gold passage at configured `k=3`,
+so recall and reciprocal rank equal 1 and fixed-k precision equals 1/3. The second
+workflow replays the pinned v1 result and yields 12/12 Full Context and 11/12 lexical
+outcome successes under the authored profile. Schema-1 span annotations supply no
+passage relevance. An eligible v2 or v3 source can also be replayed. A result whose
+exact dataset is unavailable remains readable through the original `report` command.
+
+Each command writes `evaluation.json` and `evaluation.md` to a new directory.
+The JSON binds the original bytes and the profile fingerprint. The Markdown reports
+answer outcomes, ranking and delivery separately, with metric denominators and
+missingness. Unsaved facts produce no numeric value. Full Context and Hybrid Full
+do not produce ranks. The evaluator measures lexical presence, so negation, reversed
+roles, contradictory statements and irrelevant mentions can still match. Retrieval
+and delivery measure evidence availability. Actual answer attribution is unavailable.
+
+The Python API provides `load_reference_profile`, `evaluate_result`, `write_evaluation`,
+`load_evaluation` and `render_evaluation_report`. `load_evaluation` independently
+recomputes claims from the supplied source result, dataset and profile. Replay runs
+offline without provider initialization. The original source and legacy report
+remain separate.
+
 ## Benchmark Execution Flow
 
 ```mermaid

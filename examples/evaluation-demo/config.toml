@@ -1,0 +1,11 @@
+[dataset]
+path = "dataset"
+
+[strategies]
+enabled = ["full_context", "lexical_rag"]
+
+[rag]
+top_k = 3
+
+[provider]
+kind = "offline"

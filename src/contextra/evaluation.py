@@ -14,11 +14,15 @@ if TYPE_CHECKING:
     from .strategies import Segment
 
 
+def is_abstention(answer: str) -> bool:
+    return answer.strip().casefold() == "insufficient_information"
+
+
 def answer_evaluation(
     answer: str, answerable: bool, expected_answers: tuple[str, ...]
 ) -> dict[str, Json]:
     """Apply the existing eval-v1 answer and abstention rules."""
-    abstained = answer.strip().casefold() == "insufficient_information"
+    abstained = is_abstention(answer)
     normalized = f" {normalize(answer)} "
     matched = any(f" {normalize(variant)} " in normalized for variant in expected_answers)
     outcome = (

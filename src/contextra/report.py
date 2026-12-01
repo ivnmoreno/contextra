@@ -1,10 +1,16 @@
 """Markdown rendering of results only; no execution or evaluation."""
 
 import html
+import string
+import unicodedata
+from typing import TYPE_CHECKING
 
 from .accounting import ESTIMATOR
-from .jsonio import Json, as_array, as_object, canonical
+from .jsonio import Json, as_array, as_number, as_object, canonical
 from .results import HYBRID_SCHEMA, ExperimentResult
+
+if TYPE_CHECKING:
+    from .replay import EvaluationArtifact
 
 
 def _cell(value: Json) -> str:
@@ -329,3 +335,132 @@ def render_report(result: ExperimentResult) -> str:
         )
     lines += ["- " + _cell(value) for value in as_array(data["limitations"])]
     return "\n".join(lines) + "\n"
+
+
+def terminal_label(text: str) -> str:
+    return "".join(
+        ascii(c)[1:-1] if unicodedata.category(c) in {"Cc", "Cf", "Zl", "Zp"} else c for c in text
+    )
+
+
+def _label(value: Json) -> str:
+    return "".join(
+        f"&#{ord(c)};" if c in string.punctuation else c for c in terminal_label(str(value))
+    )
+
+
+def _exclusion_label(measure: dict[str, Json]) -> str:
+    return ", ".join(
+        f"{item['state']}/{item['reason']}={item['count']}"
+        for item in map(as_object, as_array(measure["exclusions"]))
+    )
+
+
+def _summary_line(key: str, value: Json) -> str:
+    measure = as_object(value)
+    detail = (
+        f"{as_number(measure['value']):.6g}"
+        if "value" in measure
+        else f"{measure['state']} ({measure['reason']})"
+    )
+    exclusions = _exclusion_label(measure)
+    denominator = measure.get("denominator", measure.get("eligible_rows"))
+    return f"- {key}: {detail}, n={denominator}/{measure['population']}" + (
+        f"; excluded {exclusions}" if exclusions else ""
+    )
+
+
+def render_evaluation_report(artifact: "EvaluationArtifact") -> str:
+    """Render a concise, presentation-safe report of validated derived measurements."""
+    data = artifact.to_dict()
+    source = as_object(data["source"])
+    profile = as_object(data["profile"])
+    dataset = as_object(data["dataset"])
+    methods = as_object(data["methods"])
+    lines = [
+        "# Contextra offline evaluation",
+        "",
+        f"Source run: {_label(source['run_id'])} ({_label(source['schema'])}).",
+        f"Source SHA-256: {_label(source['sha256'])}.",
+        f"Dataset: {_label(dataset['dataset_id'])} / {_label(dataset['version'])}; "
+        f"digest {_label(dataset['fingerprint'])}.",
+        f"Reference profile: {_label(profile['profile_id'])} revision {profile['revision']}; "
+        f"digest {_label(profile['fingerprint'])}.",
+        "- Methods: " + ", ".join(_label(v) for v in methods.values()),
+        "",
+        "Component matches indicate lexical presence. Negation, role reversal, contradictions "
+        "and irrelevant mentions can match. Retrieval uses annotated relevance at configured k; "
+        "short fully relevant lists can have precision below 1. Full Context supplies no ranks. "
+        "An attempted request does not prove provider receipt. Actual attribution is unavailable. "
+        "Offline fixtures verify software behavior. Evaluation made no new generation requests "
+        "or charges.",
+        "",
+    ]
+    for summary in map(as_object, as_array(data["summaries"])):
+        route = f" / {_label(summary['effective_route'])}" if summary["effective_route"] else ""
+        lines += [f"## {_label(summary['strategy_id'])}{route}", ""]
+        population = as_object(summary["population"])
+        lines.append(
+            f"Configured {population['configured']}, completed {population['completed']}, "
+            f"completed answerable {population['completed_answerable']}."
+        )
+        lines.append(
+            "- Outcomes: "
+            + ", ".join(f"{k}={v}" for k, v in as_object(population["outcome_counts"]).items())
+        )
+        lines.append(
+            "- Status counts: "
+            + ", ".join(f"{k}={v}" for k, v in as_object(population["status_counts"]).items())
+        )
+        if "no_reached_route" in population:
+            lines.append(f"- No reached route: {population['no_reached_route']}")
+        for key, value in as_object(summary["rates"]).items():
+            lines.append(_summary_line(key, value))
+        ranking = as_object(summary["ranking"])
+        if ranking["state"] != "measured":
+            lines.append(_summary_line("ranking", ranking))
+        else:
+            for cutoff in map(as_object, as_array(ranking["by_cutoff"])):
+                for metric in ("mean_recall", "mean_precision_fixed_k", "mrr"):
+                    lines.append(_summary_line(f"{metric}@{cutoff['k']}", cutoff[metric]))
+        for key, value in as_object(summary["evidence"]).items():
+            lines.append(_summary_line(f"delivered {key} coverage", value))
+        comparison = as_object(summary["delivery_comparison"])
+        if comparison["state"] == "measured":
+            missing = comparison["returned_gold_missing_from_delivery_count"]
+            line = (
+                f"- Retrieval-to-delivery: {comparison['returned_gold_count']} returned gold, "
+                f"{comparison['delivered_gold_count']} delivered gold, "
+                f"{missing} returned and undelivered across "
+                f"{comparison['eligible_rows']}/{comparison['population']} rows."
+            )
+            excluded = _exclusion_label(comparison)
+            lines.append(line + (f" Excluded {excluded}." if excluded else ""))
+        else:
+            lines.append(_summary_line("retrieval-to-delivery", comparison))
+        lines.append("")
+    lines += [
+        "## Observation keys",
+        "",
+        "| Question | Strategy | Status | Original eval-v1 | Expanded outcome |",
+        "| --- | --- | --- | --- | --- |",
+    ]
+    for row in map(as_object, as_array(data["rows"])):
+        values = (
+            _label(row[k])
+            for k in (
+                "question_id",
+                "strategy_id",
+                "status",
+                "legacy_outcome",
+                "outcome",
+            )
+        )
+        lines.append("| " + " | ".join(values) + " |")
+    lines += [
+        "",
+        "See the matching rows in evaluation.json for component flags, rank counts, "
+        "delivery fractions and per-measure applicability.",
+        "",
+    ]
+    return "\n".join(lines)

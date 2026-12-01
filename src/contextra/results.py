@@ -1669,189 +1669,191 @@ def _validate_aggregates(
     raise ValueError("aggregate mismatch")
 
 
+def _parse_result(text: str) -> ExperimentResult:
+    data = as_object(loads(text))
+    _validate_result(data)
+    return ExperimentResult(canonical(data))
+
+
+def _validate_result(data: dict[str, Json]) -> None:
+    required = {
+        "schema",
+        "run",
+        "experiment",
+        "dataset",
+        "provider",
+        "retention",
+        "strategy_preparation_ms",
+        "observations",
+        "evaluation",
+        "aggregates",
+        "limitations",
+        "deterministic_content_sha256",
+    }
+    schema = data.get("schema")
+    if schema not in ("contextra.result/1", "contextra.result/2", HYBRID_SCHEMA):
+        raise ResultError("unsupported result schema: expected contextra.result/1, /2 or /3")
+    v3 = schema == HYBRID_SCHEMA
+    v2 = schema != "contextra.result/1"
+    if v2:
+        required |= {"embedding", "embedding_preparation", "embedding_preparation_timings"}
+    if v3:
+        required.add("hybrid_preparation")
+    if not required <= data.keys():
+        raise ValueError("missing result sections")
+    for section in (
+        "run",
+        "experiment",
+        "dataset",
+        "provider",
+        "retention",
+        "strategy_preparation_ms",
+        "aggregates",
+    ):
+        as_object(data[section])
+    for limitation in as_array(data["limitations"]):
+        as_string(limitation)
+    run = as_object(data["run"])
+    for key in (
+        "run_id",
+        "status",
+        "started_at",
+        "finished_at",
+        "contextra_version",
+        "python_version",
+        "platform",
+    ):
+        as_string(run[key])
+    UUID(as_string(run["run_id"]))
+    experiment = as_object(data["experiment"])
+    config = as_object(experiment["effective_config"])
+    strategies = config.get("strategies")
+    configured = strategies.get("enabled") if isinstance(strategies, dict) else None
+    if (
+        (isinstance(configured, list) and "hybrid" in configured) is not v3
+        or ("hybrid" in config) is not v3
+        or ("hybrid_preparation" in data) is not v3
+    ):
+        raise ValueError("result schema and configured strategy mismatch")
+    config_hash = fingerprint(config)
+    if config_hash != experiment["config_fingerprint"]:
+        raise ValueError("configuration identity mismatch")
+    dataset = as_object(data["dataset"])
+    for key in ("dataset_id", "version", "fingerprint", "license", "language"):
+        as_string(dataset[key])
+    identity_payload: dict[str, Json] = {
+        "dataset_fingerprint": dataset["fingerprint"],
+        "config_fingerprint": config_hash,
+        "contextra_version": run["contextra_version"],
+        "methods": as_object(experiment["methods"]),
+        "provider": data["provider"],
+    }
+    if v2 and as_object(data["embedding"]).get("kind") is not None:
+        identity_payload["embedding"] = data["embedding"]
+    if experiment["experiment_fingerprint"] != fingerprint(identity_payload):
+        raise ValueError("experiment identity mismatch")
+    for difference in as_array(experiment["strategy_differences"]):
+        as_string(difference)
+    provider = as_object(data["provider"])
+    for key in ("kind", "name", "model", "label"):
+        as_string(provider[key])
+    as_object(provider["settings"])
+    retention = as_object(data["retention"])
+    if retention["credentials"] is not False or retention["delivered_context"] not in (
+        "references_only",
+        "full_text",
+    ):
+        raise ValueError("invalid retention policy")
+    rows = [as_object(v) for v in as_array(data["observations"])]
+    evaluations = [as_object(v) for v in as_array(data["evaluation"])]
+    if (
+        not rows
+        or len({_pair(o) for o in rows}) != len(rows)
+        or {_pair(o) for o in rows} != {_pair(e) for e in evaluations}
+        or len(evaluations) != len(rows)
+    ):
+        raise ValueError("invalid observation/evaluation identities")
+    question_ids: list[str] = []
+    strategy_ids: list[str] = []
+    if v2:
+        question_ids = [as_string(q) for q in as_array(dataset["question_ids"])]
+        strategy_ids = [as_string(v) for v in as_array(as_object(config["strategies"])["enabled"])]
+        if (
+            not question_ids
+            or any(not q.strip() for q in question_ids)
+            or len(set(question_ids)) != len(question_ids)
+            or not strategy_ids
+            or len(set(strategy_ids)) != len(strategy_ids)
+            or {_pair(o) for o in rows}
+            != {(q, name) for q in question_ids for name in strategy_ids}
+            or retention["embedding_vectors"] is not False
+        ):
+            raise ValueError("invalid v2 workload or retention")
+    for row in rows:
+        if (
+            row["status"] not in STATUSES
+            or (row["status"] != "completed" and not row.get("reason"))
+            or type(row["request_attempted"]) is not bool
+        ):
+            raise ValueError("invalid observation status/reason")
+        if "answer" in row:
+            as_string(row["answer"])
+        if not v3 and ("routing" in row or row["strategy_id"] == "hybrid"):
+            raise ValueError("Hybrid observation requires v3")
+        if row["status"] == "failed":
+            as_string(row["failure_category"])
+        for component in ("end_to_end_ms", "retrieval_ms", "generation_ms"):
+            timing = _timing(row, component)
+            if "value" in timing and as_number(timing["value"]) < 0:
+                raise ValueError("negative duration")
+        for component in ("prompt", "completion", "context"):
+            token = as_object(as_object(row["tokens"])[component])
+            if "value" in token and (
+                type(token["value"]) is not int or as_number(token["value"]) < 0
+            ):
+                raise ValueError("invalid token count")
+    passage_evidence = as_object(experiment["methods"]).get("evidence_coverage") == "doc-passage-v1"
+    routes = _validate_v3(data, config, rows, evaluations, question_ids, strategy_ids) if v3 else {}
+    references, intervals = _coverage_references(rows) if v2 and passage_evidence else ({}, {})
+    rows_by_pair = {_pair(row): row for row in rows}
+    for evaluation in evaluations:
+        row = rows_by_pair[_pair(evaluation)]
+        if (row["status"] == "completed" and evaluation["outcome"] not in OUTCOMES) or (
+            row["status"] != "completed" and evaluation["outcome"] != "not_evaluated"
+        ):
+            raise ValueError("evaluation/status mismatch")
+        if v2:
+            _validate_passage_coverage(
+                evaluation,
+                row,
+                passage_evidence,
+                references.get(_pair(row), {}),
+                intervals,
+                routes.get(_pair(row)),
+            )
+        evidence = as_object(evaluation["evidence"])
+        if "coverage" in evidence and not 0 <= as_number(evidence["coverage"]) <= 1:
+            raise ValueError("evidence coverage outside [0,1]")
+    statuses = {as_string(o["status"]) for o in rows}
+    expected = (
+        "interrupted"
+        if "interrupted" in statuses
+        else "complete"
+        if statuses == {"completed"}
+        else "partial"
+    )
+    if v2:
+        _validate_v2_embedding(data, rows, config)
+    if run["status"] != expected:
+        raise ValueError("run status mismatch")
+    if deterministic_fingerprint(data) != data["deterministic_content_sha256"]:
+        raise ValueError("deterministic fingerprint mismatch")
+    _validate_aggregates(data, rows, evaluations, config, v2)
+
+
 def load_result(path: str | Path) -> ExperimentResult:
     try:
-        data = as_object(loads(Path(path).read_text(encoding="utf-8")))
-        required = {
-            "schema",
-            "run",
-            "experiment",
-            "dataset",
-            "provider",
-            "retention",
-            "strategy_preparation_ms",
-            "observations",
-            "evaluation",
-            "aggregates",
-            "limitations",
-            "deterministic_content_sha256",
-        }
-        schema = data.get("schema")
-        if schema not in ("contextra.result/1", "contextra.result/2", HYBRID_SCHEMA):
-            raise ResultError("unsupported result schema: expected contextra.result/1, /2 or /3")
-        v3 = schema == HYBRID_SCHEMA
-        v2 = schema != "contextra.result/1"
-        if v2:
-            required |= {"embedding", "embedding_preparation", "embedding_preparation_timings"}
-        if v3:
-            required.add("hybrid_preparation")
-        if not required <= data.keys():
-            raise ValueError("missing result sections")
-        for section in (
-            "run",
-            "experiment",
-            "dataset",
-            "provider",
-            "retention",
-            "strategy_preparation_ms",
-            "aggregates",
-        ):
-            as_object(data[section])
-        for limitation in as_array(data["limitations"]):
-            as_string(limitation)
-        run = as_object(data["run"])
-        for key in (
-            "run_id",
-            "status",
-            "started_at",
-            "finished_at",
-            "contextra_version",
-            "python_version",
-            "platform",
-        ):
-            as_string(run[key])
-        UUID(as_string(run["run_id"]))
-        experiment = as_object(data["experiment"])
-        config = as_object(experiment["effective_config"])
-        strategies = config.get("strategies")
-        configured = strategies.get("enabled") if isinstance(strategies, dict) else None
-        if (
-            (isinstance(configured, list) and "hybrid" in configured) is not v3
-            or ("hybrid" in config) is not v3
-            or ("hybrid_preparation" in data) is not v3
-        ):
-            raise ValueError("result schema and configured strategy mismatch")
-        config_hash = fingerprint(config)
-        if config_hash != experiment["config_fingerprint"]:
-            raise ValueError("configuration identity mismatch")
-        dataset = as_object(data["dataset"])
-        for key in ("dataset_id", "version", "fingerprint", "license", "language"):
-            as_string(dataset[key])
-        identity_payload: dict[str, Json] = {
-            "dataset_fingerprint": dataset["fingerprint"],
-            "config_fingerprint": config_hash,
-            "contextra_version": run["contextra_version"],
-            "methods": as_object(experiment["methods"]),
-            "provider": data["provider"],
-        }
-        if v2 and as_object(data["embedding"]).get("kind") is not None:
-            identity_payload["embedding"] = data["embedding"]
-        if experiment["experiment_fingerprint"] != fingerprint(identity_payload):
-            raise ValueError("experiment identity mismatch")
-        for difference in as_array(experiment["strategy_differences"]):
-            as_string(difference)
-        provider = as_object(data["provider"])
-        for key in ("kind", "name", "model", "label"):
-            as_string(provider[key])
-        as_object(provider["settings"])
-        retention = as_object(data["retention"])
-        if retention["credentials"] is not False or retention["delivered_context"] not in (
-            "references_only",
-            "full_text",
-        ):
-            raise ValueError("invalid retention policy")
-        rows = [as_object(v) for v in as_array(data["observations"])]
-        evaluations = [as_object(v) for v in as_array(data["evaluation"])]
-        if (
-            not rows
-            or len({_pair(o) for o in rows}) != len(rows)
-            or {_pair(o) for o in rows} != {_pair(e) for e in evaluations}
-            or len(evaluations) != len(rows)
-        ):
-            raise ValueError("invalid observation/evaluation identities")
-        question_ids: list[str] = []
-        strategy_ids: list[str] = []
-        if v2:
-            question_ids = [as_string(q) for q in as_array(dataset["question_ids"])]
-            strategy_ids = [
-                as_string(v) for v in as_array(as_object(config["strategies"])["enabled"])
-            ]
-            if (
-                not question_ids
-                or any(not q.strip() for q in question_ids)
-                or len(set(question_ids)) != len(question_ids)
-                or not strategy_ids
-                or len(set(strategy_ids)) != len(strategy_ids)
-                or {_pair(o) for o in rows}
-                != {(q, name) for q in question_ids for name in strategy_ids}
-                or retention["embedding_vectors"] is not False
-            ):
-                raise ValueError("invalid v2 workload or retention")
-        for row in rows:
-            if (
-                row["status"] not in STATUSES
-                or (row["status"] != "completed" and not row.get("reason"))
-                or type(row["request_attempted"]) is not bool
-            ):
-                raise ValueError("invalid observation status/reason")
-            if "answer" in row:
-                as_string(row["answer"])
-            if not v3 and ("routing" in row or row["strategy_id"] == "hybrid"):
-                raise ValueError("Hybrid observation requires v3")
-            if row["status"] == "failed":
-                as_string(row["failure_category"])
-            for component in ("end_to_end_ms", "retrieval_ms", "generation_ms"):
-                timing = _timing(row, component)
-                if "value" in timing and as_number(timing["value"]) < 0:
-                    raise ValueError("negative duration")
-            for component in ("prompt", "completion", "context"):
-                token = as_object(as_object(row["tokens"])[component])
-                if "value" in token and (
-                    type(token["value"]) is not int or as_number(token["value"]) < 0
-                ):
-                    raise ValueError("invalid token count")
-        passage_evidence = (
-            as_object(experiment["methods"]).get("evidence_coverage") == "doc-passage-v1"
-        )
-        routes = (
-            _validate_v3(data, config, rows, evaluations, question_ids, strategy_ids) if v3 else {}
-        )
-        references, intervals = _coverage_references(rows) if v2 and passage_evidence else ({}, {})
-        rows_by_pair = {_pair(row): row for row in rows}
-        for evaluation in evaluations:
-            row = rows_by_pair[_pair(evaluation)]
-            if (row["status"] == "completed" and evaluation["outcome"] not in OUTCOMES) or (
-                row["status"] != "completed" and evaluation["outcome"] != "not_evaluated"
-            ):
-                raise ValueError("evaluation/status mismatch")
-            if v2:
-                _validate_passage_coverage(
-                    evaluation,
-                    row,
-                    passage_evidence,
-                    references.get(_pair(row), {}),
-                    intervals,
-                    routes.get(_pair(row)),
-                )
-            evidence = as_object(evaluation["evidence"])
-            if "coverage" in evidence and not 0 <= as_number(evidence["coverage"]) <= 1:
-                raise ValueError("evidence coverage outside [0,1]")
-        statuses = {as_string(o["status"]) for o in rows}
-        expected = (
-            "interrupted"
-            if "interrupted" in statuses
-            else "complete"
-            if statuses == {"completed"}
-            else "partial"
-        )
-        if v2:
-            _validate_v2_embedding(data, rows, config)
-        if run["status"] != expected:
-            raise ValueError("run status mismatch")
-        if deterministic_fingerprint(data) != data["deterministic_content_sha256"]:
-            raise ValueError("deterministic fingerprint mismatch")
-        _validate_aggregates(data, rows, evaluations, config, v2)
-        return ExperimentResult(canonical(data))
+        return _parse_result(Path(path).read_text(encoding="utf-8"))
     except ResultError:
         raise
     except (OSError, UnicodeError, ValueError, KeyError, TypeError, IndexError, OverflowError):

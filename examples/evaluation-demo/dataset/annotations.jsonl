@@ -1,0 +1,2 @@
+{"question_id": "q01", "answerable": true, "category": "multi_component", "expected_answers": ["blue locker and RT-7"], "evidence": [{"document_id": "pier", "passage_id": "pier#1", "quote": "Pier crews store rope at the blue locker and mark it RT-7."}]}
+{"question_id": "q02", "answerable": false, "category": "unanswerable", "expected_answers": [], "evidence": []}
