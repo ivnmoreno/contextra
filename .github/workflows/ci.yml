@@ -32,7 +32,8 @@ jobs:
       - name: Run from outside the source checkout
         run: |
           mkdir -p /tmp/contextra-smoke
-          cp -r examples/offline-demo examples/dense-offline examples/hybrid-offline /tmp/contextra-smoke/
+          cp -r examples/offline-demo examples/dense-offline examples/hybrid-offline examples/evaluation-demo /tmp/contextra-smoke/
+          cp tests/fixtures/results/m1-offline-v1.json /tmp/contextra-smoke/
           cp examples/offline_demo.py examples/dense_offline_demo.py examples/hybrid_offline_demo.py /tmp/contextra-smoke/
           cd /tmp/contextra-smoke
           /tmp/contextra-installed/bin/contextra validate-dataset --builtin reference-v1
@@ -40,3 +41,9 @@ jobs:
           /tmp/contextra-installed/bin/python offline_demo.py
           /tmp/contextra-installed/bin/python dense_offline_demo.py
           /tmp/contextra-installed/bin/python hybrid_offline_demo.py
+          /tmp/contextra-installed/bin/contextra run evaluation-demo/config.toml --output-dir evaluation-runs
+          set -- evaluation-runs/*/result.json
+          /tmp/contextra-installed/bin/contextra evaluate "$1" --evaluator eval-v2 --reference-profile evaluation-demo/profile.json --dataset evaluation-demo/dataset --output-dir evaluation-new
+          /tmp/contextra-installed/bin/contextra evaluate m1-offline-v1.json --evaluator eval-v2 --reference-profile evaluation-demo/reference-v1-profile.json --builtin reference-v1 --output-dir evaluation-historical
+          test -s evaluation-new/evaluation.json && test -s evaluation-new/evaluation.md
+          test -s evaluation-historical/evaluation.json && test -s evaluation-historical/evaluation.md

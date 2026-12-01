@@ -1,0 +1,164 @@
+{
+  "schema": "contextra.reference-profile/1",
+  "profile_id": "reference-v1-m1-components",
+  "revision": 1,
+  "dataset": {
+    "dataset_id": "reference-v1",
+    "version": "1.0.0",
+    "fingerprint": "590ffadd13ebfeb41d2c45af0b26b7b7f2c6689903b8a2e06a430f24db2d281b"
+  },
+  "provenance": {
+    "author": "Contextra contributors",
+    "basis": "Reviewed against the original questions, annotations and corpus."
+  },
+  "questions": [
+    {
+      "question_id": "q-001",
+      "components": [
+        {
+          "component_id": "interval",
+          "variants": [
+            "7 days"
+          ],
+          "gold_refs": [
+            1
+          ]
+        }
+      ]
+    },
+    {
+      "question_id": "q-002",
+      "components": [
+        {
+          "component_id": "voltage",
+          "variants": [
+            "48 volts"
+          ],
+          "gold_refs": [
+            1
+          ]
+        }
+      ]
+    },
+    {
+      "question_id": "q-003",
+      "components": [
+        {
+          "component_id": "voltage",
+          "variants": [
+            "60 volts"
+          ],
+          "gold_refs": [
+            1
+          ]
+        }
+      ]
+    },
+    {
+      "question_id": "q-004",
+      "components": [
+        {
+          "component_id": "location",
+          "variants": [
+            "Cabinet ECHO"
+          ],
+          "gold_refs": [
+            1
+          ]
+        }
+      ]
+    },
+    {
+      "question_id": "q-005",
+      "components": [
+        {
+          "component_id": "owner",
+          "variants": [
+            "Nora"
+          ],
+          "gold_refs": [
+            1
+          ]
+        }
+      ]
+    },
+    {
+      "question_id": "q-006",
+      "components": [
+        {
+          "component_id": "retention",
+          "variants": [
+            "21 days"
+          ],
+          "gold_refs": [
+            1
+          ]
+        }
+      ]
+    },
+    {
+      "question_id": "q-007",
+      "components": [
+        {
+          "component_id": "port",
+          "variants": [
+            "7443"
+          ],
+          "gold_refs": [
+            1
+          ]
+        }
+      ]
+    },
+    {
+      "question_id": "q-008",
+      "components": [
+        {
+          "component_id": "code",
+          "variants": [
+            "EMBER9"
+          ],
+          "gold_refs": [
+            1
+          ]
+        }
+      ]
+    },
+    {
+      "question_id": "q-009",
+      "components": [
+        {
+          "component_id": "tool",
+          "variants": [
+            "TORQUE6"
+          ],
+          "gold_refs": [
+            1
+          ]
+        }
+      ]
+    },
+    {
+      "question_id": "q-010",
+      "components": [
+        {
+          "component_id": "team",
+          "variants": [
+            "ORBIT"
+          ],
+          "gold_refs": [
+            1
+          ]
+        }
+      ]
+    },
+    {
+      "question_id": "q-011",
+      "components": []
+    },
+    {
+      "question_id": "q-012",
+      "components": []
+    }
+  ]
+}

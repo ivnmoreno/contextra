@@ -1,0 +1,43 @@
+{
+  "schema": "contextra.reference-profile/1",
+  "profile_id": "evaluation-demo-components",
+  "revision": 1,
+  "dataset": {
+    "dataset_id": "evaluation-demo",
+    "version": "1.0.0",
+    "fingerprint": "67cfa39315509d845eba50ead1aa5226495c9f512a5ae2f15ef55178f04c3333"
+  },
+  "provenance": {
+    "author": "Contextra contributors",
+    "basis": "Reviewed against the original questions, annotations and corpus."
+  },
+  "questions": [
+    {
+      "question_id": "q01",
+      "components": [
+        {
+          "component_id": "location",
+          "variants": [
+            "blue locker"
+          ],
+          "gold_refs": [
+            1
+          ]
+        },
+        {
+          "component_id": "code",
+          "variants": [
+            "RT-7"
+          ],
+          "gold_refs": [
+            1
+          ]
+        }
+      ]
+    },
+    {
+      "question_id": "q02",
+      "components": []
+    }
+  ]
+}
