@@ -492,11 +492,67 @@ do not produce ranks. The evaluator measures lexical presence, so negation, reve
 roles, contradictory statements and irrelevant mentions can still match. Retrieval
 and delivery measure evidence availability. Actual answer attribution is unavailable.
 
-The Python API provides `load_reference_profile`, `evaluate_result`, `write_evaluation`,
-`load_evaluation` and `render_evaluation_report`. `load_evaluation` independently
-recomputes claims from the supplied source result, dataset and profile. Replay runs
+replay runs
 offline without provider initialization. The original source and legacy report
 remain separate.
+
+### Offline workload economics of saved runs
+
+Derive source-bound retrospective workload economics (`contextra.economics/1`) from a
+saved `contextra.result/1`, `/2`, or `/3` file against its exact original dataset, an
+explicit `contextra.pricing/1` schedule, and an explicit evaluator choice (`eval-v1` or
+`eval-v2`):
+
+```bash
+work=$(mktemp -d)
+contextra run examples/evaluation-demo/config.toml --output-dir "$work/runs"
+set -- "$work"/runs/*/result.json
+contextra economics "$1" --pricing examples/economics-demo/pricing.json \
+  --dataset examples/evaluation-demo/dataset --evaluator eval-v1 \
+  --output-dir "$work/economics-v1"
+contextra evaluate "$1" --evaluator eval-v2 \
+  --reference-profile examples/evaluation-demo/profile.json \
+  --dataset examples/evaluation-demo/dataset \
+  --output-dir "$work/evaluation-v2"
+contextra economics "$1" --pricing examples/economics-demo/pricing.json \
+  --dataset examples/evaluation-demo/dataset --evaluator eval-v2 \
+  --reference-profile examples/evaluation-demo/profile.json \
+  --evaluation "$work/evaluation-v2/evaluation.json" \
+  --output-dir "$work/economics-v2"
+
+contextra evaluate tests/fixtures/results/m1-offline-v1.json --evaluator eval-v2 \
+  --reference-profile examples/evaluation-demo/reference-v1-profile.json \
+  --builtin reference-v1 \
+  --output-dir "$work/evaluation-historical"
+contextra economics tests/fixtures/results/m1-offline-v1.json \
+  --pricing examples/economics-demo/pricing.json --builtin reference-v1 \
+  --evaluator eval-v2 \
+  --reference-profile examples/evaluation-demo/reference-v1-profile.json \
+  --evaluation "$work/evaluation-historical/evaluation.json" \
+  --output-dir "$work/economics-historical"
+```
+
+- **CLI options & exit codes**: requires `--pricing PATH`, mutually exclusive `--builtin NAME`
+  or `--dataset PATH`, `--evaluator {eval-v1,eval-v2}`, `--output-dir PATH`, and under `eval-v2`
+  requires both `--reference-profile PATH` and `--evaluation PATH`. `eval-v1` rejects
+  `--reference-profile` and `--evaluation`. Exit codes: `0` when published (including after a
+  post-commit reporting/cleanup fault once `economics.json` is atomically linked), `2` on invalid
+  arguments/inputs or pre-commit storage errors, `130` on pre-commit cancellation/interruption.
+- **Additive Python API**: `PricingModel`, `EconomicsArtifact`, `EconomicsError`, `load_pricing`,
+  `derive_economics`, `load_economics`, `write_economics`, and `render_economics_report` (see
+  `examples/economics_offline_demo.py`). `load_economics` independently validates artifact shape,
+  digest, bounds, and byte-exact equivalence against source recomputation.
+- **Historical admission boundaries**: pinned `tests/fixtures/results/m1-offline-v1.json` +
+  `reference-v1` is admitted under `eval-v1` and `eval-v2`; pinned
+  `tests/fixtures/results/m2-offline-v2.json` remains readable via `load_result`/`render_report`,
+  while `economics` rejects it with exit `2` because its original external dataset is absent.
+- **Disclosures & exclusions**: `examples/economics-demo/pricing.json` uses a
+  `uniform_hypothetical` schedule (synthetic uniform rates across architectures, distinct from
+  `provider_model_bound` pricing) assuming non-overlap across fixed and variable categories.
+  `attempt_is_local`: attempted requests and offline fixture counts do not establish provider
+  billing, empirical model performance, or TCO. Multi-run forecasting, break-even modeling,
+  full TCO, and budget optimization remain deferred beyond M4 (`workload-economics-v1` is
+  implemented and locally verified offline; maintainer/independent review and public CI pending).
 
 ## Benchmark Execution Flow
 
@@ -621,6 +677,8 @@ Contextra intentionally maintains a small command surface.
 | `contextra validate-dataset` | Validate dataset structure and integrity |
 | `contextra run` | Execute a configured benchmark, optionally overriding the dataset with `--builtin NAME` |
 | `contextra report` | Render a report from an existing result |
+| `contextra evaluate` | Evaluate an existing saved result offline under `eval-v2` |
+| `contextra economics` | Derive workload economics (`contextra.economics/1`) from a saved run |
 
 General help:
 
@@ -2128,19 +2186,19 @@ python -m pip install -e '.[dev]'
 Check formatting:
 
 ```bash
-ruff format --check src tests examples/offline_demo.py examples/dense_offline_demo.py examples/hybrid_offline_demo.py
+ruff format --check src tests examples/offline_demo.py examples/dense_offline_demo.py examples/hybrid_offline_demo.py examples/economics_offline_demo.py
 ```
 
 Run linting:
 
 ```bash
-ruff check src tests examples/offline_demo.py examples/dense_offline_demo.py examples/hybrid_offline_demo.py
+ruff check src tests examples/offline_demo.py examples/dense_offline_demo.py examples/hybrid_offline_demo.py examples/economics_offline_demo.py
 ```
 
 Run strict static type checking:
 
 ```bash
-mypy --strict src tests examples/offline_demo.py examples/dense_offline_demo.py examples/hybrid_offline_demo.py
+mypy --strict src tests examples/offline_demo.py examples/dense_offline_demo.py examples/hybrid_offline_demo.py examples/economics_offline_demo.py
 ```
 
 Execute the test suite:
@@ -2205,7 +2263,7 @@ flowchart LR
 | M1 | First Full Context versus RAG comparison | Complete |
 | M2 | Provider and dense retrieval extensions | Complete |
 | M3 | Hybrid knowledge delivery | Implemented, offline verification |
-| M4 | Expanded evaluation and economics | Planned |
+| M4 | Expanded evaluation and economics | Expanded evaluation implemented offline; workload economics implemented locally offline |
 | M5 | Reporting and usability | Planned |
 | M6 | Reusable scenario and dataset framework | Planned |
 | M7 | Multilingual workloads | Planned |

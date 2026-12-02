@@ -6,10 +6,11 @@ import unicodedata
 from typing import TYPE_CHECKING
 
 from .accounting import ESTIMATOR
-from .jsonio import Json, as_array, as_number, as_object, canonical
+from .jsonio import EconomicsError, Json, as_array, as_number, as_object, canonical
 from .results import HYBRID_SCHEMA, ExperimentResult
 
 if TYPE_CHECKING:
+    from .economics import EconomicsArtifact
     from .replay import EvaluationArtifact
 
 
@@ -463,4 +464,309 @@ def render_evaluation_report(artifact: "EvaluationArtifact") -> str:
         "delivery fractions and per-measure applicability.",
         "",
     ]
+    return "\n".join(lines)
+
+
+def _format_econ_cost(cost_obj: dict[str, Json]) -> str:
+    state = _label(cost_obj["state"])
+    currency = _label(cost_obj["currency"])
+    parts = [f"state={state}", f"currency={currency}"]
+    if cost_obj.get("complete_total") is not None:
+        parts.append(f"complete_total={_label(cost_obj['complete_total'])}")
+    if cost_obj.get("known_subtotal") is not None:
+        parts.append(f"known_subtotal={_label(cost_obj['known_subtotal'])}")
+    if cost_obj.get("zero_origin") is not None:
+        parts.append(f"zero_origin={_label(cost_obj['zero_origin'])}")
+    if cost_obj.get("reason") is not None:
+        parts.append(f"reason={_label(cost_obj['reason'])}")
+    missing = as_array(cost_obj.get("missing_reasons", []))
+    if missing:
+        parts.append(
+            "missing="
+            + ", ".join(
+                f"{_label(as_object(m)['reason'])}:{as_object(m)['count']}" for m in missing
+            )
+        )
+    return "; ".join(parts)
+
+
+def _opt_label(value: Json, default: str = "none") -> str:
+    return _label(value) if value is not None else default
+
+
+def render_economics_report(artifact: "EconomicsArtifact") -> str:
+    """Render a presentation-safe Markdown report for a validated ``EconomicsArtifact``."""
+    from .economics import EconomicsArtifact, _snapshot
+
+    if type(artifact) is not EconomicsArtifact:
+        raise EconomicsError("economics: invalid artifact object")
+    try:
+        _snapshot(artifact)
+        data = artifact.to_dict()
+    except (AttributeError, ValueError, TypeError):
+        raise EconomicsError("economics: invalid artifact object") from None
+
+    methods = as_object(data["methods"])
+    source = as_object(data["source"])
+    dataset = as_object(data["dataset"])
+    prov = as_object(data["execution_provenance"])
+    provider = as_object(prov["provider"])
+    embedding = as_object(prov["embedding"]) if prov["embedding"] is not None else None
+    orig_pricing = as_object(prov["original_pricing_provenance"])
+    pricing = as_object(data["pricing"])
+    binding = as_object(data["evaluation_binding"])
+
+    basis_kind = pricing["basis_kind"]
+    basis_notice = (
+        "Schedule is `uniform_hypothetical`: uniform modeled rates across architectures, "
+        "not provider billing or real-world TCO."
+        if basis_kind == "uniform_hypothetical"
+        else "Schedule is `provider_model_bound`: modeled rates bound to declared provider/model "
+        "targets, not actual billing or real-world TCO."
+    )
+    excl_cats = ", ".join(_label(c) for c in as_array(pricing["excluded_categories"])) or "none"
+    excl_trigs = ", ".join(_label(t) for t in as_array(pricing["excluded_triggers"])) or "none"
+
+    whole_summaries = [
+        as_object(s) for s in as_array(data["summaries"]) if as_object(s)["effective_route"] is None
+    ]
+    configured_qs = (
+        as_object(whole_summaries[0]["population"])["configured"]
+        if whole_summaries
+        else len({row["question_id"] for row in map(as_object, as_array(data["rows"]))})
+    )
+    gen_exec_source = "offline_fixture" if provider["simulated"] is True else "endpoint"
+    emb_exec_source = (
+        ("offline_fixture" if embedding["simulated"] is True else "endpoint")
+        if embedding is not None
+        else None
+    )
+
+    lines = [
+        "# Contextra offline workload economics",
+        "",
+        f"Source run: {_label(source['run_id'])} ({_label(source['schema'])}).",
+        f"Source SHA-256: {_label(source['sha256'])}.",
+        f"Dataset: {_label(dataset['dataset_id'])} / {_label(dataset['version'])}; "
+        f"digest {_label(dataset['fingerprint'])}; questions={configured_qs}.",
+        f"Methods: economics={_label(methods['economics_method'])}, "
+        f"arithmetic={_label(methods['arithmetic'])}, "
+        f"ledger_model={_label(methods['ledger_model'])}, "
+        f"completeness={_label(methods['completeness'])}, "
+        f"evaluator={_label(methods['evaluator'])}, "
+        f"normalization={_label(methods['normalization'])}, "
+        f"abstention={_label(methods['abstention'])}, "
+        f"evaluation_source={_label(methods['evaluation_source'])}.",
+        "",
+        "## Pricing schedule and binding",
+        "",
+        f"- Pricing: {_label(pricing['pricing_id'])} v{_label(pricing['version'])}; "
+        f"currency={_label(pricing['currency'])}; basis_kind={_label(basis_kind)}; "
+        f"fingerprint={_label(pricing['fingerprint'])}.",
+        f"- Basis description: {_label(pricing['basis_description'])}.",
+        f"- Excluded categories: {excl_cats}.",
+        f"- Excluded triggers: {excl_trigs}.",
+        f"- Pricing assumption: {basis_notice} Non-overlap assumed across modeled "
+        "fixed and variable categories.",
+        "- Fixed-charge provenance: fixed preparation and declared infrastructure entries carry "
+        "`modeled_assumption` provenance when modeled, distinct from "
+        "`observed_or_estimated_usage` token entries.",
+    ]
+    raw_bindings = pricing.get("bindings")
+    if raw_bindings is not None:
+        bindings_obj = as_object(raw_bindings)
+        target_parts: list[str] = []
+        if "generation" in bindings_obj:
+            gen_target = as_object(bindings_obj["generation"])
+            target_parts.append(
+                f"generation={_label(gen_target['provider_kind'])}/{_label(gen_target['model'])} "
+                "(active)"
+            )
+        if "embedding" in bindings_obj:
+            emb_target = as_object(bindings_obj["embedding"])
+            emb_state = (
+                "active" if embedding is not None else "declared in pricing; unused in workload"
+            )
+            target_parts.append(
+                f"embedding={_label(emb_target['provider_kind'])}/{_label(emb_target['model'])} "
+                f"({emb_state})"
+            )
+        if target_parts:
+            lines.append("- Declared pricing bindings: " + "; ".join(target_parts) + ".")
+    lines.append(f"- Evaluation binding: evaluator={_label(binding['evaluator'])}.")
+    if binding.get("profile") is not None:
+        prof = as_object(binding["profile"])
+        lines.append(
+            f"- Profile: {_label(prof['schema'])} / {_label(prof['profile_id'])} "
+            f"rev {prof['revision']} ({_label(prof['fingerprint'])})."
+        )
+    if binding.get("evaluation_artifact") is not None:
+        ev = as_object(binding["evaluation_artifact"])
+        lines.append(
+            f"- Evaluation artifact: {_label(ev['schema'])} ({_label(ev['content_sha256'])})."
+        )
+
+    lines += [
+        "",
+        "## Execution provenance",
+        "",
+        f"- Provider: kind={_label(provider['kind'])}, name={_label(provider['name'])}, "
+        f"model={_label(provider['model'])}, label={_label(provider['label'])}, "
+        f"simulated={provider['simulated']}, "
+        f"generation_execution_source={_label(gen_exec_source)}.",
+    ]
+    if embedding is not None:
+        lines.append(
+            f"- Embedding: kind={_label(embedding['kind'])}, "
+            f"requested={_label(embedding['requested_model'])}, "
+            f"resolved={_opt_label(embedding['resolved_model'])}, "
+            f"fixture={embedding['fixture']}, simulated={embedding['simulated']}, "
+            f"embedding_execution_source={_label(emb_exec_source)}."
+        )
+    gen_orig_id = _opt_label(orig_pricing["generation_pricing_id"])
+    emb_orig_id = _opt_label(orig_pricing["embedding_pricing_id"])
+    lines += [
+        f"- Original pricing provenance (non-additive reference only): "
+        f"generation_pricing_id={gen_orig_id}, "
+        f"embedding_pricing_id={emb_orig_id}, "
+        f"any_saved_cost_present={orig_pricing['any_saved_cost_present']}. "
+        "Saved result cost records are never added to derived economics.",
+        "- Measurement disclosure: attempt_is_local — attempted requests do not confirm provider "
+        "processing or billing; offline fixtures reflect synthetic or test execution only; "
+        "lexical evaluation is not semantic accuracy.",
+        "",
+        "## Strategy and route summaries",
+        "",
+    ]
+
+    for summary in map(as_object, as_array(data["summaries"])):
+        route = (
+            f" / route={_label(summary['effective_route'])}"
+            if summary["effective_route"] is not None
+            else ""
+        )
+        lines.append(f"### {_label(summary['strategy_id'])}{route}")
+        lines.append("")
+        pop = as_object(summary["population"])
+        lines.append(
+            f"- Population: configured={pop['configured']}, completed={pop['completed']}, "
+            f"successful={pop['successful_count']}"
+            + (f", no_reached_route={pop['no_reached_route']}" if "no_reached_route" in pop else "")
+            + "."
+        )
+        lines.append(
+            "- Status counts: "
+            + ", ".join(f"{_label(k)}={v}" for k, v in as_object(pop["status_counts"]).items())
+        )
+        lines.append(
+            "- Outcome counts: "
+            + ", ".join(f"{_label(k)}={v}" for k, v in as_object(pop["outcome_counts"]).items())
+        )
+        cfg_cnt = pop["configured"]
+        cmp_cnt = pop["completed"]
+        if isinstance(cfg_cnt, int) and isinstance(cmp_cnt, int) and cmp_cnt < cfg_cnt:
+            noncompleted = cfg_cnt - cmp_cnt
+            lines.append(
+                f"- Noncompleted observations: {noncompleted} of {cfg_cnt} configured "
+                "did not complete and remain reflected in workload population and costs."
+            )
+        if summary["effective_route"] is None:
+            cost_obj = as_object(summary["cost"])
+            cps_obj = as_object(summary["cps"])
+            lines.append(f"- Total cost: {_format_econ_cost(cost_obj)}")
+            lines.append(
+                "- Cost by category: "
+                + "; ".join(
+                    f"{_label(cat)}({_format_econ_cost(as_object(sub))})"
+                    for cat, sub in as_object(cost_obj["by_category"]).items()
+                )
+            )
+            cps_missing = as_array(cps_obj.get("missing_reasons", []))
+            cps_val = _opt_label(cps_obj["value"], "null")
+            cps_num = _opt_label(cps_obj["numerator_cost"], "null")
+            lines.append(
+                f"- CPS: state={_label(cps_obj['state'])}, "
+                f"value={cps_val}, numerator={cps_num}, "
+                f"denominator_successes={cps_obj['denominator_successes']}, "
+                f"reason={_opt_label(cps_obj['reason'])}"
+                + (
+                    ", missing="
+                    + ", ".join(
+                        f"{_label(as_object(m)['reason'])}:{as_object(m)['count']}"
+                        for m in cps_missing
+                    )
+                    if cps_missing
+                    else ""
+                )
+                + "."
+            )
+            if "hybrid_reconciliation" in summary:
+                rec = as_object(summary["hybrid_reconciliation"])
+                unalloc = _format_econ_cost(as_object(rec["unallocated_strategy"]))
+                unreached = _format_econ_cost(as_object(rec["unreached_observations"]))
+                lines.append("- Hybrid reconciliation (disjoint union; no per-route CPS):")
+                lines.append(f"  - unallocated_strategy: {unalloc}")
+                for rname, rcost in as_object(rec["reached_routes"]).items():
+                    lines.append(
+                        f"  - reached_route {_label(rname)}: {_format_econ_cost(as_object(rcost))}"
+                    )
+                lines.append(f"  - unreached_observations: {unreached}")
+        else:
+            var_cost = _format_econ_cost(as_object(summary["variable_cost"]))
+            lines.append(f"- Variable cost (no route CPS): {var_cost}")
+        lines.append("")
+
+    lines += [
+        "## Ledger components",
+        "",
+        "| Strategy | Question | Scope | Category | Trigger | Origin | Source | "
+        "Provenance | State | Amount | Known | Reason |",
+        "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
+    ]
+    for entry in map(as_object, as_array(data["ledger"])):
+        cells = [
+            _label(entry["strategy_id"]),
+            _label(entry["question_id"]) if entry["question_id"] is not None else "strategy",
+            _label(entry["scope"]),
+            _label(entry["category"]),
+            _label(entry["trigger"]) if entry["trigger"] is not None else "none",
+            _label(entry["quantity_origin"]) if entry["quantity_origin"] is not None else "none",
+            _label(entry["execution_source"]) if entry["execution_source"] is not None else "none",
+            _label(entry["provenance_kind"]),
+            _label(entry["state"]),
+            _label(entry["amount"]) if entry["amount"] is not None else "null",
+            _label(entry["known_amount"]) if entry["known_amount"] is not None else "null",
+            _label(entry["reason"]) if entry["reason"] is not None else "none",
+        ]
+        lines.append("| " + " | ".join(cells) + " |")
+
+    lines += [
+        "",
+        "## Observations",
+        "",
+        "| Question | Strategy | Route | Status | Outcome | Successful | Cost |",
+        "| --- | --- | --- | --- | --- | --- | --- |",
+    ]
+    for row in map(as_object, as_array(data["rows"])):
+        lines.append(
+            "| "
+            + " | ".join(
+                [
+                    _label(row["question_id"]),
+                    _label(row["strategy_id"]),
+                    _label(row["effective_route"])
+                    if row["effective_route"] is not None
+                    else "none",
+                    _label(row["status"]),
+                    _label(row["outcome"]),
+                    _label(row["successful"]),
+                    _format_econ_cost(as_object(row["cost"])),
+                ]
+            )
+            + " |"
+        )
+
+    lines += ["", "## Limitations", ""]
+    lines.extend("- " + _label(item) for item in as_array(data["limitations"]))
+    lines.append("")
     return "\n".join(lines)

@@ -7,8 +7,15 @@ from pathlib import Path
 from .dataset import Dataset, QuestionAnnotation
 from .evaluation import answer_evaluation, evaluate
 from .jsonio import (
+    MAX_ECONOMIC_ID_CHARS,
+    MAX_JSON_DEPTH,
+    MAX_LEDGER_ENTRIES,
+    EconomicsError,
     EvaluationError,
     Json,
+    _check_economic_id,
+    _check_projected_ledger_count,
+    _loads_bounded_economics_json,
     as_array,
     as_number,
     as_object,
@@ -423,92 +430,134 @@ def _check_original_evidence(
             _require(delivered == _count(as_object(expected[name])["delivered_count"]))
 
 
+def _read_replay_with_data(
+    raw: bytes,
+    dataset: Dataset,
+    *,
+    economics_mode: bool = False,
+    max_depth: int = MAX_JSON_DEPTH,
+    max_entries: int = MAX_LEDGER_ENTRIES,
+    max_id_chars: int = MAX_ECONOMIC_ID_CHARS,
+) -> tuple[ReplaySource, dict[str, Json]]:
+    try:
+        if economics_mode:
+            data = as_object(_loads_bounded_economics_json(raw, "source", max_depth=max_depth))
+        else:
+            data = as_object(bounded_json(raw.decode("utf-8")))
+        _validate_result(data)
+        schema = as_string(data["schema"])
+        manifest = dataset.manifest.to_dict()
+        identity = DatasetIdentity.from_dataset(dataset)
+        original_dataset = as_object(data["dataset"])
+        binding = identity.to_dict() | {
+            "license": manifest["license"],
+            "language": manifest["language"],
+        }
+        _require(all(original_dataset.get(k) == v for k, v in binding.items()))
+        questions = [q.id for q in dataset.questions]
+        if schema != "contextra.result/1":
+            _require(original_dataset["question_ids"] == questions)
+        if schema == HYBRID_SCHEMA:
+            _require(original_dataset["document_count"] == len(dataset.corpus))
+            _require(
+                original_dataset["document_order_sha256"]
+                == fingerprint([d.id for d in dataset.corpus])
+            )
+        experiment = as_object(data["experiment"])
+        methods = dict(METHODS)
+        if manifest["schema_version"] == 2:
+            methods["evidence_coverage"] = "doc-passage-v1"
+        if schema == HYBRID_SCHEMA:
+            methods["hybrid_routing"] = HYBRID_POLICY
+        _require(experiment["methods"] == methods)
+        config = as_object(experiment["effective_config"])
+        strategies = tuple(
+            as_string(x) for x in as_array(as_object(config["strategies"])["enabled"])
+        )
+        _require(bool(strategies) and len(set(strategies)) == len(strategies))
+        run = as_object(data["run"])
+        raw_observations = as_array(data["observations"])
+        raw_evaluations = as_array(data["evaluation"])
+        if economics_mode:
+            _check_projected_ledger_count(
+                len(strategies), len(questions), max_entries=max_entries, stage="source"
+            )
+            if len(raw_observations) > max_entries or len(raw_evaluations) > max_entries:
+                raise EconomicsError("source: workload exceeds entry limit")
+            _check_economic_id(identity.dataset_id, "source", max_chars=max_id_chars)
+            _check_economic_id(identity.version, "source", max_chars=max_id_chars)
+            _check_economic_id(run["run_id"], "source", max_chars=max_id_chars)
+            for strategy_id in strategies:
+                _check_economic_id(strategy_id, "source", max_chars=max_id_chars)
+            for question_id in questions:
+                _check_economic_id(question_id, "source", max_chars=max_id_chars)
+        keys = [(q, s) for q in questions for s in strategies]
+        rows = {_key(row): row for row in map(as_object, raw_observations)}
+        scores = {_key(row): row for row in map(as_object, raw_evaluations)}
+        _require(set(keys) == rows.keys() == scores.keys())
+        descriptions = tuple(map(as_object, as_array(experiment["strategy_descriptions"])))
+        _require(len(descriptions) == len(strategies))
+        by_strategy = dict(zip(strategies, descriptions, strict=True))
+        documents = {d.id: d.text for d in dataset.corpus}
+        question_text = {q.id: q.text for q in dataset.questions}
+        retain_text = as_object(data["retention"])["delivered_context"] == "full_text"
+        annotations = {a.question_id: a for a in dataset.annotations}
+        passages = {p.passage_id: p for p in segment(dataset.corpus)}
+        observations = []
+        for key in keys:
+            row, evaluation = rows[key], scores[key]
+            annotation = annotations[key[0]]
+            status, attempted, answer = _original_answer(row, evaluation, annotation)
+            _check_original_budget(row, config)
+            route = None
+            if key[1] == "hybrid":
+                routing = as_object(row["routing"])
+                if routing["state"] == "selected":
+                    route = as_string(routing["route"])
+            ranking, ranking_reason, delivery = _trace_facts(
+                row,
+                key[1],
+                route,
+                by_strategy[key[1]],
+                config,
+                question_text[key[0]],
+                documents,
+                passages,
+                retain_text,
+            )
+            observation = ReplayObservation(
+                key,
+                status,
+                attempted,
+                answer,
+                annotation,
+                route,
+                as_string(evaluation["outcome"]),
+                ranking,
+                ranking_reason,
+                delivery,
+            )
+            _check_original_evidence(observation, evaluation, documents, passages)
+            observations.append(observation)
+        source = SourceIdentity(
+            schema,
+            as_string(run["run_id"]),
+            hashlib.sha256(raw).hexdigest(),
+            as_string(data["deterministic_content_sha256"]),
+        )
+        return ReplaySource(source, identity, strategies, tuple(observations), passages), data
+    except EconomicsError:
+        if economics_mode:
+            raise
+        raise
+    except (ValueError, KeyError, TypeError, IndexError, RecursionError, OverflowError):
+        if economics_mode:
+            raise EconomicsError("source: invalid or inconsistent result") from None
+        raise
+
+
 def _read_replay(raw: bytes, dataset: Dataset) -> ReplaySource:
-    data = as_object(bounded_json(raw.decode("utf-8")))
-    _validate_result(data)
-    schema = as_string(data["schema"])
-    manifest = dataset.manifest.to_dict()
-    identity = DatasetIdentity.from_dataset(dataset)
-    original_dataset = as_object(data["dataset"])
-    binding = identity.to_dict() | {
-        "license": manifest["license"],
-        "language": manifest["language"],
-    }
-    _require(all(original_dataset.get(k) == v for k, v in binding.items()))
-    questions = [q.id for q in dataset.questions]
-    if schema != "contextra.result/1":
-        _require(original_dataset["question_ids"] == questions)
-    if schema == HYBRID_SCHEMA:
-        _require(original_dataset["document_count"] == len(dataset.corpus))
-        _require(
-            original_dataset["document_order_sha256"] == fingerprint([d.id for d in dataset.corpus])
-        )
-    experiment = as_object(data["experiment"])
-    methods = dict(METHODS)
-    if manifest["schema_version"] == 2:
-        methods["evidence_coverage"] = "doc-passage-v1"
-    if schema == HYBRID_SCHEMA:
-        methods["hybrid_routing"] = HYBRID_POLICY
-    _require(experiment["methods"] == methods)
-    config = as_object(experiment["effective_config"])
-    strategies = tuple(as_string(x) for x in as_array(as_object(config["strategies"])["enabled"]))
-    _require(bool(strategies) and len(set(strategies)) == len(strategies))
-    keys = [(q, s) for q in questions for s in strategies]
-    rows = {_key(row): row for row in map(as_object, as_array(data["observations"]))}
-    scores = {_key(row): row for row in map(as_object, as_array(data["evaluation"]))}
-    _require(set(keys) == rows.keys() == scores.keys())
-    descriptions = tuple(map(as_object, as_array(experiment["strategy_descriptions"])))
-    _require(len(descriptions) == len(strategies))
-    by_strategy = dict(zip(strategies, descriptions, strict=True))
-    documents = {d.id: d.text for d in dataset.corpus}
-    question_text = {q.id: q.text for q in dataset.questions}
-    retain_text = as_object(data["retention"])["delivered_context"] == "full_text"
-    annotations = {a.question_id: a for a in dataset.annotations}
-    passages = {p.passage_id: p for p in segment(dataset.corpus)}
-    observations = []
-    for key in keys:
-        row, evaluation = rows[key], scores[key]
-        annotation = annotations[key[0]]
-        status, attempted, answer = _original_answer(row, evaluation, annotation)
-        _check_original_budget(row, config)
-        route = None
-        if key[1] == "hybrid":
-            routing = as_object(row["routing"])
-            if routing["state"] == "selected":
-                route = as_string(routing["route"])
-        ranking, ranking_reason, delivery = _trace_facts(
-            row,
-            key[1],
-            route,
-            by_strategy[key[1]],
-            config,
-            question_text[key[0]],
-            documents,
-            passages,
-            retain_text,
-        )
-        observation = ReplayObservation(
-            key,
-            status,
-            attempted,
-            answer,
-            annotation,
-            route,
-            as_string(evaluation["outcome"]),
-            ranking,
-            ranking_reason,
-            delivery,
-        )
-        _check_original_evidence(observation, evaluation, documents, passages)
-        observations.append(observation)
-    run = as_object(data["run"])
-    source = SourceIdentity(
-        schema,
-        as_string(run["run_id"]),
-        hashlib.sha256(raw).hexdigest(),
-        as_string(data["deterministic_content_sha256"]),
-    )
-    return ReplaySource(source, identity, strategies, tuple(observations), passages)
+    return _read_replay_with_data(raw, dataset)[0]
 
 
 def read_replay_source(path: str | Path, dataset: Dataset) -> ReplaySource:

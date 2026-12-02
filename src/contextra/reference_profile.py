@@ -4,10 +4,18 @@ from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
 
-from .dataset import Dataset, normalize
+from .dataset import Dataset, DatasetError, normalize
 from .jsonio import (
+    MAX_ECONOMIC_ID_CHARS,
+    MAX_JSON_DEPTH,
+    MAX_LEDGER_ENTRIES,
+    MAX_PROFILE_BYTES,
+    EconomicsError,
     EvaluationError,
     Json,
+    _check_economic_id,
+    _loads_bounded_economics_json,
+    _read_bounded_bytes,
     as_array,
     as_object,
     canonical,
@@ -166,3 +174,75 @@ def validate_profile(profile: ReferenceProfile, dataset: Dataset) -> None:
             raise ValueError("inconsistent profile")
     except (ValueError, KeyError, TypeError, AttributeError, RecursionError, OverflowError):
         raise EvaluationError("profile: invalid input") from None
+
+
+def _load_bounded_reference_profile(
+    path: str | Path,
+    *,
+    dataset: Dataset,
+    max_bytes: int = MAX_PROFILE_BYTES,
+    max_depth: int = MAX_JSON_DEPTH,
+    max_questions: int = MAX_LEDGER_ENTRIES,
+    max_components: int = MAX_LEDGER_ENTRIES,
+    max_id_chars: int = MAX_ECONOMIC_ID_CHARS,
+) -> ReferenceProfile:
+    raw = _read_bounded_bytes(path, "profile", max_bytes, error_cls=EconomicsError)
+    parsed = _loads_bounded_economics_json(
+        raw,
+        "profile",
+        max_depth=max_depth,
+        max_array_len=max(max_questions, max_components),
+    )
+    try:
+        obj = as_object(parsed)
+        questions_arr = as_array(obj["questions"])
+        if len(questions_arr) > max_questions:
+            raise EconomicsError("profile: invalid input")
+        total_components = 0
+        for item in questions_arr:
+            comps = as_array(as_object(item)["components"])
+            total_components += len(comps)
+            if total_components > max_components:
+                raise EconomicsError("profile: invalid input")
+        dataset.validate()
+        profile = _parse_profile(obj, dataset)
+    except EconomicsError:
+        raise
+    except (DatasetError, ValueError, KeyError, TypeError, RecursionError, OverflowError):
+        raise EconomicsError("profile: invalid input") from None
+    _check_economic_id(profile.profile_id, "profile", max_chars=max_id_chars)
+    return profile
+
+
+def _validate_economics_profile(
+    profile: ReferenceProfile,
+    dataset: Dataset,
+    *,
+    max_bytes: int = MAX_PROFILE_BYTES,
+    max_depth: int = MAX_JSON_DEPTH,
+    max_questions: int = MAX_LEDGER_ENTRIES,
+    max_components: int = MAX_LEDGER_ENTRIES,
+    max_id_chars: int = MAX_ECONOMIC_ID_CHARS,
+) -> None:
+    if type(profile) is not ReferenceProfile or not isinstance(
+        getattr(profile, "_snapshot", None), str
+    ):
+        raise EconomicsError("profile: invalid input")
+    try:
+        validate_profile(profile, dataset)
+    except (EvaluationError, DatasetError, ValueError, TypeError, AttributeError):
+        raise EconomicsError("profile: invalid input") from None
+    if len(profile.questions) > max_questions:
+        raise EconomicsError("profile: invalid input")
+    if sum(len(q.components) for q in profile.questions) > max_components:
+        raise EconomicsError("profile: invalid input")
+    _check_economic_id(profile.profile_id, "profile", max_chars=max_id_chars)
+    snap_bytes = profile._snapshot.encode("utf-8")
+    if len(snap_bytes) > max_bytes:
+        raise EconomicsError("profile: input exceeds byte limit")
+    _loads_bounded_economics_json(
+        snap_bytes,
+        "profile",
+        max_depth=max_depth,
+        max_array_len=max(max_questions, max_components),
+    )
