@@ -2,13 +2,25 @@
 
 import re
 import unicodedata
+from collections.abc import Mapping
 from dataclasses import dataclass
 from importlib.resources import as_file, files
 from pathlib import Path
 
 from .jsonio import (
+    MAX_DATASET_JSONL_BYTES,
+    MAX_DATASET_MANIFEST_BYTES,
+    MAX_ECONOMIC_ID_CHARS,
+    MAX_JSON_DEPTH,
+    MAX_LEDGER_ENTRIES,
     ContextraError,
+    EconomicsError,
     Json,
+    _check_canonical_budget,
+    _check_economic_id,
+    _loads_bounded_economics_json,
+    _read_bounded_bytes,
+    _validate_json_tree,
     as_array,
     as_object,
     as_string,
@@ -229,53 +241,54 @@ def _read_records(path: Path) -> list[dict[str, Json]]:
     return records
 
 
-def load_dataset(path: str | Path) -> Dataset:
-    root = Path(path).resolve()
-    try:
-        manifest_path = (root / "manifest.json").resolve()
-        if not manifest_path.is_relative_to(root):
-            raise ValueError("manifest escapes dataset directory")
-        manifest = as_object(loads(manifest_path.read_text(encoding="utf-8")))
-        fields(
-            manifest,
-            {
-                "schema_version",
-                "dataset_id",
-                "version",
-                "title",
-                "description",
-                "license",
-                "provenance",
-                "language",
-                "files",
-            },
-        )
-        schema = manifest["schema_version"]
-        if type(schema) is not int or schema not in (1, 2):
-            raise ValueError("unsupported schema_version")
-        for key in manifest.keys() - {"schema_version", "files"}:
-            nonempty(manifest[key])
-        file_map = as_object(manifest["files"])
-        fields(file_map, {"documents", "questions", "annotations"})
-        paths = {}
-        for key, name in file_map.items():
-            name = nonempty(name)
-            if re.search(r"[/\\]", name) or ".." in name or Path(name).is_absolute():
-                raise ValueError("file must be a plain relative filename")
-            resolved = (root / name).resolve()
-            if not resolved.is_relative_to(root):
-                raise ValueError("file escapes dataset directory")
-            paths[key] = resolved
-    except (OSError, UnicodeError, ValueError, RuntimeError) as error:
-        raise DatasetError(f"manifest.json: {error}") from error
-    documents = []
-    questions = []
-    annotations = []
+def _parse_manifest_object(manifest: dict[str, Json], root: Path) -> dict[str, Path]:
+    fields(
+        manifest,
+        {
+            "schema_version",
+            "dataset_id",
+            "version",
+            "title",
+            "description",
+            "license",
+            "provenance",
+            "language",
+            "files",
+        },
+    )
+    schema = manifest["schema_version"]
+    if type(schema) is not int or schema not in (1, 2):
+        raise ValueError("unsupported schema_version")
+    for key in manifest.keys() - {"schema_version", "files"}:
+        nonempty(manifest[key])
+    file_map = as_object(manifest["files"])
+    fields(file_map, {"documents", "questions", "annotations"})
+    paths: dict[str, Path] = {}
+    for key, name in file_map.items():
+        name = nonempty(name)
+        if re.search(r"[/\\]", name) or ".." in name or Path(name).is_absolute():
+            raise ValueError("file must be a plain relative filename")
+        resolved = (root / name).resolve()
+        if not resolved.is_relative_to(root):
+            raise ValueError("file escapes dataset directory")
+        paths[key] = resolved
+    return paths
+
+
+def _build_dataset_from_records(
+    manifest: dict[str, Json],
+    paths: dict[str, Path],
+    records_by_kind: Mapping[str, list[dict[str, Json]]],
+) -> Dataset:
+    schema = manifest["schema_version"]
+    documents: list[Document] = []
+    questions: list[ExecutionQuestion] = []
+    annotations: list[QuestionAnnotation] = []
     document_ids: set[str] = set()
     question_ids: set[str] = set()
     annotation_ids: set[str] = set()
     for kind, data_path in paths.items():
-        for line, record in enumerate(_read_records(data_path), 1):
+        for line, record in enumerate(records_by_kind[kind], 1):
             try:
                 if kind == "documents":
                     fields(record, {"id", "text"}, {"title", "metadata"})
@@ -360,8 +373,169 @@ def load_dataset(path: str | Path) -> Dataset:
         raise DatasetError(f"documents.jsonl/questions.jsonl/annotations.jsonl: {error}") from error
 
 
+def load_dataset(path: str | Path) -> Dataset:
+    root = Path(path).resolve()
+    try:
+        manifest_path = (root / "manifest.json").resolve()
+        if not manifest_path.is_relative_to(root):
+            raise ValueError("manifest escapes dataset directory")
+        manifest = as_object(loads(manifest_path.read_text(encoding="utf-8")))
+        paths = _parse_manifest_object(manifest, root)
+    except (OSError, UnicodeError, ValueError, RuntimeError) as error:
+        raise DatasetError(f"manifest.json: {error}") from error
+    records_by_kind = {kind: _read_records(data_path) for kind, data_path in paths.items()}
+    return _build_dataset_from_records(manifest, paths, records_by_kind)
+
+
 def load_builtin_dataset(name: str = "reference-v1") -> Dataset:
     if name not in BUILTIN_DATASETS:
         raise DatasetError("unknown builtin dataset; available: " + ", ".join(BUILTIN_DATASETS))
     with as_file(files("contextra").joinpath("data", name)) as path:
         return load_dataset(path)
+
+
+def _read_bounded_dataset(
+    path: str | Path,
+    *,
+    max_manifest_bytes: int = MAX_DATASET_MANIFEST_BYTES,
+    max_jsonl_bytes: int = MAX_DATASET_JSONL_BYTES,
+    max_depth: int = MAX_JSON_DEPTH,
+    max_records: int = MAX_LEDGER_ENTRIES,
+    max_id_chars: int = MAX_ECONOMIC_ID_CHARS,
+) -> Dataset:
+    try:
+        root = Path(path).resolve()
+        manifest_path = (root / "manifest.json").resolve()
+        if not manifest_path.is_relative_to(root):
+            raise EconomicsError("dataset: invalid input")
+    except EconomicsError:
+        raise
+    except (OSError, RuntimeError, ValueError):
+        raise EconomicsError("dataset: cannot read input") from None
+    manifest_raw = _read_bounded_bytes(
+        manifest_path, "dataset", max_manifest_bytes, error_cls=EconomicsError
+    )
+    manifest_json = _loads_bounded_economics_json(manifest_raw, "dataset", max_depth=max_depth)
+    try:
+        manifest = as_object(manifest_json)
+        paths = _parse_manifest_object(manifest, root)
+    except (ValueError, RuntimeError):
+        raise EconomicsError("dataset: invalid input") from None
+    _check_economic_id(manifest["dataset_id"], "dataset", max_chars=max_id_chars)
+    _check_economic_id(manifest["version"], "dataset", max_chars=max_id_chars)
+
+    remaining = max_jsonl_bytes
+    records_by_kind: dict[str, list[dict[str, Json]]] = {}
+    for kind in ("documents", "questions", "annotations"):
+        data_path = paths[kind]
+        raw = _read_bounded_bytes(data_path, "dataset", remaining, error_cls=EconomicsError)
+        remaining -= len(raw)
+        try:
+            lines = raw.decode("utf-8").splitlines()
+        except UnicodeDecodeError:
+            raise EconomicsError("dataset: invalid input") from None
+        if not lines or len(lines) > max_records:
+            raise EconomicsError("dataset: invalid input")
+        kind_records: list[dict[str, Json]] = []
+        for line_text in lines:
+            parsed = _loads_bounded_economics_json(
+                line_text.encode("utf-8"), "dataset", max_depth=max_depth
+            )
+            try:
+                kind_records.append(as_object(parsed))
+            except ValueError:
+                raise EconomicsError("dataset: invalid input") from None
+        records_by_kind[kind] = kind_records
+
+    try:
+        dataset = _build_dataset_from_records(manifest, paths, records_by_kind)
+    except (DatasetError, ValueError):
+        raise EconomicsError("dataset: invalid input") from None
+    for question in dataset.questions:
+        _check_economic_id(question.id, "dataset", max_chars=max_id_chars)
+    return dataset
+
+
+def _read_bounded_builtin_dataset(
+    name: str = "reference-v1",
+    *,
+    max_manifest_bytes: int = MAX_DATASET_MANIFEST_BYTES,
+    max_jsonl_bytes: int = MAX_DATASET_JSONL_BYTES,
+    max_depth: int = MAX_JSON_DEPTH,
+    max_records: int = MAX_LEDGER_ENTRIES,
+    max_id_chars: int = MAX_ECONOMIC_ID_CHARS,
+) -> Dataset:
+    if name not in BUILTIN_DATASETS:
+        raise EconomicsError("dataset: unknown builtin dataset")
+    with as_file(files("contextra").joinpath("data", name)) as path:
+        return _read_bounded_dataset(
+            path,
+            max_manifest_bytes=max_manifest_bytes,
+            max_jsonl_bytes=max_jsonl_bytes,
+            max_depth=max_depth,
+            max_records=max_records,
+            max_id_chars=max_id_chars,
+        )
+
+
+def _validate_economics_dataset(
+    dataset: Dataset,
+    *,
+    max_manifest_bytes: int = MAX_DATASET_MANIFEST_BYTES,
+    max_jsonl_bytes: int = MAX_DATASET_JSONL_BYTES,
+    max_depth: int = MAX_JSON_DEPTH,
+    max_records: int = MAX_LEDGER_ENTRIES,
+    max_id_chars: int = MAX_ECONOMIC_ID_CHARS,
+) -> None:
+    if type(dataset) is not Dataset:
+        raise EconomicsError("dataset: expected a Dataset")
+    try:
+        dataset.validate()
+        manifest = dataset.manifest.to_dict()
+    except (DatasetError, ValueError, TypeError, AttributeError):
+        raise EconomicsError("dataset: invalid input") from None
+    if (
+        len(dataset.corpus) > max_records
+        or len(dataset.questions) > max_records
+        or len(dataset.annotations) > max_records
+    ):
+        raise EconomicsError("dataset: invalid input")
+    _check_canonical_budget(
+        manifest,
+        "dataset",
+        max_bytes=max_manifest_bytes,
+        max_depth=max_depth,
+        include_lf=True,
+    )
+    _check_economic_id(manifest.get("dataset_id"), "dataset", max_chars=max_id_chars)
+    _check_economic_id(manifest.get("version"), "dataset", max_chars=max_id_chars)
+    remaining = max_jsonl_bytes
+    for doc in dataset.corpus:
+        try:
+            doc_obj = as_object(doc.to_dict())
+            _validate_json_tree(doc_obj, max_depth=max_depth)
+        except ValueError:
+            raise EconomicsError("dataset: invalid input") from None
+        encoded = _check_canonical_budget(
+            doc_obj, "dataset", max_bytes=remaining, max_depth=max_depth, include_lf=True
+        )
+        remaining -= len(encoded)
+    for question in dataset.questions:
+        _check_economic_id(question.id, "dataset", max_chars=max_id_chars)
+        encoded = _check_canonical_budget(
+            {"id": question.id, "text": question.text},
+            "dataset",
+            max_bytes=remaining,
+            max_depth=max_depth,
+            include_lf=True,
+        )
+        remaining -= len(encoded)
+    for annotation in dataset.annotations:
+        encoded = _check_canonical_budget(
+            annotation.to_dict(),
+            "dataset",
+            max_bytes=remaining,
+            max_depth=max_depth,
+            include_lf=True,
+        )
+        remaining -= len(encoded)

@@ -6,8 +6,24 @@ from pathlib import Path
 
 from .dataset import Dataset
 from .expanded_metrics import component_measure, retrieval_and_delivery, summarize
-from .jsonio import EvaluationError, Json, as_object, canonical, evaluation_json, fingerprint, loads
-from .reference_profile import ReferenceProfile, validate_profile
+from .jsonio import (
+    MAX_ECONOMIC_ID_CHARS,
+    MAX_EVALUATION_BYTES,
+    MAX_JSON_DEPTH,
+    MAX_LEDGER_ENTRIES,
+    EconomicsError,
+    EvaluationError,
+    Json,
+    _check_economic_id,
+    _loads_bounded_economics_json,
+    as_array,
+    as_object,
+    canonical,
+    evaluation_json,
+    fingerprint,
+    loads,
+)
+from .reference_profile import DatasetIdentity, ReferenceProfile, validate_profile
 from .replay_source import ReplaySource, read_replay_source
 
 
@@ -83,15 +99,17 @@ def _snapshot(artifact: EvaluationArtifact) -> str:
     return artifact._snapshot
 
 
-def evaluate_result(
-    source: str | Path,
-    *,
+def _evaluate_replay(
+    replay: ReplaySource,
     dataset: Dataset,
     profile: ReferenceProfile,
     evaluator: str,
 ) -> EvaluationArtifact:
-    """Derive expanded evaluation from an exact saved result and original dataset."""
-    replay = _verified_inputs(source, dataset, profile, evaluator)
+    if evaluator != "eval-v2":
+        raise EvaluationError("evaluation: unsupported evaluator")
+    validate_profile(profile, dataset)
+    if replay.dataset != DatasetIdentity.from_dataset(dataset):
+        raise EvaluationError("source: invalid or inconsistent result")
     rows = _answer_rows(replay, profile)
     documents = {doc.id: doc.text for doc in dataset.corpus}
     for row, obs in zip(rows, replay.observations, strict=True):
@@ -119,6 +137,77 @@ def evaluate_result(
     return artifact
 
 
+def _validate_evaluation_payload(
+    candidate: Json,
+    replay: ReplaySource,
+    dataset: Dataset,
+    profile: ReferenceProfile,
+    evaluator: str,
+) -> EvaluationArtifact:
+    if not isinstance(candidate, dict) or candidate.get("schema") != _SCHEMA:
+        raise EvaluationError("artifact: unsupported schema or invalid input")
+    digest = candidate.get("content_sha256")
+    if digest != fingerprint({k: v for k, v in candidate.items() if k != "content_sha256"}):
+        raise EvaluationError("artifact: content fingerprint mismatch")
+    expected = _evaluate_replay(replay, dataset, profile, evaluator)
+    if canonical(candidate) != _snapshot(expected):
+        raise EvaluationError("artifact: contradicts bound evaluation inputs")
+    return expected
+
+
+def _validate_bounded_evaluation_artifact(
+    artifact: EvaluationArtifact,
+    *,
+    max_bytes: int = MAX_EVALUATION_BYTES,
+    max_depth: int = MAX_JSON_DEPTH,
+    max_rows: int = MAX_LEDGER_ENTRIES,
+    max_id_chars: int = MAX_ECONOMIC_ID_CHARS,
+) -> dict[str, Json]:
+    if type(artifact) is not EvaluationArtifact or not isinstance(
+        getattr(artifact, "_snapshot", None), str
+    ):
+        raise EconomicsError("evaluation: expected a validated artifact")
+    raw = artifact._snapshot.encode("utf-8")
+    if len(raw) > max_bytes:
+        raise EconomicsError("evaluation: input exceeds byte limit")
+    data = as_object(
+        _loads_bounded_economics_json(
+            raw, "evaluation", max_depth=max_depth, max_array_len=max_rows
+        )
+    )
+    if data.get("schema") != _SCHEMA:
+        raise EconomicsError("evaluation: invalid input")
+    try:
+        rows = as_array(data["rows"])
+        summaries = as_array(data["summaries"])
+        if len(rows) > max_rows or len(summaries) > max_rows:
+            raise EconomicsError("evaluation: invalid input")
+        source_obj = as_object(data["source"])
+        dataset_obj = as_object(data["dataset"])
+        profile_obj = as_object(data["profile"])
+        _check_economic_id(source_obj["run_id"], "evaluation", max_chars=max_id_chars)
+        _check_economic_id(dataset_obj["dataset_id"], "evaluation", max_chars=max_id_chars)
+        _check_economic_id(dataset_obj["version"], "evaluation", max_chars=max_id_chars)
+        _check_economic_id(profile_obj["profile_id"], "evaluation", max_chars=max_id_chars)
+    except EconomicsError:
+        raise
+    except (ValueError, KeyError, TypeError):
+        raise EconomicsError("evaluation: invalid input") from None
+    return data
+
+
+def evaluate_result(
+    source: str | Path,
+    *,
+    dataset: Dataset,
+    profile: ReferenceProfile,
+    evaluator: str,
+) -> EvaluationArtifact:
+    """Derive expanded evaluation from an exact saved result and original dataset."""
+    replay = _verified_inputs(source, dataset, profile, evaluator)
+    return _evaluate_replay(replay, dataset, profile, evaluator)
+
+
 def load_evaluation(
     path: str | Path,
     *,
@@ -134,10 +223,8 @@ def load_evaluation(
     digest = candidate.get("content_sha256")
     if digest != fingerprint({k: v for k, v in candidate.items() if k != "content_sha256"}):
         raise EvaluationError("artifact: content fingerprint mismatch")
-    expected = evaluate_result(source, dataset=dataset, profile=profile, evaluator=evaluator)
-    if canonical(candidate) != _snapshot(expected):
-        raise EvaluationError("artifact: contradicts bound evaluation inputs")
-    return expected
+    replay = _verified_inputs(source, dataset, profile, evaluator)
+    return _validate_evaluation_payload(candidate, replay, dataset, profile, evaluator)
 
 
 _REPORT = "evaluation.md"

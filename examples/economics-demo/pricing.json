@@ -1,0 +1,28 @@
+{
+  "schema": "contextra.pricing/1",
+  "pricing_id": "economics-demo-usd",
+  "version": "1.0.0",
+  "currency": "USD",
+  "basis_kind": "uniform_hypothetical",
+  "basis_description": "Illustrative uniform hypothetical rates in USD for offline demonstration on examples/evaluation-demo and m1-offline-v1; not provider billing.",
+  "excluded_categories": [
+    "corpus_embeddings",
+    "declared_infrastructure",
+    "fixed_preparation",
+    "query_embeddings"
+  ],
+  "excluded_triggers": [],
+  "token_rates": {
+    "generation_input": {
+      "unit": "per_million_tokens",
+      "state": "known",
+      "rate": "2"
+    },
+    "generation_output": {
+      "unit": "per_million_tokens",
+      "state": "known",
+      "rate": "6"
+    }
+  },
+  "fixed_charges": []
+}
