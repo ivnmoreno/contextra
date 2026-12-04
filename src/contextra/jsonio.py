@@ -261,11 +261,146 @@ def _check_canonical_budget(
     return encoded
 
 
-def _check_utf8_bytes_budget(text: str, stage: str, *, max_bytes: int = MAX_REPORT_BYTES) -> bytes:
+def _check_utf8_bytes_budget(
+    text: str,
+    stage: str,
+    *,
+    max_bytes: int = MAX_REPORT_BYTES,
+    error_cls: type[ContextraError] = EconomicsError,
+) -> bytes:
     try:
         encoded = text.encode("utf-8")
     except UnicodeEncodeError:
-        raise EconomicsError(f"{stage}: invalid output") from None
+        raise error_cls(f"{stage}: invalid output") from None
     if len(encoded) > max_bytes:
-        raise EconomicsError(f"{stage}: output exceeds byte limit")
+        raise error_cls(f"{stage}: output exceeds byte limit")
+    return encoded
+
+
+class ReportingError(ContextraError):
+    """Invalid input, projection, comparison, bundle manifest or publication state."""
+
+
+MAX_REPORTING_SOURCE_BYTES = 536_870_912
+MAX_REPORTING_ARTIFACT_BYTES = 805_306_368
+MAX_PROJECTION_JSON_BYTES = 67_108_864
+MAX_CSV_BYTES = 33_554_432
+MAX_MARKDOWN_BYTES = 16_777_216
+MAX_HTML_BYTES = 33_554_432
+MAX_MANIFEST_BYTES = 1_048_576
+MAX_REPORTING_DEPTH = 24
+MAX_COMPARE_RUNS = 16
+MAX_POPULATION_QUESTIONS = 100_000
+MAX_REPORTING_ROWS = 500_000
+MAX_BUNDLE_FILES = 5
+MAX_CELL_TEXT_CHARS = 4_096
+MAX_PATH_COMPONENT_CHARS = 255
+
+
+def _validate_strict_tree(
+    value: Json,
+    stage: str,
+    *,
+    max_depth: int,
+    max_array_len: int | None,
+    depth: int = 0,
+    error_cls: type[ContextraError] = ReportingError,
+) -> None:
+    if depth > max_depth:
+        raise error_cls(f"{stage}: exceeds JSON depth limit")
+    if value is None or isinstance(value, (bool, int, float)):
+        _validate_json_tree(value, max_depth=max_depth, max_array_len=max_array_len)
+        return
+    if isinstance(value, str):
+        try:
+            value.encode("utf-8")
+        except UnicodeEncodeError:
+            raise error_cls(f"{stage}: invalid UTF-8 surrogate in string") from None
+        return
+    if isinstance(value, list):
+        if max_array_len is not None and len(value) > max_array_len:
+            raise error_cls(f"{stage}: array exceeds entry limit")
+        for item in value:
+            _validate_strict_tree(
+                item,
+                stage,
+                max_depth=max_depth,
+                max_array_len=max_array_len,
+                depth=depth + 1,
+                error_cls=error_cls,
+            )
+        return
+    if isinstance(value, dict):
+        if max_array_len is not None and len(value) > max_array_len:
+            raise error_cls(f"{stage}: object exceeds entry limit")
+        for key, item in value.items():
+            try:
+                key.encode("utf-8")
+            except UnicodeEncodeError:
+                raise error_cls(f"{stage}: invalid UTF-8 surrogate in key") from None
+            _validate_strict_tree(
+                item,
+                stage,
+                max_depth=max_depth,
+                max_array_len=max_array_len,
+                depth=depth + 1,
+                error_cls=error_cls,
+            )
+        return
+    raise error_cls(f"{stage}: unsupported JSON value type")
+
+
+def _loads_bounded_strict_json(
+    raw: bytes,
+    stage: str,
+    *,
+    max_bytes: int = MAX_REPORTING_ARTIFACT_BYTES,
+    max_depth: int = MAX_REPORTING_DEPTH,
+    max_array_len: int | None = None,
+    error_cls: type[ContextraError] = ReportingError,
+) -> Json:
+    if len(raw) > max_bytes:
+        raise error_cls(f"{stage}: input exceeds byte limit")
+    try:
+        text = raw.decode("utf-8", errors="strict")
+    except UnicodeDecodeError:
+        raise error_cls(f"{stage}: invalid UTF-8 encoding") from None
+    try:
+        parsed = loads(text)
+    except ValueError:
+        raise error_cls(f"{stage}: invalid JSON structure") from None
+    _validate_strict_tree(
+        parsed,
+        stage,
+        max_depth=max_depth,
+        max_array_len=max_array_len,
+        error_cls=error_cls,
+    )
+    return parsed
+
+
+def _check_canonical_reporting_budget(
+    value: object,
+    stage: str,
+    *,
+    max_bytes: int,
+    max_depth: int = MAX_REPORTING_DEPTH,
+    max_array_len: int | None = None,
+    include_lf: bool = True,
+) -> bytes:
+    try:
+        _validate_strict_tree(
+            cast(Json, value),
+            stage,
+            max_depth=max_depth,
+            max_array_len=max_array_len,
+            error_cls=ReportingError,
+        )
+        encoded = (canonical(value) + ("\n" if include_lf else "")).encode("utf-8")
+    except ReportingError:
+        raise
+    except (ValueError, TypeError, RecursionError, OverflowError, UnicodeEncodeError):
+        raise ReportingError(f"{stage}: invalid JSON serialization") from None
+    if len(encoded) > max_bytes:
+        raise ReportingError(f"{stage}: serialized output exceeds byte limit")
     return encoded

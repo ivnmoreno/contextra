@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "contextra"
 version = "0.1.0"
-description = "Compare Full Context, lexical RAG, and dense RAG on controlled workloads"
+description = "Compare Full Context, RAG, and Hybrid knowledge-delivery architectures with reproducible evaluation, workload economics, and portable exports"
 readme = "README.md"
 requires-python = ">=3.11"
 license = "Apache-2.0"

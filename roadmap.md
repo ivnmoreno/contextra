@@ -39,8 +39,8 @@ No production infrastructure or advanced verification tool is required before sp
 | M1 | First Full Context versus RAG comparison | M0, approved applicable scientific requirements | First implementation priority |
 | M2 | Provider and dense retrieval extensions | M1 | Planned |
 | M3 | Hybrid knowledge delivery | M1; M2 for dense-based comparisons | Planned |
-| M4 | Expanded evaluation and economics | M1–M3 | Planned |
-| M5 | Reporting and usability | M1, M4 | Planned |
+| M4 | Expanded evaluation and economics | M1–M3 | Complete (offline verification; `eval-v2`, `economics`) |
+| M5 | Reporting and usability | M1, M4 | Complete (offline verification; `inspect`, `compare`, `export`, `verify`) |
 | M6 | Reusable scenario and dataset framework | M1–M5 | Planned |
 | M7 | Multilingual workloads | M2, M6 | Planned |
 | M8 | Code workloads | M2, M6 | Planned |
@@ -127,7 +127,7 @@ The detailed acceptance criteria remain in `intent.md`; this table does not repl
 
 **Scope:** Expand the M1 command surface only as needed; support JSON, CSV, Markdown and HTML exports as appropriate, portable manifests, readable summaries and documented examples. Keep raw observations, units, failure counts, settings and limitations available. Use existing rendering libraries only when justified.
 
-**Acceptance:** Users can reproduce the documented workflow from a clean installation and interpret exported results independently. Exports preserve supported result semantics and do not expose restricted corpus content or credentials by default.
+**Acceptance:** Users can reproduce the documented workflow from a clean installation and interpret exported results independently. Exports preserve supported result semantics and do not expose restricted corpus content or credentials by default. See [docs/getting-started.md](docs/getting-started.md), [docs/cli-reference.md](docs/cli-reference.md), [docs/python-api.md](docs/python-api.md), [docs/schemas-and-metrics.md](docs/schemas-and-metrics.md), and [docs/security-privacy-and-exports.md](docs/security-privacy-and-exports.md).
 
 ### M6 — Reusable scenario and dataset framework
 
