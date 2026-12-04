@@ -342,7 +342,7 @@ Each milestone is a bounded product increment. These milestones guide the separa
 | M2 | Provider and dense retrieval extensions | A real semantic/vector retrieval configuration and additional provider support where justified; comparable experiments |
 | M3 | Hybrid knowledge delivery | Deterministic routing or combination with recorded decisions; compare three strategies |
 | M4 | Expanded evaluation and economics | Additional applicable metrics and workload cost calculations with independently verified formulas |
-| M5 | Reporting and usability | Documented CLI/API, portable JSON/CSV/Markdown/HTML reports as appropriate |
+| M5 | Reporting and usability | Documented CLI/API, portable JSON/CSV/Markdown/HTML reports as appropriate (`docs/cli-reference.md`, `docs/python-api.md`, `docs/schemas-and-metrics.md`, `docs/security-privacy-and-exports.md`) |
 | M6 | Reusable scenario and dataset framework | Discover, validate and run representative scenario definitions; controlled generators and reference suite |
 | M7 | Multilingual workloads | Controlled multilingual and cross-lingual comparisons |
 | M8 | Code workloads | Representative code lookup, understanding and cross-file evidence comparisons |

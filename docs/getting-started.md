@@ -1,0 +1,150 @@
+# Getting Started with Contextra
+
+Contextra is a zero-runtime-dependency (Python 3.11+) benchmarking framework for comparing **Full Context**, **Retrieval-Augmented Generation (RAG)**, and **Hybrid** knowledge-delivery strategies.
+
+## 1. Prerequisites & Installation
+
+Install from a cloned checkout (or a built wheel) inside an isolated virtual environment:
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install .
+```
+
+For contributor tooling (`pytest`, `pytest-cov`, `ruff`, `mypy`, `hypothesis`):
+
+```bash
+python -m pip install -e '.[dev]'
+```
+
+All offline commands work without network access, API keys, or external services. Real-model endpoints (OpenAI-compatible APIs or local Ollama embeddings) remain **strictly opt-in**.
+
+## 2. Offline End-to-End Walkthrough (M1 -> M5)
+
+Use a scratch working directory outside your repo checkout if desired:
+
+```bash
+work=$(mktemp -d)
+```
+
+### Step 1 — Validate the dataset
+
+```bash
+contextra validate-dataset --builtin reference-v1
+contextra validate-dataset --builtin semantic-v1
+contextra validate-dataset examples/evaluation-demo/dataset
+```
+
+### Step 2 — Run an offline benchmark
+
+Run Full Context vs Lexical RAG (`examples/evaluation-demo/config.toml`), Dense RAG (`examples/dense-offline/config.toml`), or Hybrid routing (`examples/hybrid-offline/config.toml`):
+
+```bash
+contextra run examples/evaluation-demo/config.toml --output-dir "$work/runs"
+set -- "$work"/runs/*/result.json
+echo "Saved result: $1"
+```
+
+Every `contextra run` reserves a unique subdirectory under `$work/runs/` and writes `result.json` plus a human-readable `report.md`. You can re-render the legacy M1–M3 summary at any time with:
+
+```bash
+contextra report "$1"
+```
+
+### Step 3 — Evaluate (`eval-v2`) & Derive Workload Economics (M4)
+
+Run compositional component evaluation (`eval-v2`) and attach explicit `contextra.pricing/1` assumptions cleanly offline without touching providers:
+
+```bash
+contextra evaluate "$1" \
+  --evaluator eval-v2 \
+  --reference-profile examples/evaluation-demo/profile.json \
+  --dataset examples/evaluation-demo/dataset \
+  --output-dir "$work/eval-v2"
+
+contextra economics "$1" \
+  --pricing examples/economics-demo/pricing.json \
+  --dataset examples/evaluation-demo/dataset \
+  --evaluator eval-v2 \
+  --reference-profile examples/evaluation-demo/profile.json \
+  --evaluation "$work/eval-v2/evaluation.json" \
+  --output-dir "$work/econ-v2"
+```
+
+### Step 4 — Project, Export Portable 5-File Bundle & Verify (M5)
+
+Inspect a single run at `"recorded_inspection"` tier (no dataset needed) OR at exact `"verified_join"` tier (source-bound against exact original dataset, profile, evaluation, and pricing):
+
+```bash
+# Quick recorded-tier summary (works even on standalone result files without original dataset)
+contextra inspect "$1" --format summary
+
+# Full verified-join inspection as Markdown / CSV / HTML / JSON
+contextra inspect "$1" \
+  --dataset examples/evaluation-demo/dataset \
+  --evaluator eval-v2 \
+  --reference-profile examples/evaluation-demo/profile.json \
+  --evaluation "$work/eval-v2/evaluation.json" \
+  --pricing examples/economics-demo/pricing.json \
+  --format md
+
+# Export exact 5-file portable bundle (report.json, report.csv, report.md, report.html, manifest.json)
+contextra export "$1" \
+  --dataset examples/evaluation-demo/dataset \
+  --evaluator eval-v2 \
+  --reference-profile examples/evaluation-demo/profile.json \
+  --evaluation "$work/eval-v2/evaluation.json" \
+  --pricing examples/economics-demo/pricing.json \
+  --output-dir "$work/proj-bundle"
+
+# Strictly verify bundle integrity, inventory, hashes, and schemas offline
+contextra verify "$work/proj-bundle"
+```
+
+### Step 5 — Compare Runs with Compatibility Checks (M5)
+
+Compare 2 to 16 persisted projections or raw runs, either across runs or across strategies within one run (`--strategy-pair BASE:CAND`):
+
+```bash
+contextra compare \
+  "$work/proj-bundle/report.json" \
+  "$work/proj-bundle/report.json" \
+  --from-projections \
+  --strategy-pair full_context:lexical_rag \
+  --output-dir "$work/cmp-bundle"
+
+contextra verify "$work/cmp-bundle" --format json
+```
+
+## 3. Running Python API Demonstrations
+
+Shipped offline Python demos execute the full workflow programmatically:
+
+```bash
+python examples/offline_demo.py
+python examples/dense_offline_demo.py
+python examples/hybrid_offline_demo.py
+python examples/economics_offline_demo.py
+python examples/reporting_offline_demo.py
+```
+
+Note that standalone `reporting_offline_demo.py` imports `contextra` cleanly when installed outside checkout, while referencing `examples/` relative to the repository root if run directly from checkout.
+
+## 4. Historical Pinned Results vs Verified Joins
+
+Two pinned historical result fixtures ship under `tests/fixtures/results/`:
+
+- `m1-offline-v1.json` (`contextra.result/1`): created on builtin `reference-v1`; supports **both** `recorded_inspection` (`contextra inspect`) and `verified_join` (`--builtin reference-v1`).
+- `m2-offline-v2.json` (`contextra.result/2`): created on a historical external directory dataset no longer present in the repo; succeeds cleanly via `contextra report` and `contextra inspect` at `recorded_inspection`, and explicitly rejects `--builtin` / `--dataset` verified joins with exit code `2` rather than silently guessing or downgrading.
+
+## 5. Opt-In Real Models
+
+Starter TOML configs exist in `examples/real-model/config.toml` and `examples/dense-ollama/config.toml`. Both keep `authorize_external_requests = false` and `authorize_loopback_http = false` by default. Copy a config locally, supply your credential via environment variable (never hardcoded in TOML), set explicit authorization flags, and understand that external model results may be nondeterministic and billed by your provider.
+
+Next reading:
+- [CLI Reference](cli-reference.md)
+- [Python API Reference](python-api.md)
+- [Schemas, Metrics, Evidence Tiers & Compatibility](schemas-and-metrics.md)
+- [Security, Privacy & Portable Exports](security-privacy-and-exports.md)
+- [Troubleshooting](troubleshooting.md)

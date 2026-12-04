@@ -71,9 +71,11 @@
   <a href="#overview">Overview</a> ·
   <a href="#benchmark-strategies">Strategies</a> ·
   <a href="#quick-start">Quick Start</a> ·
+  <a href="docs/getting-started.md">Docs</a> ·
+  <a href="docs/cli-reference.md">CLI</a> ·
+  <a href="docs/python-api.md">Python API</a> ·
   <a href="#architecture">Architecture</a> ·
   <a href="#benchmark-methodology">Methodology</a> ·
-  <a href="#empirical-baseline">Results</a> ·
   <a href="#development-roadmap">Roadmap</a> ·
   <a href="#contributing">Contributing</a>
 </p>
@@ -429,6 +431,24 @@ out/
     └── report.md
 ```
 
+Portable M5 export bundles (`contextra export` / `write_export_bundle`) publish an
+exact, verified 5-file directory:
+
+```text
+bundle/
+├── manifest.json   # contextra.export_bundle/1 inventory & digests
+├── report.json     # contextra.reporting_projection/1 or contextra.comparison/1
+├── report.csv      # Formula-safe typed CSV
+├── report.md       # Context-escaped Markdown summary
+└── report.html     # Static offline CSP HTML5 report with SVG & semantic tables
+```
+
+See [docs/schemas-and-metrics.md](docs/schemas-and-metrics.md) and
+[docs/security-privacy-and-exports.md](docs/security-privacy-and-exports.md)
+for evidence tiers (`recorded_inspection` vs `verified_join`), comparison
+compatibility rules, default canary/identifier isolation, and bundle verification
+scope (`manifest_consistency_only_not_source_authenticity`).
+
 To render a report from a saved result:
 
 ```bash
@@ -444,7 +464,43 @@ command.
 python examples/offline_demo.py
 python examples/dense_offline_demo.py
 python examples/hybrid_offline_demo.py
+python examples/economics_offline_demo.py
+python examples/reporting_offline_demo.py
 ```
+
+### 8. Inspect, compare, export and verify portable bundles (M5)
+
+Inspect any saved result at `"recorded_inspection"` tier without external files, or bind it to its exact dataset, `eval-v2` profile/evaluation, and `pricing` for `"verified_join"` reporting and cross-run comparison:
+
+```bash
+work=$(mktemp -d)
+contextra run examples/evaluation-demo/config.toml --output-dir "$work/runs"
+set -- "$work"/runs/*/result.json
+contextra evaluate "$1" --evaluator eval-v2 \
+  --reference-profile examples/evaluation-demo/profile.json \
+  --dataset examples/evaluation-demo/dataset --output-dir "$work/eval-v2"
+
+contextra inspect "$1" --format summary
+contextra export "$1" \
+  --dataset examples/evaluation-demo/dataset \
+  --evaluator eval-v2 \
+  --reference-profile examples/evaluation-demo/profile.json \
+  --evaluation "$work/eval-v2/evaluation.json" \
+  --pricing examples/economics-demo/pricing.json \
+  --output-dir "$work/proj-bundle"
+
+contextra compare \
+  "$work/proj-bundle/report.json" \
+  "$work/proj-bundle/report.json" \
+  --from-projections \
+  --strategy-pair full_context:lexical_rag \
+  --output-dir "$work/cmp-bundle"
+
+contextra verify "$work/proj-bundle"
+contextra verify "$work/cmp-bundle" --format json
+```
+
+See the full user guide suite in [docs/getting-started.md](docs/getting-started.md), [docs/cli-reference.md](docs/cli-reference.md), [docs/python-api.md](docs/python-api.md), [docs/schemas-and-metrics.md](docs/schemas-and-metrics.md), [docs/security-privacy-and-exports.md](docs/security-privacy-and-exports.md), and [docs/troubleshooting.md](docs/troubleshooting.md).
 
 > [!TIP]
 > Start with the offline demonstration. It verifies dataset loading,
@@ -626,9 +682,7 @@ from pathlib import Path
 
 import contextra
 
-config = contextra.load_config(
-    "examples/offline-demo/config.toml"
-)
+config = contextra.load_config("examples/offline-demo/config.toml")
 
 result = contextra.run_experiment(
     config,
@@ -645,9 +699,7 @@ Experiments can also be executed without immediately persisting their results.
 ```python
 import contextra
 
-config = contextra.load_config(
-    "examples/offline-demo/config.toml"
-)
+config = contextra.load_config("examples/offline-demo/config.toml")
 
 result = contextra.run_experiment(
     config,
@@ -666,6 +718,11 @@ the available in-memory result and relevant reserved or partial paths.
 An already-computed in-memory result can optionally be saved using
 `write_result`.
 
+For M4 evaluation/economics and M5 projection, compatibility-aware comparison,
+safe CSV/Markdown/HTML rendering, and atomic 5-file bundle publication/verification
+(`project_run`, `load_projection`, `compare_runs`, `load_comparison`,
+`write_export_bundle`, `verify_bundle`), see [docs/python-api.md](docs/python-api.md).
+
 ---
 
 ## Command-Line Interface
@@ -679,6 +736,10 @@ Contextra intentionally maintains a small command surface.
 | `contextra report` | Render a report from an existing result |
 | `contextra evaluate` | Evaluate an existing saved result offline under `eval-v2` |
 | `contextra economics` | Derive workload economics (`contextra.economics/1`) from a saved run |
+| `contextra inspect` | Project and inspect a run (`recorded_inspection` or `verified_join`) offline |
+| `contextra compare` | Compare 2–16 runs or projections with metric-level compatibility checks |
+| `contextra export` | Atomically write an exact 5-file portable bundle offline |
+| `contextra verify` | Offline verification of portable bundle inventory, SHA-256 digests, and schemas |
 
 General help:
 
@@ -694,7 +755,17 @@ contextra validate-dataset --help
 contextra run --help
 
 contextra report --help
+
+contextra inspect --help
+
+contextra compare --help
+
+contextra export --help
+
+contextra verify --help
 ```
+
+See [docs/cli-reference.md](docs/cli-reference.md) for all flags and exit codes (`0`, `1`, `2`, `3`, `130`).
 
 ---
 
@@ -1787,6 +1858,24 @@ out/
     └── report.md
 ```
 
+Portable M5 export bundles (`contextra export` / `write_export_bundle`) publish an
+exact, verified 5-file directory:
+
+```text
+bundle/
+├── manifest.json   # contextra.export_bundle/1 inventory & digests
+├── report.json     # contextra.reporting_projection/1 or contextra.comparison/1
+├── report.csv      # Formula-safe typed CSV
+├── report.md       # Context-escaped Markdown summary
+└── report.html     # Static offline CSP HTML5 report with SVG & semantic tables
+```
+
+See [docs/schemas-and-metrics.md](docs/schemas-and-metrics.md) and
+[docs/security-privacy-and-exports.md](docs/security-privacy-and-exports.md)
+for evidence tiers (`recorded_inspection` vs `verified_join`), comparison
+compatibility rules, default canary/identifier isolation, and bundle verification
+scope (`manifest_consistency_only_not_source_authenticity`).
+
 ### JSON Result
 
 The structured result contains information such as:
@@ -2045,13 +2134,31 @@ contextra/
 │       └── ci.yml
 │
 ├── assets/
-│   └── banner.svg
+│   ├── banner.svg
+│   └── tutorials/
+│       ├── contextra-readme-m3.html      # Historical M3 snapshot
+│       └── contextra-tutorial-m3.html    # Historical M3 snapshot
+│
+├── docs/
+│   ├── getting-started.md
+│   ├── cli-reference.md
+│   ├── python-api.md
+│   ├── schemas-and-metrics.md
+│   ├── security-privacy-and-exports.md
+│   └── troubleshooting.md
 │
 ├── examples/
 │   ├── dense-offline/
 │   │   └── config.toml
 │   ├── dense-ollama/
 │   │   └── config.toml
+│   ├── economics-demo/
+│   │   └── pricing.json
+│   ├── evaluation-demo/
+│   │   ├── config.toml
+│   │   ├── dataset/
+│   │   ├── profile.json
+│   │   └── reference-v1-profile.json
 │   ├── failure-demo/
 │   │   └── config.toml
 │   ├── hybrid-offline/
@@ -2061,8 +2168,10 @@ contextra/
 │   ├── real-model/
 │   │   └── config.toml
 │   ├── dense_offline_demo.py
+│   ├── economics_offline_demo.py
 │   ├── hybrid_offline_demo.py
-│   └── offline_demo.py
+│   ├── offline_demo.py
+│   └── reporting_offline_demo.py
 │
 ├── specs/
 │   └── benchmark-scenarios.md
@@ -2078,14 +2187,24 @@ contextra/
 │       ├── cli.py
 │       ├── config.py
 │       ├── dataset.py
+│       ├── economics.py
+│       ├── economics_model.py
 │       ├── embeddings.py
 │       ├── evaluation.py
+│       ├── expanded_metrics.py
 │       ├── jsonio.py
 │       ├── ollama.py
 │       ├── openai_compat.py
 │       ├── passages.py
+│       ├── pricing.py
 │       ├── providers.py
+│       ├── reference_profile.py
+│       ├── replay.py
+│       ├── replay_source.py
 │       ├── report.py
+│       ├── report_export.py
+│       ├── reporting.py
+│       ├── reporting_model.py
 │       ├── results.py
 │       ├── retrieval.py
 │       ├── runner.py
@@ -2094,9 +2213,11 @@ contextra/
 │
 ├── tests/
 │   ├── e2e/
+│   ├── fixtures/
 │   ├── integration/
 │   └── unit/
 │
+├── CHANGELOG.md
 ├── CODE_OF_CONDUCT.md
 ├── CONTRIBUTING.md
 ├── SECURITY.md
@@ -2186,19 +2307,19 @@ python -m pip install -e '.[dev]'
 Check formatting:
 
 ```bash
-ruff format --check src tests examples/offline_demo.py examples/dense_offline_demo.py examples/hybrid_offline_demo.py examples/economics_offline_demo.py
+ruff format --check src tests examples/*.py
 ```
 
 Run linting:
 
 ```bash
-ruff check src tests examples/offline_demo.py examples/dense_offline_demo.py examples/hybrid_offline_demo.py examples/economics_offline_demo.py
+ruff check src tests examples/*.py
 ```
 
 Run strict static type checking:
 
 ```bash
-mypy --strict src tests examples/offline_demo.py examples/dense_offline_demo.py examples/hybrid_offline_demo.py examples/economics_offline_demo.py
+mypy --strict src tests examples/*.py
 ```
 
 Execute the test suite:
@@ -2244,17 +2365,16 @@ flowchart LR
     M2["M2<br/>Dense Retrieval"]
     M3["M3<br/>Hybrid Delivery"]
     M4["M4<br/>Evaluation and Economics"]
-    M5["M5–M13<br/>Capability Expansion"]
+    M5["M5<br/>Reporting and Exports"]
+    M6["M6–M13<br/>Capability Expansion"]
 
-    M0 --> M1 --> M2 --> M3 --> M4 --> M5
+    M0 --> M1 --> M2 --> M3 --> M4 --> M5 --> M6
 
     classDef complete fill:#0F766E,color:#FFFFFF,stroke:#2DD4BF
-    classDef active fill:#1D4ED8,color:#FFFFFF,stroke:#60A5FA
     classDef planned fill:#334155,color:#E2E8F0,stroke:#94A3B8
 
-    class M0,M1,M2 complete
-    class M3 active
-    class M4,M5 planned
+    class M0,M1,M2,M3,M4,M5 complete
+    class M6 planned
 ```
 
 | Milestone | Focus | Status |
@@ -2262,9 +2382,9 @@ flowchart LR
 | M0 | Minimal project foundation | Complete |
 | M1 | First Full Context versus RAG comparison | Complete |
 | M2 | Provider and dense retrieval extensions | Complete |
-| M3 | Hybrid knowledge delivery | Implemented, offline verification |
-| M4 | Expanded evaluation and economics | Expanded evaluation implemented offline; workload economics implemented locally offline |
-| M5 | Reporting and usability | Planned |
+| M3 | Hybrid knowledge delivery | Complete (offline verification) |
+| M4 | Expanded evaluation and economics | Complete (offline verification; `eval-v2`, `workload-economics-v1`) |
+| M5 | Reporting and usability | Complete (offline verification; `inspect`, `compare`, `export`, `verify`) |
 | M6 | Reusable scenario and dataset framework | Planned |
 | M7 | Multilingual workloads | Planned |
 | M8 | Code workloads | Planned |
@@ -2360,8 +2480,12 @@ The completed M1 baseline has several intentionally disclosed limitations:
   There is no persistent cache or vector database.
 - Hybrid has deterministic offline acceptance evidence. Broader workloads
   and live Hybrid measurements remain outside that evidence.
-- Versioned compositional evaluation for `CONTEXTRA-EVAL-001` is deferred
-  to M4. The documented `eval-v1` scoring rule still applies.
+- `eval-v2` compositional evaluation (`contextra evaluate`), retrospective
+  workload economics (`contextra economics`), and M5 projection,
+  compatibility comparison, and portable 5-file bundle exports
+  (`inspect`, `compare`, `export`, `verify`) are implemented offline;
+  statistical significance (`M10`) and broad benchmark suites (`M6+`)
+  remain planned for subsequent milestones.
 
 These limitations are part of the project's documented experimental
 boundary rather than hidden assumptions.

@@ -7140,7 +7140,7 @@ The full scenario registry, general synthetic generation, comprehensive metric c
 | M2 | Provider and dense retrieval extensions; semantic retrieval and comparable lexical baseline. |
 | M3 | Hybrid knowledge delivery with explicit routing/context mechanisms and comparable conditions. |
 | M4 | Expanded evaluation and economics; applicable metrics, evidence, preparation and query costs. |
-| M5 | Reporting and usability; portable, interpretable outputs with provenance. |
+| M5 | Reporting and usability; portable, interpretable outputs with provenance (documented in `docs/schemas-and-metrics.md`, `docs/security-privacy-and-exports.md`, `docs/cli-reference.md`, and `docs/python-api.md`). |
 | M6 | Reusable scenario definitions and instances, classification, discovery, dataset suitability, controlled generation and representative reference suites. |
 | M7 | Multilingual and cross-lingual workloads (REF-004). |
 | M8 | Code workloads (REF-007), with revision, path and evidence provenance. |

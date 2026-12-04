@@ -1,0 +1,76 @@
+# Security, Privacy & Portable Exports
+
+Contextra treats all corpus documents, retrieved passages, questions, provider responses, configurations, and result artifacts as untrusted input.
+
+## 1. Default Portable Bundle Isolation
+
+Default exports (`report.json`, `report.csv`, `report.md`, `report.html`, `manifest.json`) are designed to omit sensitive or evaluator-only raw strings:
+
+- **Isolated / Omitted by Default**:
+  - Raw corpus document text, passage text, document IDs, and passage IDs.
+  - Raw question text, question IDs, expected answers, annotations, categories, and gold quotes.
+  - Generated model answers and system prompts.
+  - Free-form raw provider names, provider labels, model strings, embedding model identifiers, API key env variable names, endpoint URLs, and raw run/dataset/profile/pricing identifiers (`pricing_id`, `basis_description`, `fixed_charges.charge_id`, and `bindings.*.model` are omitted from `pricing_scope`, which retains only non-identifying basis kind, binding status/unused flags, rates, triggers, and normalized assumptions).
+  - Arbitrary raw error diagnostics, secret/Bearer tokens, or untrusted limitation text (`reason_code`, `strategy_differences`, `contextra_version_token`, `currency`, and cost categories normalize strictly against closed allowlists; unrecognized values map to closed redaction markers such as `recorded_reason_redacted`, `recorded_strategy_difference_redacted`, `version_redacted`, `UNK`, and `redacted_category`; `limitations[]` entries must match trusted internal `(code, text)` definitions verbatim).
+  - Local filesystem paths and environment variables. Furthermore, `project_run` reads `source` and file-backed optional artifacts once into private temporary snapshots so concurrent file mutation cannot mix different bytes into verified joins.
+
+## 2. Safe Aliasing & Linkage Digest Disclosure
+
+Portable outputs substitute deterministic, report-local ordinal aliases (`run-001`, `dataset-001`, `q-001`, `model-001`, `provider-001`, `profile-001`, `pricing-001`).
+
+- **`match_digests` Disclosure**: Cross-run comparison uses domain-separated SHA-256 digests (`match_digests`, `question_match_digest`) so runs can be paired structurally without exposing raw identifiers. As disclosed in `limitations[]` (`code="match_digests_linkage_disclosure"`), digests allow equality linkage across reports containing the same hidden identifier and do **not** provide cryptographic anonymization or general DLP against low-entropy secrets.
+
+## 3. Format-Specific Injection Defenses
+
+### CSV (`render_projection_csv` / `render_comparison_csv`)
+
+- **Formula Neutralization**: Text cells beginning with formula triggers (`=`, `+`, `-`, `@`) or leading ASCII whitespace/control characters (`\t`, `\r`, `\n`, space, C0 controls) before/including triggers are prefixed cleanly with a single quote `'`.
+- **Signed Numerics Preserved**: Every non-empty typed numeric CSV slot enforces strict canonical decimal syntax (`_require_decimal_str`), preventing formula triggers from entering numeric columns while keeping signed decimals (such as `"-0.000014"`) unprefixed for spreadsheet tools.
+- **RFC-4180 & Bounds**: Strict UTF-8 CSV quoting, `MAX_CELL_TEXT_CHARS = 4096`, `MAX_REPORTING_ROWS = 500000`, `MAX_CSV_BYTES = 33554432`.
+
+### Markdown (`render_projection_markdown` / `render_comparison_markdown`)
+
+- Context-escaped Markdown cells neutralize pipes (`|`), backticks, angle brackets, underscores/brackets, and line breaks so untrusted input cannot break tables or inject HTML/links.
+- Enforces `MAX_MARKDOWN_BYTES = 16777216`.
+
+### Static Offline Accessible HTML5 (`render_projection_html` / `render_comparison_html`)
+
+- **Strict CSP**: Embedded `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline';">` blocks all inline `<script>`, external CSS/JS/font/image fetches, frames, and network beacons.
+- **Zero JavaScript & Zero Remote URLs**: No `<script>` tags, no `on*=` attributes, no `javascript:` URIs, no third-party CDN assets.
+- **Accessible Charts & Tables**: Inline `<svg aria-hidden="true">` visualizations pair side-by-side with semantic `<th scope="col|row">` HTML tables for screen readers.
+- Enforces `MAX_HTML_BYTES = 33554432`.
+
+## 4. Exclusive POSIX Publication & Verification
+
+### `write_export_bundle` / `contextra export`
+
+1. Validates/renders all 4 content files plus canonical `manifest.json` (`contextra.export_bundle/1`) in memory against finite limits (`MAX_PROJECTION_JSON_BYTES`, `MAX_MANIFEST_BYTES`, `MAX_PATH_COMPONENT_CHARS`, `MAX_BUNDLE_FILES = 5`).
+2. Checks destination does **not** already exist via `lstat()` (`O_NOFOLLOW`) — never overwrites existing directories, regular files, or dangling symlinks.
+3. Creates the target directory exclusively (`mkdir(..., exist_ok=False)`), opens `dir_fd` with `O_DIRECTORY | O_NOFOLLOW`, writes members with `O_CREAT | O_EXCL | O_NOFOLLOW` + `fsync`, writes staging `.manifest.json.tmp`, and atomically commits `manifest.json` via `os.link(..., follow_symlinks=False)`.
+4. Pre-commit failures/cancellations remove staging files and never leave a committed `manifest.json`. Post-link cleanup removes `.manifest.json.tmp`, and `write_export_bundle` runs `verify_bundle` on the destination before returning; if a cleanup failure leaves `.manifest.json.tmp` on disk or post-publication verification fails, publication raises `ReportingError` (`exit 2`) rather than reporting false success.
+
+### `verify_bundle` / `contextra verify`
+
+- Opens `bundle_dir` and members safely with `O_NOFOLLOW`, rejects directories containing anything other than the exact 5 expected files, rejects symlinks and hardlink aliases (`st_nlink != 1`), rejects path traversal (`../`) or oversized members, verifies byte size and SHA-256 of every file in `manifest.json`, and re-validates `report.json` against strict schemas and manifest metadata.
+- **Explicit Integrity Scope**: `integrity_scope` is fixed to `"manifest_consistency_only_not_source_authenticity"`. `verify_bundle` proves internal consistency of the 5-file bundle against `manifest.json`; it does not replace cryptographic signatures or external origin authentication.
+
+## 5. Bounded Input Protection & No-Execution Guarantee
+
+| Limit Constant | Default Bound |
+|---|---|
+| `MAX_REPORTING_SOURCE_BYTES` | 536,870,912 (512 MiB) |
+| `MAX_REPORTING_ARTIFACT_BYTES` | 805,306,368 (768 MiB) |
+| `MAX_PROJECTION_JSON_BYTES` | 67,108,864 (64 MiB) |
+| `MAX_CSV_BYTES` | 33,554,432 (32 MiB) |
+| `MAX_MARKDOWN_BYTES` | 16,777,216 (16 MiB) |
+| `MAX_HTML_BYTES` | 33,554,432 (32 MiB) |
+| `MAX_MANIFEST_BYTES` | 1,048,576 (1 MiB) |
+| `MAX_REPORTING_DEPTH` | 24 |
+| `MAX_COMPARE_RUNS` | 16 |
+| `MAX_POPULATION_QUESTIONS` | 100,000 |
+| `MAX_REPORTING_ROWS` | 500,000 |
+| `MAX_BUNDLE_FILES` | 5 |
+| `MAX_CELL_TEXT_CHARS` | 4,096 |
+| `MAX_PATH_COMPONENT_CHARS` | 255 |
+
+All reporting JSON parsers use strict UTF-8 decoding, reject duplicate JSON keys, reject non-finite numbers (`NaN`, `Infinity`), and reject surrogates. `inspect`, `compare`, `export`, and `verify` never open sockets, load credentials from environment variables, or invoke generation/embedding providers.

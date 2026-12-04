@@ -10,11 +10,13 @@ python -m venv .venv
 Run focused tests during development. At feature acceptance run:
 
 ```bash
-.venv/bin/ruff format --check src tests examples/offline_demo.py examples/dense_offline_demo.py examples/hybrid_offline_demo.py examples/economics_offline_demo.py
-.venv/bin/ruff check src tests examples/offline_demo.py examples/dense_offline_demo.py examples/hybrid_offline_demo.py examples/economics_offline_demo.py
-.venv/bin/mypy --strict src tests examples/offline_demo.py examples/dense_offline_demo.py examples/hybrid_offline_demo.py examples/economics_offline_demo.py
+.venv/bin/ruff format --check src tests examples/*.py
+.venv/bin/ruff check src tests examples/*.py
+.venv/bin/mypy --strict src tests examples/*.py
 .venv/bin/pytest --cov=contextra --cov-branch --cov-fail-under=85
 ```
+
+Documentation updates (`README.md`, `CHANGELOG.md`, `docs/`, `examples/`) must stay synchronized with public CLI/API behavior and pass clean-installation offline execution outside the repository checkout.
 
 Coverage is the standard coverage.py global branch-aware total of statements and
 branch opportunities in production code. There are no per-module thresholds or

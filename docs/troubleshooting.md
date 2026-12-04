@@ -1,0 +1,83 @@
+# Troubleshooting
+
+## 1. Historical M2 Fixture Rejects Verified Join (`m2-offline-v2.json`)
+
+**Symptom:** Running `contextra inspect tests/fixtures/results/m2-offline-v2.json --builtin semantic-v1` or `contextra economics tests/fixtures/results/m2-offline-v2.json ...` exits with code `2` (`ReportingError` / `EconomicsError`).
+
+**Cause:** `tests/fixtures/results/m2-offline-v2.json` was generated against a historical external directory dataset that is not shipped in the repository, so it cannot pass verified dataset identity checks against `semantic-v1` or `reference-v1`.
+
+**Resolution:** Inspect and export `m2-offline-v2.json` without join flags using `recorded_inspection` tier:
+
+```bash
+contextra inspect tests/fixtures/results/m2-offline-v2.json
+contextra export tests/fixtures/results/m2-offline-v2.json --output-dir out/m2-recorded-bundle
+```
+
+---
+
+## 2. Export Directory Already Exists
+
+**Symptom:** `contextra export ... --output-dir DIR` or `contextra compare ... --output-dir DIR` fails with `output: bundle destination already exists` (exit code `2`).
+
+**Cause:** Contextra enforces exclusive, no-replace publication (`write_export_bundle`) to protect existing files, foreign bundles, and symlinks from accidental or symlink-based overwrites.
+
+**Resolution:** Pass a brand-new, non-existing directory path (or remove the previous temporary output directory explicitly if appropriate).
+
+---
+
+## 3. Combining `--from-projection` / `--from-projections` / `--from-comparison` with Join Flags
+
+**Symptom:** Exit code `2` with `cannot combine with join flags` (`ReportingError`).
+
+**Cause:** `--from-projection`, `--from-projections`, and `--from-comparison` operate on already-built canonical artifacts whose tier and digests are fixed. Supplying `--dataset`, `--builtin`, `--evaluator`, `--reference-profile`, `--evaluation`, `--pricing`, or `--economics` alongside them is invalid.
+
+**Resolution:** Either drop the join flags when inspecting/exporting/comparing existing JSON artifacts, or pass the raw `result.json` file(s) without `--from-*`.
+
+---
+
+## 4. `eval-v2` / Economics Join Argument Errors
+
+**Symptom:** `project_run` / `inspect` / `economics` fails with missing profile or forbidden profile error (exit code `2`).
+
+**Cause:**
+- Joining optional artifacts requires `--dataset` or `--builtin`.
+- `--evaluator eval-v2` (and `--evaluation`) requires `--reference-profile` bound to that exact dataset.
+- `--evaluator eval-v1` forbids `--reference-profile` and `--evaluation`.
+- `--economics` requires `--pricing` as well as `--dataset`/`--builtin`.
+
+**Resolution:** Match flags strictly to the chosen evaluator (`eval-v1` vs `eval-v2`) and verify that profile, evaluation, and pricing files belong to the same run and dataset.
+
+---
+
+## 5. Comparison Deltas Are Suppressed (`delta_permitted: false`)
+
+**Symptom:** `compare` completes with exit code `0`, but metric deltas show `suppressed` / `unavailable` / `not_applicable` instead of numbers.
+
+**Cause:** Contextra suppresses deltas automatically whenever cross-run invariants would make subtraction misleading:
+- `recorded_identity_only` / `different_evidence_tier` (missing `verified_join` on one or both runs)
+- `different_evaluator` (e.g., `eval-v1` vs `eval-v2` suppresses `cost_per_success`)
+- `not_applicable_strategy_rank` (`full_context` has no retrieval ranking)
+- `unknown_runtime_conditions` (latency deltas require documented runtime controls)
+- `different_currency` or `different_pricing_basis_or_categories`
+
+**Resolution:** Run paired benchmarks under identical dataset, evaluator (`eval-v2`), pricing basis, and currency (`--strategy-pair BASE:CAND`), and inspect `suppression_reasons` in `report.json` or `--format summary`.
+
+---
+
+## 6. `verify` Fails on Modified, Extra, or Hardlinked Files
+
+**Symptom:** `contextra verify BUNDLE_DIR` exits with code `2` reporting extra/missing files, `hardlink alias detected`, `size mismatch`, or `sha256 digest mismatch`.
+
+**Cause:** Portable bundles require an exact 5-file inventory (`report.json`, `report.csv`, `report.md`, `report.html`, `manifest.json`) with `st_nlink == 1` regular files (no symlinks or hardlinks) and unmodified byte digests matching `report.json`.
+
+**Resolution:** Re-export a clean bundle with `contextra export` rather than editing files inside an existing bundle directory.
+
+---
+
+## 7. Real-Model Network Authorization Error (Exit Code `3`)
+
+**Symptom:** Running a config modeled on `examples/real-model/config.toml` or `examples/dense-ollama/config.toml` exits with code `3` (`AuthorizationError`).
+
+**Cause:** Contextra disables external requests and loopback HTTP by default and never reads credentials unless authorized and set in environment variables.
+
+**Resolution:** Copy the starter config, export the configured `api_key_env` environment variable, and explicitly set `authorize_external_requests = true` (plus `authorize_loopback_http = true` for loopback HTTP Ollama).
