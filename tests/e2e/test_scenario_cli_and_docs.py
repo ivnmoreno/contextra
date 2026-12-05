@@ -15,7 +15,11 @@ def test_cli_scenarios_list_inspect_and_rejections(capsys: pytest.CaptureFixture
     assert main(["scenarios", "list", "--status", "partial", "--format", "json"]) == 0
     partial_data = as_object(loads(capsys.readouterr().out))
     partial_ids = {as_object(s)["scenario_id"] for s in as_array(partial_data["scenarios"])}
-    assert partial_ids == {"ref-002-semantic-search", "ref-008-needle-in-haystack"}
+    assert partial_ids == {
+        "ref-002-semantic-search",
+        "ref-008-needle-in-haystack",
+        "ref-014-repeated-query-caching",
+    }
 
     assert main(["scenarios", "list", "--family", "E", "--format", "summary"]) == 0
     out_summary = capsys.readouterr().out
@@ -149,7 +153,11 @@ def test_cli_scenarios_generate_run_evaluate_and_suite_flow(
     # Suite list and suite run
     assert main(["suite", "list", "--format", "json"]) == 0
     suites = as_object(loads(capsys.readouterr().out))
-    assert [as_object(s)["suite_id"] for s in as_array(suites["suites"])] == ["smoke", "core"]
+    assert [as_object(s)["suite_id"] for s in as_array(suites["suites"])] == [
+        "smoke",
+        "core",
+        "cache",
+    ]
 
     suite_dir = tmp_path / "suite_smoke"
     with block_network_sockets(monkeypatch):

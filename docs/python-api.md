@@ -299,3 +299,17 @@ run_suite(
 - `ScenarioDefinition` separates intrinsic benchmark dimensions from retrieval/model/budget treatment parameters (`ScenarioError` on forbidden treatment keys).
 - `generate_scenario_dataset` deterministically builds Schema-2 synthetic workloads paired with `contextra.reference-profile/2` (`sufficient_routes`) and disjoint entity, code, and identifier pools across `"dev"`, `"tuning"`, `"validation"`, and `"evaluation"` (preserving distinct documents/questions/answers across splits while sharing underlying prose templates and filler framing, explicitly disclosed via `"shared_prose_templates_across_splits"`).
 - `evaluate_result(..., evaluator="eval-v2")` and `load_evaluation(...)` seamlessly handle both `contextra.reference-profile/1` (`-> contextra.evaluation/1`) and `contextra.reference-profile/2` (`-> contextra.evaluation/2`).
+
+## Cache-Augmented Generation
+
+Set `strategies.enabled` to include `cag` in an `ExperimentConfig`. Use the
+current `run_experiment`, `load_result`, `evaluate_result`, and
+`derive_economics` entry points for cache-aware results. The
+[Python demo](../examples/cag_offline_demo.py) also shows `project_run`,
+`compare_runs`, `write_export_bundle`, and `verify_bundle`.
+
+The generation request and usage contracts retain their existing positional
+arguments. Additional fields describe the explicit user prefix boundary and
+disjoint cache counts. The offline simulator belongs to one run. See the
+[native generation capability matrix](prompt-caching.md#native-anthropic-contract)
+for validated provider settings and authorization.

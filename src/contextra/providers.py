@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from typing import Protocol
 from urllib.parse import urlsplit
 
+from .cache import CachePolicy, CacheUsage
 from .jsonio import ContextraError, Json, as_array, as_object, as_string, loads
 from .retrieval import tokenize
 
@@ -63,11 +64,16 @@ def validate_endpoint(url: str, allow_http: bool | None = None) -> None:
 class Usage:
     input_tokens: int | None = None
     output_tokens: int | None = None
+    cache: CacheUsage | None = None
 
     def __post_init__(self) -> None:
         for value in (self.input_tokens, self.output_tokens):
             if value is not None and (type(value) is not int or value < 0):
                 raise ValueError("usage must contain nonnegative integers or missing values")
+        if self.cache is not None and (
+            self.input_tokens != self.cache.logical_input or self.output_tokens != self.cache.output
+        ):
+            raise ValueError("usage totals disagree with cache partition")
 
 
 @dataclass(frozen=True)
@@ -80,6 +86,8 @@ class GenerationRequest:
     max_output_tokens: int
     seed: int | None
     timeout_seconds: float
+    user_prefix: str | None = None
+    cache_policy: CachePolicy = "not_requested"
 
     def __post_init__(self) -> None:
         if (
@@ -93,12 +101,26 @@ class GenerationRequest:
             or (self.seed is not None and type(self.seed) is not int)
         ):
             raise ValueError("invalid generation request")
+        if (
+            self.cache_policy not in ("not_requested", "explicit_prefix")
+            or (self.cache_policy == "explicit_prefix" and not self.user_prefix)
+            or (
+                self.user_prefix is not None
+                and (not self.user_prefix or self.user_prefix + self.question_suffix != self.user)
+            )
+        ):
+            raise ValueError("invalid generation prefix boundary")
+
+    @property
+    def question_suffix(self) -> str:
+        return "\n\nQuestion: " + self.question_text
 
 
 @dataclass(frozen=True)
 class GenerationResponse:
     text: str
     usage: Usage | None = None
+    resolved_model: str | None = None
 
 
 class ProviderError(ContextraError):
@@ -109,6 +131,7 @@ class ProviderError(ContextraError):
         usage: Usage | None = None,
         response_text: str | None = None,
         diagnostic: str | None = None,
+        resolved_model: str | None = None,
     ) -> None:
         if category not in CATEGORIES:
             raise ValueError("unknown provider error category")
@@ -116,6 +139,7 @@ class ProviderError(ContextraError):
         self.usage = usage
         self.response_text = response_text
         self.diagnostic = diagnostic[:120] if diagnostic else None
+        self.resolved_model = resolved_model
         super().__init__(f"provider {category}")
 
 

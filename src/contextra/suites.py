@@ -479,6 +479,27 @@ def _build_builtin_suites() -> tuple[BenchmarkSuite, ...]:
             entries=core_entries,
             limitations=shared_lims,
         ),
+        BenchmarkSuite(
+            suite_id="cache",
+            tier="smoke",
+            version="1.0.0",
+            description="Static REF-014 offline prefix reuse with paired Full Context.",
+            entries=(
+                SuiteEntry(
+                    entry_id="cache-ref014-static",
+                    scenario_id="ref-014-repeated-query-caching",
+                    source_kind="generator",
+                    source_spec="ref-014-repeated-query-caching",
+                    seed=140,
+                    split="evaluation",
+                    dimensions={},
+                    strategies=("full_context", "cag", "lexical_rag", "hybrid"),
+                    config_overrides={},
+                    notes="Four distinct questions over one synthetic unchanging corpus.",
+                ),
+            ),
+            limitations=shared_lims + ("simulated_prefix_cache_only",),
+        ),
     )
 
 

@@ -12,7 +12,7 @@ from tests.helpers_reporting import block_network_sockets
 
 def test_list_and_get_suites() -> None:
     suites = list_suites()
-    assert [s.suite_id for s in suites] == ["smoke", "core"]
+    assert [s.suite_id for s in suites] == ["smoke", "core", "cache"]
     assert get_suite("smoke").tier == "smoke"
     assert get_suite("core").tier == "core"
     for entry in get_suite("smoke").entries:

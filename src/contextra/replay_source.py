@@ -4,6 +4,8 @@ import hashlib
 from dataclasses import dataclass
 from pathlib import Path
 
+from .accounting import prompt_estimate
+from .cache import CACHE_METHOD, CACHE_SCHEMA
 from .dataset import Dataset, QuestionAnnotation
 from .evaluation import answer_evaluation, evaluate
 from .jsonio import (
@@ -31,7 +33,7 @@ from .passages import Passage, segment
 from .reference_profile import DatasetIdentity
 from .results import HYBRID_SCHEMA, METHODS, _v3_budget, _validate_result
 from .retrieval import tokenize
-from .strategies import DENSE_METHOD, HYBRID_POLICY, Segment
+from .strategies import DENSE_METHOD, HYBRID_POLICY, Segment, render_user, render_user_prefix
 
 ObservationKey = tuple[str, str]
 
@@ -160,21 +162,24 @@ def _claim(record: dict[str, Json]) -> str | None:
     if record.get("scoring") == DENSE_METHOD:
         return "dense_rag"
     if record.get("policy") == _FULL_POLICY or (
-        record.get("strategy") == "full_context"
+        record.get("strategy") in ("full_context", "cag")
         and any(
             k in record for k in ("document_order", "documents_delivered", "documents_in_corpus")
         )
     ):
-        return "full_context"
+        return "cag" if record.get("strategy") == "cag" else "full_context"
     return None
 
 
 def _declaration(strategy: str, config: dict[str, Json]) -> dict[str, Json]:
-    if strategy == "full_context":
-        return {"strategy": strategy, "policy": _FULL_POLICY}
+    if strategy in ("full_context", "cag"):
+        expected: dict[str, Json] = {"strategy": strategy, "policy": _FULL_POLICY}
+        if strategy == "cag":
+            expected.update(architecture="full_context", generation_cache_policy="explicit_prefix")
+        return expected
     k = _count(as_object(config["rag"])["top_k"])
     _require(k > 0)
-    expected: dict[str, Json] = {"strategy": strategy, "top_k": k, "segmentation": "paragraph-v1"}
+    expected = {"strategy": strategy, "top_k": k, "segmentation": "paragraph-v1"}
     if strategy == "lexical_rag":
         return expected | {"tokenizer": "lexical-v1", "scoring": _BM25}
     embedding = as_object(config["embedding"])
@@ -205,7 +210,7 @@ def _replay_contract(
     _require(desc_claim == strategy and (not trace or trace_claim == strategy))
     expected = _declaration(strategy, config)
     _require(all(canonical(description.get(k)) == canonical(v) for k, v in expected.items()))
-    return strategy
+    return "full_context" if strategy == "cag" else strategy
 
 
 def _completed_ranking(
@@ -334,7 +339,7 @@ def _trace_facts(
             fields(
                 trace, {"strategy", "document_order", "documents_delivered", "documents_in_corpus"}
             )
-            _require(trace["strategy"] == "full_context")
+            _require(trace["strategy"] == ("cag" if strategy == "cag" else "full_context"))
             _require(trace["document_order"] == list(documents))
             _require(
                 _count(trace["documents_delivered"])
@@ -460,7 +465,7 @@ def _read_replay_with_data(
         questions = [q.id for q in dataset.questions]
         if schema != "contextra.result/1":
             _require(original_dataset["question_ids"] == questions)
-        if schema == HYBRID_SCHEMA:
+        if schema in (HYBRID_SCHEMA, CACHE_SCHEMA):
             _require(original_dataset["document_count"] == len(dataset.corpus))
             _require(
                 original_dataset["document_order_sha256"]
@@ -470,8 +475,10 @@ def _read_replay_with_data(
         methods = dict(METHODS)
         if manifest["schema_version"] == 2:
             methods["evidence_coverage"] = "doc-passage-v1"
-        if schema == HYBRID_SCHEMA:
+        if "hybrid_preparation" in data:
             methods["hybrid_routing"] = HYBRID_POLICY
+        if schema == CACHE_SCHEMA:
+            methods["generation_cache"] = CACHE_METHOD
         _require(experiment["methods"] == methods)
         config = as_object(experiment["effective_config"])
         strategies = tuple(
@@ -483,7 +490,11 @@ def _read_replay_with_data(
         raw_evaluations = as_array(data["evaluation"])
         if economics_mode:
             _check_projected_ledger_count(
-                len(strategies), len(questions), max_entries=max_entries, stage="source"
+                len(strategies),
+                len(questions),
+                max_entries=max_entries,
+                stage="source",
+                cache_aware=schema == CACHE_SCHEMA,
             )
             if len(raw_observations) > max_entries or len(raw_evaluations) > max_entries:
                 raise EconomicsError("source: workload exceeds entry limit")
@@ -528,6 +539,24 @@ def _read_replay_with_data(
                 passages,
                 retain_text,
             )
+            if schema == CACHE_SCHEMA and key[1] in ("cag", "full_context") and delivery:
+                context = "\n\n".join(
+                    f"[DOCUMENT id={part.document_id}]\n{documents[part.document_id]}\n[/DOCUMENT]"
+                    for part in delivery
+                )
+                system = as_string(as_object(config["prompt"])["instructions"])
+                budget = as_object(row["budget_check"])
+                if "estimated_prompt_tokens" in budget:
+                    _require(
+                        budget["estimated_prompt_tokens"]
+                        == prompt_estimate(system, render_user(context, question_text[key[0]]))
+                    )
+                cache = as_object(row["cache"])
+                if cache["simulated_prefix_words"] is not None:
+                    _require(
+                        cache["simulated_prefix_words"]
+                        == len(system.split()) + len(render_user_prefix(context).split())
+                    )
             observation = ReplayObservation(
                 key,
                 status,

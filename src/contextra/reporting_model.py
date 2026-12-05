@@ -7,9 +7,20 @@ import re
 from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
+from datetime import date
 from hashlib import sha256
 from typing import Final, cast
 
+from .cache import (
+    CACHE_SCHEMA,
+    MAX_COUNT,
+    SIMULATED_MIN_WORDS,
+    TTL_NS,
+    CacheUsage,
+    PrefixSimulator,
+    summarize_cache,
+)
+from .economics_model import observed_cost_prefix
 from .expanded_metrics import _OUTCOMES as EVAL_V2_OUTCOMES_TUPLE
 from .jsonio import (
     MAX_BUNDLE_FILES,
@@ -37,16 +48,24 @@ from .jsonio import (
     canonical,
     fields,
 )
+from .pricing import CACHE_PRICING_SCHEMA, CACHE_TOKEN_CATEGORIES
 from .providers import CATEGORIES as PROVIDER_FAILURE_CATEGORIES
 from .results import OUTCOMES as EVAL_V1_OUTCOMES
 from .results import STATUSES as RESULT_STATUSES
 
 PROJECTION_SCHEMA: Final[str] = "contextra.reporting_projection/1"
 PROJECTION_METHOD: Final[str] = "reporting-projection-v1"
+CACHE_PROJECTION_SCHEMA: Final[str] = "contextra.reporting_projection/2"
+CACHE_PROJECTION_METHOD: Final[str] = "reporting-projection-v2"
 COMPARISON_SCHEMA: Final[str] = "contextra.comparison/1"
 COMPARISON_METHOD: Final[str] = "comparison-v1"
+CACHE_COMPARISON_SCHEMA: Final[str] = "contextra.comparison/2"
+CACHE_COMPARISON_METHOD: Final[str] = "comparison-v2"
 BUNDLE_SCHEMA: Final[str] = "contextra.export_bundle/1"
 BUNDLE_METHOD: Final[str] = "portable-bundle-v1"
+CACHE_BUNDLE_SCHEMA: Final[str] = "contextra.export_bundle/2"
+PROJECTION_SCHEMAS = frozenset({PROJECTION_SCHEMA, CACHE_PROJECTION_SCHEMA})
+COMPARISON_SCHEMAS = frozenset({COMPARISON_SCHEMA, CACHE_COMPARISON_SCHEMA})
 BUNDLE_INTEGRITY_SCOPE: Final[str] = "manifest_consistency_only_not_source_authenticity"
 
 EVIDENCE_TIERS: Final[frozenset[str]] = frozenset({"recorded_inspection", "verified_join"})
@@ -68,7 +87,7 @@ MEASURE_STATES: Final[frozenset[str]] = frozenset(
     }
 )
 STRATEGY_IDS: Final[frozenset[str]] = frozenset(
-    {"full_context", "lexical_rag", "dense_rag", "hybrid"}
+    {"full_context", "lexical_rag", "dense_rag", "hybrid", "cag"}
 )
 BUNDLE_FILE_NAMES: Final[tuple[str, ...]] = (
     "report.csv",
@@ -85,7 +104,7 @@ BUNDLE_MEDIA_TYPES: Final[dict[str, str]] = {
 EVAL_V2_OUTCOMES: Final[frozenset[str]] = frozenset(EVAL_V2_OUTCOMES_TUPLE)
 ALL_OUTCOMES: Final[frozenset[str]] = frozenset({*EVAL_V1_OUTCOMES, *EVAL_V2_OUTCOMES})
 PROVIDER_KINDS: Final[frozenset[str]] = frozenset(
-    {"offline", "openai_compatible", "injected", "unknown_kind"}
+    {"offline", "openai_compatible", "injected", "unknown_kind", "anthropic"}
 )
 DATASET_KINDS: Final[frozenset[str]] = frozenset(
     {"unverified_recorded", "builtin", "local_dataset"}
@@ -100,7 +119,7 @@ EXECUTION_MODES: Final[frozenset[str]] = frozenset(
     {"offline_fixture", "live_endpoint", "mixed_or_unknown"}
 )
 RESULT_SCHEMAS: Final[frozenset[str]] = frozenset(
-    {"contextra.result/1", "contextra.result/2", "contextra.result/3"}
+    {"contextra.result/1", "contextra.result/2", "contextra.result/3", CACHE_SCHEMA}
 )
 COMPARISON_SUPPRESSION_REASONS: Final[frozenset[str]] = frozenset(
     {
@@ -124,6 +143,7 @@ COMPARISON_SUPPRESSION_REASONS: Final[frozenset[str]] = frozenset(
         "incomplete_cost",
         "zero_successes_undefined_cps",
         "multi_factor_exploratory",
+        "cache_control_unverified",
     }
 )
 DECLARED_TREATMENT_FACTORS: Final[frozenset[str]] = frozenset(
@@ -322,7 +342,6 @@ _CANONICAL_LIMITATION_TEXTS: Final[dict[str, str]] = {
     ),
 }
 _VALID_LIMITATION_CODES: Final[frozenset[str]] = frozenset(_CANONICAL_LIMITATION_TEXTS)
-_VALID_PRICING_SCOPES: Final[frozenset[str]] = frozenset({"pricing-v1"})
 _VALID_BASIS_KINDS: Final[frozenset[str]] = frozenset(
     {"uniform_hypothetical", "provider_model_bound"}
 )
@@ -421,20 +440,23 @@ _VALID_MEASURE_ORIGINS: Final[frozenset[str]] = frozenset(
         "recorded",
     }
 )
-_VALID_COST_CATEGORIES: Final[frozenset[str]] = frozenset(
-    {
-        "corpus_embeddings",
-        "fixed_preparation",
-        "query_embeddings",
-        "generation_input",
-        "generation_output",
-        "declared_infrastructure",
-        "configured_strategy_workload",
-        "strategy_fixed_preparation",
-        "query_started",
-        "generation_attempted",
-        "redacted_category",
-    }
+_VALID_COST_CATEGORIES: Final[frozenset[str]] = (
+    frozenset(
+        {
+            "corpus_embeddings",
+            "fixed_preparation",
+            "query_embeddings",
+            "generation_input",
+            "generation_output",
+            "declared_infrastructure",
+            "configured_strategy_workload",
+            "strategy_fixed_preparation",
+            "query_started",
+            "generation_attempted",
+            "redacted_category",
+        }
+    )
+    | CACHE_TOKEN_CATEGORIES
 )
 
 _ALLOWED_STRATEGY_DIFFERENCES: Final[frozenset[str]] = frozenset(
@@ -814,15 +836,51 @@ def _execution_mode(
         if emb_live or (emb_remote and "endpoint" in emb_sources):
             return "mixed_or_unknown"
         return "offline_fixture"
-    if "simulated_transport" in emb_sources or (emb_remote and emb_simulated):
+    if "simulated_transport" in sources | emb_sources or (emb_remote and emb_simulated):
         return "mixed_or_unknown"
     if emb_kind == "offline" or "offline_fixture" in sources or "offline_fixture" in emb_sources:
         if sources == {"offline_fixture"} and not emb_live:
             return "offline_fixture"
         return "mixed_or_unknown"
-    if kind == "openai_compatible" or "endpoint" in sources:
+    if kind in ("openai_compatible", "anthropic") or "endpoint" in sources:
         return "live_endpoint"
     return "mixed_or_unknown"
+
+
+def _cache_execution_mode(source: Json, embedding_kind: Json, embedding_simulated: Json) -> str:
+    if source == "simulated_prefix":
+        return "mixed_or_unknown" if embedding_simulated is False else "offline_fixture"
+    if (
+        source == "simulated_transport"
+        or embedding_kind == "offline"
+        or embedding_simulated is True
+    ):
+        return "mixed_or_unknown"
+    return "live_endpoint"
+
+
+def _cache_token_source(source: Json, execution_mode: Json, provenance: Mapping[str, Json]) -> str:
+    modes: tuple[str, ...]
+    if source == "simulated_prefix":
+        provider_kind, token_source = "offline", "offline_fixture"
+        modes = ("offline_fixture", "mixed_or_unknown")
+    elif source == "simulated_transport":
+        provider_kind, token_source = "anthropic", "simulated_transport"
+        modes = ("mixed_or_unknown",)
+    elif source == "endpoint":
+        provider_kind, token_source = "anthropic", "endpoint"
+        modes = ("live_endpoint", "mixed_or_unknown")
+    else:
+        raise ReportingError("invalid generation cache source")
+    if execution_mode not in modes or (
+        provenance["provider_kind"] != provider_kind
+        or execution_mode
+        != _cache_execution_mode(
+            source, provenance["embedding_kind"], provenance.get("embedding_simulated")
+        )
+    ):
+        raise ReportingError("cache execution source disagrees with provider or execution mode")
+    return token_source
 
 
 def _extract_timing_cell(
@@ -1392,7 +1450,14 @@ def _project_pricing_scope(
         "fixed_charges": [item[2] for item in projected_fixed],
         "included_categories": cast(list[Json], sorted(set(included_cats))),
         "modeled_assumptions": cast(list[Json], sorted(assumptions)),
-        "pricing_method": "pricing-v1",
+        "pricing_method": "pricing-v2"
+        if pricing_data.get("schema") == CACHE_PRICING_SCHEMA
+        else "pricing-v1",
+        **(
+            {"effective_date": pricing_data["effective_date"]}
+            if pricing_data.get("schema") == CACHE_PRICING_SCHEMA
+            else {}
+        ),
         "token_rates": projected_rates,
         "unit_scale": "per_1m_tokens",
         "unused_bindings": cast(list[Json], sorted(unused_bindings)),
@@ -1963,7 +2028,7 @@ def _aggregate_strategy_retrieval(
     eval_v2_view: Mapping[str, Json] | None,
     evidence_tier: str,
 ) -> dict[str, Json]:
-    is_fc = strategy_id == "full_context" or effective_route == "full_context"
+    is_fc = strategy_id in ("full_context", "cag") or effective_route == "full_context"
 
     def _conv_cov(obj: Mapping[str, Json]) -> dict[str, Json]:
         raw_s = as_string(obj["state"])
@@ -2156,7 +2221,7 @@ def _first_relevant_rank(
     effective_route: str | None,
     gold_passages: set[str] | None,
 ) -> tuple[dict[str, Json], bool]:
-    if strategy_id == "full_context" or effective_route == "full_context":
+    if strategy_id in ("full_context", "cag") or effective_route == "full_context":
         return {
             "reason_code": "full_context_not_applicable",
             "state": "not_applicable",
@@ -2227,7 +2292,9 @@ def _build_observation_row(
         else {}
     )
     ret_na_default = (
-        "full_context_not_applicable" if strat == "full_context" else "execution_stage_not_started"
+        "full_context_not_applicable"
+        if strat in ("full_context", "cag")
+        else "execution_stage_not_started"
     )
     timings_out: dict[str, Json] = {
         "end_to_end_ms": _extract_timing_cell(raw_timings, "end_to_end_ms", "unavailable"),
@@ -2249,7 +2316,7 @@ def _build_observation_row(
     returned_cnt: int | None = None
     gold_cnt: int | None = None
     deliv_cnt: int | None = None
-    if strat == "full_context" or effective_route == "full_context":
+    if strat in ("full_context", "cag") or effective_route == "full_context":
         ret_state = "not_applicable"
         ret_reason: str | None = "full_context_not_applicable"
         frr_cell: dict[str, Json] = {
@@ -2365,6 +2432,30 @@ def _build_observation_row(
     }
 
 
+def _strategy_population(
+    sub_rows: Sequence[Mapping[str, Json]], has_eval_v2: bool
+) -> dict[str, Json]:
+    pop_completed = [r for r in sub_rows if r["status"] == "completed"]
+    succ_outcomes = (
+        {"strict_component_match", "justified_abstention"}
+        if has_eval_v2
+        else {"correct", "justified_abstention"}
+    )
+    succ_count = sum(r["outcome"] in succ_outcomes for r in sub_rows)
+    return {
+        "answerable_completed": sum(r["answerable"] == "true" for r in pop_completed),
+        "answerable_configured": sum(r["answerable"] == "true" for r in sub_rows),
+        "completed": len(pop_completed),
+        "configured": len(sub_rows),
+        "evaluated": sum(r["outcome"] != "not_evaluated" for r in sub_rows),
+        "failed": sum(r["status"] == "failed" for r in sub_rows),
+        "incompatible": sum(r["status"] == "incompatible" for r in sub_rows),
+        "interrupted": sum(r["status"] == "interrupted" for r in sub_rows),
+        "skipped": sum(r["status"] == "skipped" for r in sub_rows),
+        "successful": succ_count,
+    }
+
+
 def _build_strategy_summary(
     strat: str,
     eff_route: str | None,
@@ -2382,13 +2473,6 @@ def _build_strategy_summary(
     raw_prep_ms: Mapping[str, Json],
     evidence_tier: str,
 ) -> dict[str, Json]:
-    pop_completed = [r for r in sub_rows if r["status"] == "completed"]
-    succ_outcomes = (
-        {"strict_component_match", "justified_abstention"}
-        if has_eval_v2
-        else {"correct", "justified_abstention"}
-    )
-    succ_count = sum(r["outcome"] in succ_outcomes for r in sub_rows)
     if strat == "dense_rag":
         emb_prep_agg: dict[str, Json] = {
             "origin": emb_prep_cell["origin"],
@@ -2508,7 +2592,7 @@ def _build_strategy_summary(
             }
     ret_ms_na = (
         "full_context_not_applicable"
-        if (strat == "full_context" or eff_route == "full_context")
+        if (strat in ("full_context", "cag") or eff_route == "full_context")
         else "execution_stage_not_started"
     )
     return {
@@ -2536,18 +2620,7 @@ def _build_strategy_summary(
                 sub_rows, "similarity_search_ms", "strategy_not_dense"
             ),
         },
-        "population": {
-            "answerable_completed": sum(r["answerable"] == "true" for r in pop_completed),
-            "answerable_configured": sum(r["answerable"] == "true" for r in sub_rows),
-            "completed": len(pop_completed),
-            "configured": len(sub_rows),
-            "evaluated": sum(r["outcome"] != "not_evaluated" for r in sub_rows),
-            "failed": sum(r["status"] == "failed" for r in sub_rows),
-            "incompatible": sum(r["status"] == "incompatible" for r in sub_rows),
-            "interrupted": sum(r["status"] == "interrupted" for r in sub_rows),
-            "skipped": sum(r["status"] == "skipped" for r in sub_rows),
-            "successful": succ_count,
-        },
+        "population": _strategy_population(sub_rows, has_eval_v2),
         "preparation": _project_strategy_preparation(strat, eff_route, prep_scope, raw_prep_ms),
         "quality": _aggregate_strategy_quality(sub_rows, eval2_view, has_eval_v2),
         "retrieval": _aggregate_strategy_retrieval(
@@ -2608,6 +2681,7 @@ def build_projection_payload(
     if len(q_order) > limits.max_population_questions:
         raise ReportingError("projection: question population exceeds limit")
     raw_obs = [as_object(r) for r in as_array(result_data["observations"])]
+    cache_aware = result_data["schema"] == CACHE_SCHEMA
     if len(raw_obs) > limits.max_rows:
         raise ReportingError("projection: observation rows exceed limit")
 
@@ -2623,6 +2697,11 @@ def build_projection_payload(
     )
     ds_alias = aliases.alias_dataset_digest(ds_digest)
 
+    provider_settings = provider_obj.get("settings")
+    if cache_aware and provider_obj.get("kind") == "anthropic":
+        provider_settings = {
+            k: v for k, v in as_object(provider_settings).items() if k != "authorize_prompt_caching"
+        }
     provider_model_digest = domain_digest(
         "provider_model",
         {
@@ -2630,7 +2709,7 @@ def build_projection_payload(
             "label": provider_obj.get("label"),
             "model": provider_obj.get("model"),
             "name": provider_obj.get("name"),
-            "settings": provider_obj.get("settings"),
+            "settings": provider_settings,
         },
     )
     provider_alias = aliases.alias_provider_digest(provider_model_digest)
@@ -2838,6 +2917,21 @@ def build_projection_payload(
         for strat in [as_string(raw_row["strategy_id"])]
     ]
 
+    if cache_aware:
+        for original, projected in zip(raw_obs, projected_rows, strict=True):
+            raw_cache = as_object(original["cache"])
+            cache = {
+                key: value
+                for key, value in raw_cache.items()
+                if key not in {"resolved_model", "simulated_prefix_words"}
+            }
+            cache["model_confirmed"] = raw_cache["resolved_model"] is not None
+            raw_gap = as_object(as_object(original["timings"]).get("inter_request_ns", {}))
+            cache["inter_request_ms"] = (
+                as_number(raw_gap["value"]) / 1_000_000 if "value" in raw_gap else None
+            )
+            projected["cache"] = cache
+
     strategies_out: list[Json] = []
     for strat in configured_strategies:
         strat_rows = [r for r in projected_rows if r["strategy_id"] == strat]
@@ -2938,7 +3032,7 @@ def build_projection_payload(
         },
         "limitations": limitations,
         "observations": cast(list[Json], projected_rows),
-        "projection_method": PROJECTION_METHOD,
+        "projection_method": CACHE_PROJECTION_METHOD if cache_aware else PROJECTION_METHOD,
         "provenance": {
             "contextra_version_token": normalize_version_token(run_obj["contextra_version"]),
             "dataset_kind": dataset_kind,
@@ -2953,7 +3047,17 @@ def build_projection_payload(
             ),
             "evaluation_method": eval_method,
             "evaluation_source": eval_source,
-            "execution_mode": _execution_mode(provider_obj, raw_obs, raw_embed, raw_emb_prep),
+            "execution_mode": (
+                _cache_execution_mode(
+                    result_data["generation_execution_source"],
+                    embed_kind,
+                    as_object(raw_embed)["simulated"]
+                    if embed_kind in {"openrouter", "perplexity"}
+                    else None,
+                )
+                if cache_aware
+                else _execution_mode(provider_obj, raw_obs, raw_embed, raw_emb_prep)
+            ),
             "optional_artifacts": {
                 "dataset": "verified" if evidence_tier == "verified_join" else "absent_unverified",
                 "economics": "verified" if economics_data is not None else "absent",
@@ -2966,7 +3070,7 @@ def build_projection_payload(
             "result_schema": as_string(result_data["schema"]),
             "runtime_conditions_known": False,
         },
-        "schema": PROJECTION_SCHEMA,
+        "schema": CACHE_PROJECTION_SCHEMA if cache_aware else PROJECTION_SCHEMA,
         "strategies": strategies_out,
         "workload": {
             "configured_question_count": len(q_order),
@@ -2979,6 +3083,16 @@ def build_projection_payload(
             ],
         },
     }
+    if cache_aware:
+        payload["generation_cache"] = {
+            "source": result_data["generation_execution_source"],
+            "summaries": _project_cache_summaries(projected_rows, configured_strategies),
+            "observed_cost_prefix": (
+                observed_cost_prefix(list[Json](projected_rows))
+                if economics_data is not None
+                else None
+            ),
+        }
     payload["content_sha256"] = compute_content_sha256(payload)
     validate_projection_payload(payload, limits=limits)
     return payload
@@ -3033,7 +3147,12 @@ def _validate_measure_node(
     return obj
 
 
-def _validate_pricing_scope(ps: Mapping[str, Json], limits: ReportingLimits) -> None:
+def _validate_pricing_scope(
+    ps: Mapping[str, Json], limits: ReportingLimits, *, cache_aware: bool = False
+) -> None:
+    categories = (
+        _VALID_COST_CATEGORIES if cache_aware else _VALID_COST_CATEGORIES - CACHE_TOKEN_CATEGORIES
+    )
     fields(
         ps,
         {
@@ -3049,18 +3168,26 @@ def _validate_pricing_scope(ps: Mapping[str, Json], limits: ReportingLimits) -> 
             "token_rates",
             "unit_scale",
             "unused_bindings",
-        },
+        }
+        | ({"effective_date"} if cache_aware else set()),
     )
     if ps["basis_kind"] not in _VALID_BASIS_KINDS:
         raise ReportingError("projection.pricing_scope: invalid basis_kind")
     ps_curr = _require_opt_cell_str(ps["currency"], "projection.pricing_scope", limits)
     if ps_curr is not None and not _CURRENCY_RE.fullmatch(ps_curr):
         raise ReportingError("projection.pricing_scope: invalid currency")
-    if ps["pricing_method"] not in _VALID_PRICING_SCOPES or ps["unit_scale"] != "per_1m_tokens":
+    if (
+        ps["pricing_method"] != ("pricing-v2" if cache_aware else "pricing-v1")
+        or ps["unit_scale"] != "per_1m_tokens"
+    ):
         raise ReportingError("projection.pricing_scope: invalid pricing_method or unit_scale")
+    if cache_aware:
+        effective = as_string(ps["effective_date"])
+        if date.fromisoformat(effective).isoformat() != effective:
+            raise ReportingError("projection.pricing_scope: invalid effective date")
     for cat_k in ("included_categories", "excluded_categories"):
         for cat_v in as_array(ps[cat_k]):
-            if not isinstance(cat_v, str) or cat_v not in _VALID_COST_CATEGORIES:
+            if not isinstance(cat_v, str) or cat_v not in categories:
                 raise ReportingError(f"projection.pricing_scope: invalid {cat_k} item")
     trigs = [
         _require_cell_str(t, "projection.pricing_scope.excluded_triggers", limits)
@@ -3101,7 +3228,7 @@ def _validate_pricing_scope(ps: Mapping[str, Json], limits: ReportingLimits) -> 
         raise ReportingError("projection.pricing_scope: invalid modeled_assumptions")
     rates_map = as_object(ps["token_rates"])
     for r_cat, r_raw in rates_map.items():
-        if r_cat not in _VALID_COST_CATEGORIES:
+        if r_cat not in categories:
             raise ReportingError("projection.pricing_scope.token_rates: invalid category")
         ro = as_object(r_raw)
         fields(ro, {"rate", "reason_code", "state", "unit"})
@@ -3123,7 +3250,7 @@ def _validate_pricing_scope(ps: Mapping[str, Json], limits: ReportingLimits) -> 
         fc = as_object(fc_raw)
         fields(fc, {"amount", "category", "reason_code", "state", "trigger", "unit"})
         if (
-            fc["category"] not in _VALID_COST_CATEGORIES
+            fc["category"] not in categories
             or fc["trigger"] not in _VALID_CHARGE_TRIGGERS
             or fc["unit"] not in _VALID_FIXED_CHARGE_UNITS
             or fc["state"] not in {"known", "unavailable"}
@@ -3147,7 +3274,11 @@ def _validate_by_category_map(
     limits: ReportingLimits,
     *,
     include_ledger_meta: bool,
+    cache_aware: bool = False,
 ) -> None:
+    categories = (
+        _VALID_COST_CATEGORIES if cache_aware else _VALID_COST_CATEGORIES - CACHE_TOKEN_CATEGORIES
+    )
     cat_obj = as_object(raw_map)
     base_fields = {"complete_total", "known_subtotal", "reason_code", "state", "zero_origin"}
     extra_fields = {
@@ -3165,7 +3296,7 @@ def _validate_by_category_map(
     }
     allowed = base_fields | extra_fields if include_ledger_meta else base_fields
     for cat_k, cat_raw in cat_obj.items():
-        if cat_k not in _VALID_COST_CATEGORIES:
+        if cat_k not in categories:
             raise ReportingError(f"{stage}: invalid category key")
         co = as_object(cat_raw)
         fields(co, allowed)
@@ -3430,7 +3561,11 @@ def _validate_projection_provenance(
             "projection: live_endpoint execution_mode invalid for offline/simulated remote runs"
         )
     if prov["pricing_scope"] is not None:
-        _validate_pricing_scope(as_object(prov["pricing_scope"]), limits)
+        _validate_pricing_scope(
+            as_object(prov["pricing_scope"]),
+            limits,
+            cache_aware=prov["result_schema"] == CACHE_SCHEMA,
+        )
     opt_art = as_object(prov["optional_artifacts"])
     fields(opt_art, {"dataset", "economics", "evaluation", "pricing", "profile"})
     if opt_art["dataset"] not in {"verified", "absent_unverified"} or any(
@@ -3648,6 +3783,8 @@ def _validate_projection_observation(
     q_alias_to_digest: Mapping[str, str],
     seen_obs_pairs: set[tuple[str, str]],
     limits: ReportingLimits,
+    *,
+    cache_aware: bool = False,
 ) -> None:
     obs = as_object(raw_obs)
     fields(
@@ -3670,7 +3807,8 @@ def _validate_projection_observation(
             "strategy_id",
             "timings",
             "tokens",
-        },
+        }
+        | ({"cache"} if cache_aware else set()),
     )
     if obs["answerable"] not in {"true", "false", "unknown"}:
         raise ReportingError("projection.obs: invalid answerable marker")
@@ -3736,6 +3874,7 @@ def _validate_projection_observation(
         "projection.obs.cost.by_category",
         limits,
         include_ledger_meta=False,
+        cache_aware=cache_aware,
     )
     obs_trigs = [
         _require_cell_str(t, "projection.obs.cost.excluded_triggers", limits)
@@ -3849,6 +3988,8 @@ def _validate_projection_strategy(
     whole_strats: list[str],
     seen_strat_routes: set[tuple[str, str | None]],
     limits: ReportingLimits,
+    *,
+    cache_aware: bool = False,
 ) -> None:
     so = as_object(raw_s)
     fields(
@@ -3948,6 +4089,7 @@ def _validate_projection_strategy(
         "projection.strategies.econ.by_category",
         limits,
         include_ledger_meta=True,
+        cache_aware=cache_aware,
     )
     _validate_ledger_ownership(
         econ["ledger_ownership"], "projection.strategies.econ.ledger_ownership", limits
@@ -4132,6 +4274,191 @@ def _validate_projection_strategy(
             raise ReportingError(f"projection.strategies.tokens.{tk}: invalid unit")
 
 
+def _project_cache_summaries(rows: list[dict[str, Json]], strategies: list[str]) -> dict[str, Json]:
+    groups: dict[str, list[dict[str, Json]]] = {sid: [] for sid in strategies}
+    for row in rows:
+        timings = as_object(row["timings"])
+        times: dict[str, Json] = {}
+        for component in ("generation_ms", "end_to_end_ms"):
+            measure = as_object(timings[component])
+            value = measure["value"]
+            times[component] = {"value": float(as_string(value))} if value is not None else {}
+        groups[as_string(row["strategy_id"])].append(row | {"timings": times})
+    return {sid: summarize_cache(group) for sid, group in groups.items()}
+
+
+def _validate_projected_cache(
+    raw: Json,
+    observations: list[Json],
+    strategies: list[str],
+    provenance: dict[str, Json],
+) -> None:
+    cache = as_object(raw)
+    fields(cache, {"source", "summaries", "observed_cost_prefix"})
+    source = cache["source"]
+    token_source = _cache_token_source(source, provenance["execution_mode"], provenance)
+    simulator = PrefixSimulator() if source == "simulated_prefix" else None
+    simulated_time = 0
+    prefix_size: int | None = None
+    constructed_prefix: str | None = None
+    prior = False
+    prefix_attempts = 0
+    rows = list(map(as_object, observations))
+    for row in rows:
+        evidence = as_object(row["cache"])
+        fields(
+            evidence,
+            {
+                "source",
+                "policy",
+                "usage",
+                "model_confirmed",
+                "activity",
+                "prefix_sha256",
+                "attempt",
+                "inter_request_ms",
+            },
+        )
+        usage = CacheUsage.from_dict(evidence["usage"])
+        attempted = row["request_attempted"] is True
+        requested = row["strategy_id"] == "cag"
+        prefix = _require_opt_hex64(evidence["prefix_sha256"], "projection.cache")
+        if requested and prefix is not None:
+            if constructed_prefix is not None and prefix != constructed_prefix:
+                raise ReportingError("projection: constructed CAG prefix changed within the run")
+            constructed_prefix = prefix
+        ordinal = None
+        if attempted and prefix is not None:
+            prefix_attempts += 1
+            ordinal = prefix_attempts
+        if (
+            evidence["source"] != source
+            or evidence["policy"] != ("explicit_prefix" if requested else "not_requested")
+            or evidence["activity"] != (usage.activity if attempted else "not_applicable")
+            or (not attempted and usage != CacheUsage())
+            or (not requested and prefix is not None)
+            or (requested and attempted and prefix is None)
+            or (evidence["attempt"] is not None and type(evidence["attempt"]) is not int)
+            or evidence["attempt"] != ordinal
+            or type(evidence["model_confirmed"]) is not bool
+            or (
+                evidence["model_confirmed"] is True
+                and (not attempted or source == "simulated_prefix")
+            )
+            or (
+                source != "simulated_prefix"
+                and row["status"] == "completed"
+                and evidence["model_confirmed"] is not True
+            )
+        ):
+            raise ReportingError("projection: inconsistent cache observation")
+        gap = evidence["inter_request_ms"]
+        if prior and attempted:
+            elapsed_ms = as_number(gap)
+            if elapsed_ms < 0:
+                raise ReportingError("projection: negative inter-request interval")
+            # Clamping a single gap at the TTL preserves all simulator expiry decisions.
+            simulated_time += round(min(elapsed_ms, TTL_NS / 1_000_000) * 1_000_000)
+        elif gap is not None:
+            raise ReportingError("projection: unexpected inter-request interval")
+        prior |= attempted
+        if simulator is not None and attempted:
+            prefix_words = 0
+            logical = usage.logical_input
+            if row["status"] == "completed" and prefix is not None and logical is not None:
+                # The portable counts reveal the size of an eligible simulated prefix.
+                # Zero activity records ineligibility without exposing the exact word count.
+                prefix_words = max(usage.read or 0, usage.write or 0)
+                if 0 < prefix_words < SIMULATED_MIN_WORDS or (
+                    prefix_size is not None and prefix_size != prefix_words
+                ):
+                    raise ReportingError("projection: inconsistent simulated prefix size")
+                prefix_size = prefix_words
+            expected = (
+                simulator.observe(simulated_time, prefix, prefix_words, logical, usage.output)
+                if row["status"] == "completed"
+                else CacheUsage()
+            )
+            if expected != usage:
+                raise ReportingError("projection: impossible simulated cache lifecycle")
+        tokens = as_object(row["tokens"])
+        for name, count in (("prompt", usage.logical_input), ("completion", usage.output)):
+            measurement = as_object(tokens[name])
+            if (
+                measurement["origin"] == "provider_reported"
+                and (
+                    count is None
+                    or measurement["value"] != str(count)
+                    or measurement["source"] != token_source
+                )
+                or measurement["origin"] != "provider_reported"
+                and (count is not None or measurement["source"] is not None)
+            ):
+                raise ReportingError("projection: cache usage disagrees with token totals")
+    if canonical(cache["summaries"]) != canonical(_project_cache_summaries(rows, strategies)):
+        raise ReportingError("projection: cache summary mismatch")
+    has_economics = as_object(provenance["optional_artifacts"])["economics"] == "verified"
+    if cache["observed_cost_prefix"] != (
+        observed_cost_prefix(observations) if has_economics else None
+    ):
+        raise ReportingError("projection: cumulative observation cost mismatch")
+
+
+def _validate_cache_population(
+    observations: list[Json],
+    strategies: list[Json],
+    questions: Mapping[str, str],
+    configured: list[str],
+    run_status: Json,
+    has_eval_v2: bool,
+) -> None:
+    if not questions or len(observations) != len(questions) * len(configured):
+        raise ReportingError("projection: incomplete scheduled cache workload")
+    schedule = ((question, strategy) for question in questions for strategy in configured)
+    groups: dict[tuple[str, str | None], list[dict[str, Json]]] = {}
+    statuses = set()
+    for raw, (question, strategy) in zip(observations, schedule, strict=True):
+        row = as_object(raw)
+        if (row["question_alias"], row["strategy_id"]) != (question, strategy):
+            raise ReportingError("projection: cache workload must follow question-major order")
+        status = row["status"]
+        attempted = row["request_attempted"] is True
+        if (
+            (status == "completed" and not attempted)
+            or (attempted and status in ("incompatible", "skipped"))
+            or ((row["outcome"] == "not_evaluated") != (status != "completed"))
+        ):
+            raise ReportingError("projection: cache observation status contradicts execution")
+        statuses.add(as_string(status))
+        groups.setdefault((strategy, None), []).append(row)
+        if row["effective_route"] is not None:
+            if strategy != "hybrid" or row["routing_state"] != "selected":
+                raise ReportingError("projection: invalid routed cache observation")
+            groups.setdefault((strategy, as_string(row["effective_route"])), []).append(row)
+    expected_status = (
+        "interrupted"
+        if "interrupted" in statuses
+        else "complete"
+        if statuses == {"completed"}
+        else "partial"
+    )
+    if run_status != expected_status:
+        raise ReportingError("projection: cache workload run status mismatch")
+    for value in strategies:
+        summary = as_object(value)
+        route = summary["effective_route"]
+        key = (as_string(summary["strategy_id"]), as_string(route) if route is not None else None)
+        rows = groups.pop(key, None)
+        if rows is None or summary["population"] != _strategy_population(rows, has_eval_v2):
+            raise ReportingError("projection: cache strategy population mismatch")
+        if as_object(summary["quality"])["outcome_counts"] != dict(
+            Counter(as_string(row["outcome"]) for row in rows)
+        ):
+            raise ReportingError("projection: cache strategy outcome counts mismatch")
+    if groups:
+        raise ReportingError("projection: missing cache strategy population")
+
+
 def validate_projection_payload(
     data: Mapping[str, Json],
     *,
@@ -4140,6 +4467,7 @@ def validate_projection_payload(
     """Strictly validate persisted or built ``contextra.reporting_projection/1`` payload."""
     try:
         obj = as_object(data)
+        cache_aware = obj.get("schema") == CACHE_PROJECTION_SCHEMA
         fields(
             obj,
             {
@@ -4154,9 +4482,12 @@ def validate_projection_payload(
                 "schema",
                 "strategies",
                 "workload",
-            },
+            }
+            | ({"generation_cache"} if cache_aware else set()),
         )
-        if obj["schema"] != PROJECTION_SCHEMA or obj["projection_method"] != PROJECTION_METHOD:
+        if obj["schema"] not in PROJECTION_SCHEMAS or obj["projection_method"] != (
+            CACHE_PROJECTION_METHOD if cache_aware else PROJECTION_METHOD
+        ):
             raise ReportingError("projection: unsupported projection schema or method")
         if obj["evidence_tier"] not in EVIDENCE_TIERS:
             raise ReportingError("projection: invalid evidence tier")
@@ -4173,6 +4504,10 @@ def validate_projection_payload(
             prov, obj["evidence_tier"], aliases, src_b, bind_d, match_d, limits
         )
 
+        if cache_aware != (prov["result_schema"] == CACHE_SCHEMA):
+            raise ReportingError("projection: result/cache schema mismatch")
+        if not cache_aware and prov["provider_kind"] == "anthropic":
+            raise ReportingError("projection: native provider requires cache-aware schema")
         wl = as_object(obj["workload"])
         fields(
             wl,
@@ -4196,7 +4531,7 @@ def validate_projection_payload(
         if not cfg_strats or len(set(cfg_strats)) != len(cfg_strats):
             raise ReportingError("projection: configured_strategies must be non-empty and unique")
         for s_id in cfg_strats:
-            if s_id not in STRATEGY_IDS:
+            if s_id not in STRATEGY_IDS or (s_id == "cag" and not cache_aware):
                 raise ReportingError("projection: unsupported strategy_id")
         if wl["run_status"] not in {"complete", "partial", "interrupted"}:
             raise ReportingError("projection: invalid run_status")
@@ -4214,7 +4549,12 @@ def validate_projection_payload(
         seen_obs_pairs: set[tuple[str, str]] = set()
         for raw_obs in obs_list:
             _validate_projection_observation(
-                raw_obs, cfg_strats, q_alias_to_digest, seen_obs_pairs, limits
+                raw_obs,
+                cfg_strats,
+                q_alias_to_digest,
+                seen_obs_pairs,
+                limits,
+                cache_aware=cache_aware,
             )
             toks = as_object(as_object(raw_obs)["tokens"])
             for tk_name in ("prompt", "completion", "embedding"):
@@ -4223,7 +4563,7 @@ def validate_projection_payload(
                         raise ReportingError(
                             "projection: live_endpoint conflicts with simulated_transport source"
                         )
-                    if prov.get("embedding_simulated") is False:
+                    if tk_name == "embedding" and prov.get("embedding_simulated") is False:
                         raise ReportingError(
                             "projection: simulated_transport conflicts with simulated=false"
                         )
@@ -4234,9 +4574,26 @@ def validate_projection_payload(
         whole_strats: list[str] = []
         seen_strat_routes: set[tuple[str, str | None]] = set()
         for raw_s in strats:
-            _validate_projection_strategy(raw_s, whole_strats, seen_strat_routes, limits)
+            _validate_projection_strategy(
+                raw_s, whole_strats, seen_strat_routes, limits, cache_aware=cache_aware
+            )
         if whole_strats != as_array(wl["configured_strategies"]):
             raise ReportingError("projection: strategies mismatch workload.configured_strategies")
+
+        if cache_aware:
+            if match_d["population_order_sha256"] != domain_digest(
+                "population_order", list(q_alias_to_digest.values())
+            ):
+                raise ReportingError("projection: cache population order digest mismatch")
+            _validate_cache_population(
+                obs_list,
+                strats,
+                q_alias_to_digest,
+                cfg_strats,
+                wl["run_status"],
+                prov["evaluation_method"] == "eval-v2",
+            )
+            _validate_projected_cache(obj["generation_cache"], obs_list, cfg_strats, prov)
 
         req_proj_lims = {"synthetic_offline_not_empirical_claim"}
         if obj["evidence_tier"] == "recorded_inspection":
@@ -4444,6 +4801,7 @@ def _compare_strategy_pair(
     both_verified: bool,
     mixed_tier: bool,
     factors: set[str],
+    cache_control_qualified: bool = True,
 ) -> list[Json]:
     base_prov = as_object(base["provenance"])
     cand_prov = as_object(cand["provenance"])
@@ -4456,6 +4814,8 @@ def _compare_strategy_pair(
     b_lat, c_lat = as_object(b_so["latency"]), as_object(c_so["latency"])
     b_econ, c_econ = as_object(b_so["economics"]), as_object(c_so["economics"])
     tier_r = _tier_reasons_for_pair(both_verified, mixed_tier)
+    if not cache_control_qualified:
+        tier_r.append("cache_control_unverified")
     out: list[Json] = []
 
     def _emit(
@@ -4581,7 +4941,7 @@ def _compare_strategy_pair(
         "embedding_model",
         "runtime_config",
     }
-    fc_involved = b_strat == "full_context" or c_strat == "full_context"
+    fc_involved = b_strat in ("full_context", "cag") or c_strat in ("full_context", "cag")
     for m_name in ("document_coverage_mean", "passage_coverage_mean"):
         bm, cm = as_object(b_ret[m_name]), as_object(c_ret[m_name])
         reasons = list(tier_r)
@@ -5146,6 +5506,391 @@ def _compare_strategy_pair(
     return out
 
 
+def _cache_pair_key(row: dict[str, Json]) -> tuple[str, str, str, str]:
+    return (
+        as_string(row["baseline_run"]),
+        as_string(row["candidate_run"]),
+        as_string(row["baseline_strategy"]),
+        as_string(row["candidate_strategy"]),
+    )
+
+
+def _cache_pair(
+    baseline: dict[str, Json],
+    candidate: dict[str, Json],
+    baseline_strategy: str,
+    candidate_strategy: str,
+    *,
+    same_pop: bool,
+) -> dict[str, Json]:
+    def summary(run: dict[str, Json], strategy: str) -> tuple[Json, dict[str, Json]]:
+        cache = run["generation_cache"]
+        if cache is None:
+            return None, {}
+        entry = as_object(cache)
+        return entry["source"], as_object(as_object(entry["summaries"])[strategy])
+
+    baseline_source, baseline_cache = summary(baseline, baseline_strategy)
+    candidate_source, candidate_cache = summary(candidate, candidate_strategy)
+    control, treatment = (
+        (baseline_cache, candidate_cache)
+        if baseline_strategy == "full_context"
+        else (candidate_cache, baseline_cache)
+    )
+    control_tokens = as_object(control.get("tokens", {}))
+    control_activity = as_object(control.get("activity", {}))
+    control_status = "unverified"
+    if any(
+        as_number(total) > 0
+        for component in ("read", "write")
+        if (total := as_object(control_tokens.get(component, {})).get("total")) is not None
+    ):
+        control_status = "observed_cache_activity"
+    elif control.get("attempted", 0) != 0 and control_activity.get("unknown") == 0:
+        control_status = "reported_no_activity"
+    treatment_known = bool(
+        treatment.get("attempted", 0) != 0
+        and as_object(treatment.get("activity", {})).get("unknown") == 0
+    )
+    matching_controls = (
+        same_pop
+        and baseline["evidence_tier"] == candidate["evidence_tier"] == "verified_join"
+        and baseline_source is not None
+        and baseline_source == candidate_source
+        and all(
+            baseline[key] == candidate[key]
+            for key in (
+                "dataset_match_digest",
+                "generation_model_alias",
+                "profile_alias",
+                "runtime_config_sha256",
+                "evaluation_method",
+                "execution_mode",
+            )
+        )
+        and (
+            baseline_source == "simulated_prefix"
+            or (
+                all(
+                    summary.get("attempted") == summary.get("confirmed_models")
+                    for summary in (control, treatment)
+                )
+                and all(
+                    evidence["reported_token_source"] is not None
+                    or _cache_execution_mode(
+                        "endpoint", evidence["embedding_kind"], evidence["embedding_simulated"]
+                    )
+                    != "mixed_or_unknown"
+                    for evidence in map(
+                        as_object,
+                        (baseline["generation_provenance"], candidate["generation_provenance"]),
+                    )
+                )
+            )
+        )
+    )
+    return {
+        "baseline_run": baseline["run_alias"],
+        "candidate_run": candidate["run_alias"],
+        "baseline_strategy": baseline_strategy,
+        "candidate_strategy": candidate_strategy,
+        "intentional_difference": "generation_cache_policy",
+        "control_cache_status": control_status,
+        "treatment_telemetry_complete": treatment_known,
+        "qualification": (
+            "controlled"
+            if matching_controls and control_status == "reported_no_activity" and treatment_known
+            else "qualified"
+        ),
+    }
+
+
+def _validate_observed_cache_prefix(
+    summary: dict[str, Json], scheduled: int, attempted: int
+) -> None:
+    points = as_array(summary["observed_latency_prefix"])
+    if len(points) != scheduled:
+        raise ValueError("invalid observed latency prefix population")
+    previous = 0
+    for index, value in enumerate(points, start=1):
+        point = as_object(value)
+        fields(point, {"scheduled", "attempted", "generation_ms", "end_to_end_ms"})
+        dispatches = _require_nonbool_int(point["attempted"], "comparison.cache")
+        if point["scheduled"] != index or dispatches not in (previous, previous + 1):
+            raise ValueError("invalid cumulative attempts")
+        previous = dispatches
+        for key in ("generation_ms", "end_to_end_ms"):
+            measure = as_object(point[key])
+            fields(measure, {"known_subtotal", "samples", "missing"})
+            samples = _require_nonbool_int(measure["samples"], "comparison.cache")
+            if (
+                samples + _require_nonbool_int(measure["missing"], "comparison.cache") != dispatches
+                or (samples == 0 and measure["known_subtotal"] is not None)
+                or (samples > 0 and as_number(measure["known_subtotal"]) < 0)
+            ):
+                raise ValueError("invalid cumulative latency")
+    if previous != attempted:
+        raise ValueError("cumulative dispatch count mismatch")
+
+
+def _validate_cache_partition_summary(
+    item: Mapping[str, Json],
+    attempted: int,
+    activity: Mapping[str, int],
+) -> None:
+    tokens = as_object(item["tokens"])
+    fields(tokens, {"ordinary", "write", "read", "output", "logical_input"})
+    known: dict[str, int] = {}
+    totals: dict[str, int] = {}
+    for component, measure in tokens.items():
+        token = as_object(measure)
+        fields(token, {"total", "known", "missing"})
+        n = _require_nonbool_int(token["known"], "comparison.cache")
+        if n + _require_nonbool_int(token["missing"], "comparison.cache") != attempted:
+            raise ValueError("invalid cache token coverage")
+        if n:
+            totals[component] = _require_nonbool_int(token["total"], "comparison.cache")
+            if totals[component] > n * MAX_COUNT:
+                raise ValueError("cache token total exceeds supported count")
+        elif token["total"] is not None:
+            raise ValueError("unavailable cache quantity has total")
+        else:
+            totals[component] = 0
+        known[component] = n
+
+    both = attempted - activity["unknown"]
+    read_known, write_known = known["read"], known["write"]
+    complete = known["logical_input"]
+    if not max(0, read_known + write_known - attempted) <= both <= min(
+        read_known, write_known
+    ) or not max(0, both + known["ordinary"] - attempted) <= complete <= min(
+        both, known["ordinary"]
+    ):
+        raise ValueError("inconsistent cache partition coverage")
+
+    hit = as_object(item["hit_rate"])
+    fields(hit, {"hits", "known", "unknown", "value"})
+    hits = _require_nonbool_int(hit["hits"], "comparison.cache")
+    known_hits = activity["read"] + activity["mixed"]
+    # Only the read-known subset of unknown-activity rows can add hits.
+    if (
+        _require_nonbool_int(hit["known"], "comparison.cache") != read_known
+        or _require_nonbool_int(hit["unknown"], "comparison.cache") != attempted - read_known
+        or not known_hits <= hits <= known_hits + read_known - both
+        or not hits <= totals["read"] <= hits * MAX_COUNT
+        or (as_number(hit["value"]) if hit["value"] is not None else None)
+        != (hits / read_known if read_known else None)
+    ):
+        raise ValueError("invalid hit incidence")
+
+    writes = activity["write"] + activity["mixed"]
+    max_writes = min(writes + write_known - both, totals["write"])
+    if not writes <= totals["write"] <= max_writes * MAX_COUNT:
+        raise ValueError("invalid cache write total")
+
+    fraction = as_object(item["cache_read_fraction"])
+    fields(fraction, {"read_tokens", "logical_input_tokens", "complete_attempts", "value"})
+    numerator = _require_nonbool_int(fraction["read_tokens"], "comparison.cache")
+    denominator = totals["logical_input"]
+    if (
+        _require_nonbool_int(fraction["complete_attempts"], "comparison.cache") != complete
+        or _require_nonbool_int(fraction["logical_input_tokens"], "comparison.cache") != denominator
+        or (as_number(fraction["value"]) if fraction["value"] is not None else None)
+        != (numerator / denominator if denominator else None)
+    ):
+        raise ValueError("invalid cache read fraction")
+
+    def complete_bounds(
+        component: str,
+        min_positive: int,
+        max_positive: int,
+        confirmed: int | None = None,
+    ) -> tuple[int, int]:
+        outside = known[component] - complete
+        min_inside = max(0, min_positive - outside)
+        max_inside = min(complete, max_positive)
+        if confirmed is not None:
+            min_inside = max(min_inside, confirmed - (both - complete))
+            max_inside = min(max_inside, confirmed)
+        min_outside = max(0, min_positive - max_inside)
+        max_outside = min(outside, max_positive - min_inside)
+        total = totals[component]
+        return (
+            max(min_inside, total - max_outside * MAX_COUNT),
+            min(total - min_outside, max_inside * MAX_COUNT),
+        )
+
+    read_low, read_high = complete_bounds("read", hits, hits, known_hits)
+    write_low, write_high = complete_bounds("write", writes, max_writes, writes)
+    ordinary_low, ordinary_high = complete_bounds("ordinary", 0, known["ordinary"])
+    # The complete-row sums partition the denominator. The bounds collapse to
+    # the exact component totals whenever all known counts are on complete rows.
+    if (
+        not read_low <= numerator <= read_high
+        or not ordinary_low + write_low <= denominator - numerator <= ordinary_high + write_high
+    ):
+        raise ValueError("cache read fraction disagrees with known token totals")
+
+
+def _generation_provenance(projection: Mapping[str, Json]) -> dict[str, Json]:
+    provenance = as_object(projection["provenance"])
+    source = next(
+        (
+            token["source"]
+            for row in as_array(projection["observations"])
+            for component in ("prompt", "completion")
+            if (token := as_object(as_object(as_object(row)["tokens"])[component]))["origin"]
+            == "provider_reported"
+        ),
+        None,
+    )
+    return {
+        "provider_kind": provenance["provider_kind"],
+        "embedding_kind": provenance["embedding_kind"],
+        "embedding_simulated": provenance.get("embedding_simulated"),
+        "reported_token_source": source,
+    }
+
+
+def _validate_comparison_cache(run: Mapping[str, Json]) -> None:
+    raw = run["generation_cache"]
+    if run["result_schema"] != CACHE_SCHEMA:
+        if raw is not None or "generation_provenance" in run:
+            raise ReportingError("comparison.runs: cache evidence requires result/4")
+        return
+    cache = as_object(raw)
+    fields(cache, {"source", "summaries", "observed_cost_prefix"})
+    if "generation_provenance" not in run:
+        raise ReportingError("comparison.runs: cache-aware run requires generation provenance")
+    evidence = as_object(run["generation_provenance"])
+    fields(
+        evidence,
+        {"provider_kind", "embedding_kind", "embedding_simulated", "reported_token_source"},
+    )
+    kind = evidence["embedding_kind"]
+    simulated = evidence["embedding_simulated"]
+    if (
+        kind not in EMBEDDING_KINDS
+        or (
+            type(simulated) is not bool
+            if kind in ("openrouter", "perplexity")
+            else simulated is not None
+        )
+        or (kind == "none") != (run["embedding_model_alias"] is None)
+    ):
+        raise ValueError("invalid comparison embedding provenance")
+    token_source = _cache_token_source(cache["source"], run["execution_mode"], evidence)
+    summaries = as_object(cache["summaries"])
+    if not summaries or set(summaries) - STRATEGY_IDS:
+        raise ValueError("invalid cache strategies")
+    _validate_comparison_cost_prefix(cache["observed_cost_prefix"], summaries)
+    any_reported = False
+    for sid, value in summaries.items():
+        item = as_object(value)
+        fields(
+            item,
+            {
+                "scheduled",
+                "attempted",
+                "status_counts",
+                "activity",
+                "first_attempts",
+                "subsequent_attempts",
+                "confirmed_models",
+                "hit_rate",
+                "cache_read_fraction",
+                "tokens",
+                "latency",
+                "observed_latency_prefix",
+            },
+        )
+        scheduled = _require_nonbool_int(item["scheduled"], "comparison.cache")
+        attempted = _require_nonbool_int(item["attempted"], "comparison.cache")
+        counts = {
+            key: _require_nonbool_int(value, "comparison.cache")
+            for key, value in as_object(item["status_counts"]).items()
+        }
+        if set(counts) - set(RESULT_STATUSES) or sum(counts.values()) != scheduled:
+            raise ValueError("invalid cache status counts")
+        activity = as_object(item["activity"])
+        states = {"read", "write", "mixed", "unknown", "no_activity"}
+        fields(activity, states)
+        counts_by_activity = {
+            key: _require_nonbool_int(value, "comparison.cache") for key, value in activity.items()
+        }
+        first = _require_nonbool_int(item["first_attempts"], "comparison.cache")
+        later = _require_nonbool_int(item["subsequent_attempts"], "comparison.cache")
+        confirmed = _require_nonbool_int(item["confirmed_models"], "comparison.cache")
+        if (
+            not counts.get("completed", 0)
+            <= attempted
+            <= (scheduled - counts.get("skipped", 0) - counts.get("incompatible", 0))
+            or sum(counts_by_activity.values()) != attempted
+            or confirmed > attempted
+            or (
+                confirmed != 0
+                if cache["source"] == "simulated_prefix"
+                else confirmed < counts.get("completed", 0)
+            )
+            or first + later != (attempted if sid == "cag" else 0)
+        ):
+            raise ValueError("invalid cache activity population")
+        _validate_cache_partition_summary(item, attempted, counts_by_activity)
+        tokens = as_object(item["tokens"])
+        any_reported |= any(
+            as_object(tokens[component])["known"] != 0 for component in ("logical_input", "output")
+        )
+        _validate_observed_cache_prefix(item, scheduled, attempted)
+        latency = as_object(item["latency"])
+        fields(latency, states | {"first", "subsequent"})
+        for key, measures in latency.items():
+            timings = as_object(measures)
+            fields(timings, {"generation_ms", "end_to_end_ms"})
+            population = {"first": first, "subsequent": later}.get(
+                key, counts_by_activity.get(key, 0)
+            )
+            for entry in timings.values():
+                measure = as_object(entry)
+                fields(measure, {"samples", "missing", "mean_ms"})
+                samples = _require_nonbool_int(measure["samples"], "comparison.cache")
+                if (
+                    samples + _require_nonbool_int(measure["missing"], "comparison.cache")
+                    != population
+                    or (samples == 0 and measure["mean_ms"] is not None)
+                    or (samples > 0 and as_number(measure["mean_ms"]) < 0)
+                ):
+                    raise ValueError("invalid cache latency population")
+    if evidence["reported_token_source"] != (token_source if any_reported else None):
+        raise ReportingError("comparison.runs: cache source disagrees with generation tokens")
+
+
+def _validate_comparison_cost_prefix(raw: Json, summaries: dict[str, Json]) -> None:
+    if raw is None:
+        return
+    prefixes = as_object(raw)
+    fields(prefixes, set(summaries))
+    for sid, value in prefixes.items():
+        points = as_array(value)
+        if len(points) != as_object(summaries[sid])["scheduled"]:
+            raise ValueError("invalid observed cost prefix population")
+        prior_missing = 0
+        for index, raw_point in enumerate(points, start=1):
+            point = as_object(raw_point)
+            fields(
+                point, {"scheduled", "known_subtotal", "complete_total", "incomplete_observations"}
+            )
+            known = _require_opt_decimal_str(point["known_subtotal"], "comparison.cache")
+            complete = _require_opt_decimal_str(point["complete_total"], "comparison.cache")
+            missing = _require_nonbool_int(point["incomplete_observations"], "comparison.cache")
+            if (
+                point["scheduled"] != index
+                or missing not in (prior_missing, prior_missing + 1)
+                or complete != (known if missing == 0 else None)
+            ):
+                raise ValueError("invalid cumulative cache cost")
+            prior_missing = missing
+
+
 def build_comparison_payload(
     projections: Sequence[Mapping[str, Json]],
     *,
@@ -5159,6 +5904,8 @@ def build_comparison_payload(
         raise ReportingError("comparison: run count exceeds MAX_COMPARE_RUNS")
 
     validated = [validate_projection_payload(p, limits=limits) for p in projections]
+    cache_aware = any(p["schema"] == CACHE_PROJECTION_SCHEMA for p in validated)
+    cache_pairs: list[Json] = []
     global_aliases = AliasRegistry()
     run_summaries: list[Json] = []
     base = validated[0]
@@ -5253,6 +6000,19 @@ def build_comparison_payload(
                 "result_schema": as_string(prov["result_schema"]),
                 "run_alias": r_alias,
                 "runtime_conditions_known": bool(prov["runtime_conditions_known"]),
+                **(
+                    {
+                        "runtime_config_sha256": as_string(match["runtime_config_sha256"]),
+                        "generation_cache": proj.get("generation_cache"),
+                        **(
+                            {"generation_provenance": _generation_provenance(proj)}
+                            if prov["result_schema"] == CACHE_SCHEMA
+                            else {}
+                        ),
+                    }
+                    if cache_aware
+                    else {}
+                ),
                 "source_result_sha256": as_string(src_b["result_sha256"]),
             }
         )
@@ -5318,6 +6078,17 @@ def build_comparison_payload(
                     factors.add(label)
             pair_factor_sets.append(factors)
             all_declared_treatments.extend(sorted(factors))
+            qualified = True
+            if {b_strat, c_strat} == {"full_context", "cag"}:
+                pair = _cache_pair(
+                    as_object(run_summaries[0]),
+                    as_object(run_summaries[k]),
+                    b_strat,
+                    c_strat,
+                    same_pop=same_pop,
+                )
+                cache_pairs.append(pair)
+                qualified = pair["qualification"] == "controlled"
             compat_rows.extend(
                 _compare_strategy_pair(
                     base,
@@ -5338,11 +6109,16 @@ def build_comparison_payload(
                     both_verified=both_ver,
                     mixed_tier=mixed_tier,
                     factors=factors,
+                    cache_control_qualified=qualified,
                 )
             )
 
     declared_unique = sorted(set(all_declared_treatments))
-    if any(len(fs) > 1 for fs in pair_factor_sets) or not exact_order_match:
+    if (
+        any(len(fs) > 1 for fs in pair_factor_sets)
+        or not exact_order_match
+        or any(as_object(pair)["qualification"] != "controlled" for pair in cache_pairs)
+    ):
         top_classification = "exploratory"
     elif any_recorded and not any_verified and exact_set_match and exact_order_match:
         top_classification = "recorded_identity"
@@ -5402,10 +6178,12 @@ def build_comparison_payload(
             "per_run": paired_counts_per_run,
         },
         "runs": run_summaries,
-        "schema": COMPARISON_SCHEMA,
-        "schema_method": COMPARISON_METHOD,
+        "schema": CACHE_COMPARISON_SCHEMA if cache_aware else COMPARISON_SCHEMA,
+        "schema_method": CACHE_COMPARISON_METHOD if cache_aware else COMPARISON_METHOD,
         "statistical_inference_supported": False,
     }
+    if cache_aware:
+        payload["cache_pairs"] = cache_pairs
     payload["content_sha256"] = compute_content_sha256(payload)
     validate_comparison_payload(payload, limits=limits)
     return payload
@@ -5466,6 +6244,8 @@ def _validate_comparison_runs(
     runs: Sequence[Json],
     ga_lookup: Mapping[str, Mapping[str, str]],
     limits: ReportingLimits,
+    *,
+    cache_aware: bool = False,
 ) -> tuple[dict[str, dict[str, Json]], list[str]]:
     run_by_alias: dict[str, dict[str, Json]] = {}
     run_order: list[str] = []
@@ -5490,7 +6270,9 @@ def _validate_comparison_runs(
                 "run_alias",
                 "runtime_conditions_known",
                 "source_result_sha256",
-            },
+            }
+            | ({"generation_cache", "runtime_config_sha256"} if cache_aware else set()),
+            {"generation_provenance"} if cache_aware else set(),
         )
         _require_hex64(ro["content_sha256"], "comparison.runs")
         ds_dig = _require_hex64(ro["dataset_match_digest"], "comparison.runs")
@@ -5512,6 +6294,11 @@ def _validate_comparison_runs(
             raise ReportingError("comparison.runs: invalid execution_mode")
         if ro["result_schema"] not in RESULT_SCHEMAS:
             raise ReportingError("comparison.runs: invalid result_schema")
+        if not cache_aware and ro["result_schema"] == CACHE_SCHEMA:
+            raise ReportingError("comparison.runs: cache-aware schema required")
+        if cache_aware:
+            _require_hex64(ro["runtime_config_sha256"], "comparison.runs")
+            _validate_comparison_cache(ro)
         if type(ro["runtime_conditions_known"]) is not bool:
             raise ReportingError("comparison.runs: runtime_conditions_known must be boolean")
 
@@ -5822,7 +6609,7 @@ def _validate_comparison_compat_row(
         if not same_exec:
             req_supps.add("different_execution_mode")
     elif fam == "retrieval_coverage_rank":
-        fc_involved = "full_context" in {b_strat, c_strat}
+        fc_involved = bool({"full_context", "cag"} & {b_strat, c_strat})
         is_cov = met in {"document_coverage_mean", "passage_coverage_mean"}
         if fc_involved and (not is_cov or "not_applicable" in {v0["state"], v1["state"]}):
             req_supps.add("not_applicable_strategy_rank")
@@ -6001,7 +6788,7 @@ def _validate_comparison_compat_row(
     if (
         fam == "retrieval_coverage_rank"
         and met not in {"document_coverage_mean", "passage_coverage_mean"}
-        and "full_context" in {b_strat, c_strat}
+        and bool({"full_context", "cag"} & {b_strat, c_strat})
     ):
         raise ReportingError("comparison: full_context ranking cannot be comparable")
     with decimal.localcontext(_EXACT_DECIMAL_CTX):
@@ -6026,6 +6813,7 @@ def validate_comparison_payload(
     """Strictly validate persisted or built ``contextra.comparison/1`` artifact."""
     try:
         obj = as_object(data)
+        cache_aware = obj.get("schema") == CACHE_COMPARISON_SCHEMA
         fields(
             obj,
             {
@@ -6040,9 +6828,12 @@ def validate_comparison_payload(
                 "schema",
                 "schema_method",
                 "statistical_inference_supported",
-            },
+            }
+            | ({"cache_pairs"} if cache_aware else set()),
         )
-        if obj["schema"] != COMPARISON_SCHEMA or obj["schema_method"] != COMPARISON_METHOD:
+        if obj["schema"] not in COMPARISON_SCHEMAS or obj["schema_method"] != (
+            CACHE_COMPARISON_METHOD if cache_aware else COMPARISON_METHOD
+        ):
             raise ReportingError("comparison: unsupported schema or method")
         if obj["classification"] not in COMPARISON_CLASSIFICATIONS:
             raise ReportingError("comparison: invalid classification")
@@ -6095,7 +6886,9 @@ def validate_comparison_payload(
         runs = as_array(obj["runs"])
         if not 2 <= len(runs) <= limits.max_compare_runs:
             raise ReportingError("comparison: run count outside bounds 2..max_compare_runs")
-        run_by_alias, run_order = _validate_comparison_runs(runs, ga_lookup, limits)
+        run_by_alias, run_order = _validate_comparison_runs(
+            runs, ga_lookup, limits, cache_aware=cache_aware
+        )
 
         pa = as_object(obj["population_alignment"])
         fields(
@@ -6139,6 +6932,14 @@ def validate_comparison_payload(
             unmatched_q = _require_nonbool_int(
                 pro["unmatched_count"], "comparison.population_alignment"
             )
+            run = run_by_alias[run_order[idx]]
+            if run["result_schema"] == CACHE_SCHEMA:
+                cache = as_object(run["generation_cache"])
+                if any(
+                    as_object(summary)["scheduled"] != cfg_q
+                    for summary in as_object(cache["summaries"]).values()
+                ):
+                    raise ReportingError("comparison: cache summary scheduled population mismatch")
             if idx == 0:
                 base_cfg_q = cfg_q
                 if unmatched_q != 0:
@@ -6204,6 +7005,15 @@ def validate_comparison_payload(
         ):
             raise ReportingError("comparison: recorded_identity requires recorded_inspection tier")
 
+        cache_pairs: dict[tuple[str, str, str, str], dict[str, Json]] = {}
+        if cache_aware:
+            for raw_pair in as_array(obj["cache_pairs"]):
+                pair = as_object(raw_pair)
+                key = _cache_pair_key(pair)
+                if key in cache_pairs:
+                    raise ReportingError("comparison: duplicate cache pair")
+                cache_pairs[key] = pair
+        seen_cache_pairs: set[tuple[str, str, str, str]] = set()
         is_two_run = len(run_order) == 2
         pair_pop_supp_states: dict[tuple[str, str], set[bool]] = {}
         obs_factor_union: set[str] = set()
@@ -6211,6 +7021,33 @@ def validate_comparison_payload(
             obs_factor_union.add("question_population")
         has_multi_factor_pair = False
         for item in compat:
+            row = as_object(item)
+            key = _cache_pair_key(row)
+            if set(key[2:]) == {"full_context", "cag"}:
+                if not cache_aware:
+                    raise ReportingError("comparison: cache pair requires cache-aware schema")
+                expected_pair = _cache_pair(
+                    run_by_alias[key[0]],
+                    run_by_alias[key[1]],
+                    key[2],
+                    key[3],
+                    same_pop=(
+                        pa["exact_question_order_match"] is True
+                        or "different_question_population_or_order"
+                        not in as_array(row["suppression_reasons"])
+                    ),
+                )
+                unqualified = expected_pair["qualification"] != "controlled"
+                if (
+                    cache_pairs.get(key) != expected_pair
+                    or unqualified
+                    != ("cache_control_unverified" in as_array(row["suppression_reasons"]))
+                    or (unqualified and obj["classification"] != "exploratory")
+                ):
+                    raise ReportingError("comparison: cache qualification mismatch")
+                seen_cache_pairs.add(key)
+            elif "cache_control_unverified" in as_array(row["suppression_reasons"]):
+                raise ReportingError("comparison: unexpected cache suppression")
             rp_key, has_pop_supp, obs_factors, _ = _validate_comparison_compat_row(
                 item, run_by_alias, pa, pa_by_run, is_two_run, limits
             )
@@ -6218,6 +7055,9 @@ def validate_comparison_payload(
             obs_factor_union.update(obs_factors)
             if len(obs_factors) > 1:
                 has_multi_factor_pair = True
+
+        if seen_cache_pairs != cache_pairs.keys():
+            raise ReportingError("comparison: cache pairs disagree with comparison population")
 
         # Check observable differences across runs[0] vs runs[1:] even if compat omitted a run.
         base_ro = run_by_alias[run_order[0]]
@@ -6283,7 +7123,7 @@ def build_manifest_payload(
     limits: ReportingLimits = DEFAULT_LIMITS,
 ) -> dict[str, Json]:
     """Build exact canonical ``contextra.export_bundle/1`` manifest for 4 bundle files."""
-    if artifact_schema not in {PROJECTION_SCHEMA, COMPARISON_SCHEMA}:
+    if artifact_schema not in PROJECTION_SCHEMAS | COMPARISON_SCHEMAS:
         raise ReportingError("manifest: unsupported artifact schema")
     _require_hex64(artifact_content_sha256, "manifest")
     if set(member_bytes_map) != set(BUNDLE_FILE_NAMES):
@@ -6306,7 +7146,9 @@ def build_manifest_payload(
         "evidence_tier": evidence_tier,
         "files": files_list,
         "integrity_scope": BUNDLE_INTEGRITY_SCOPE,
-        "schema": BUNDLE_SCHEMA,
+        "schema": CACHE_BUNDLE_SCHEMA
+        if artifact_schema in (CACHE_PROJECTION_SCHEMA, CACHE_COMPARISON_SCHEMA)
+        else BUNDLE_SCHEMA,
     }
     validate_manifest_payload(payload, limits=limits)
     return payload
@@ -6332,9 +7174,13 @@ def validate_manifest_payload(
                 "schema",
             },
         )
-        if obj["schema"] != BUNDLE_SCHEMA or obj["bundle_method"] != BUNDLE_METHOD:
+        cache_aware = obj["artifact_schema"] in (CACHE_PROJECTION_SCHEMA, CACHE_COMPARISON_SCHEMA)
+        if (
+            obj["schema"] != (CACHE_BUNDLE_SCHEMA if cache_aware else BUNDLE_SCHEMA)
+            or obj["bundle_method"] != BUNDLE_METHOD
+        ):
             raise ReportingError("manifest: unsupported bundle schema or method")
-        if obj["artifact_schema"] not in {PROJECTION_SCHEMA, COMPARISON_SCHEMA}:
+        if obj["artifact_schema"] not in PROJECTION_SCHEMAS | COMPARISON_SCHEMAS:
             raise ReportingError("manifest: invalid artifact_schema")
         _require_hex64(obj["artifact_content_sha256"], "manifest")
         if obj["integrity_scope"] != BUNDLE_INTEGRITY_SCOPE:

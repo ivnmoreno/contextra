@@ -120,3 +120,42 @@ When `evaluate_result` receives a `contextra.reference-profile/2` profile:
   - Summary level: `sufficiency_rate`, `best_route_group_coverage_mean`, and `joint_outcomes` reporting explicit denominators/exclusions alongside the four joint counts (`correct_sufficient`, `correct_insufficient`, `incorrect_sufficient`, `incorrect_insufficient`) plus conditional accuracies (`correctness_given_sufficient`, `correctness_given_insufficient`, emitting `unavailable` on zero denominator).
   - Limitations explicitly disclose `sufficiency_is_annotated_evidence_not_causality` and `sufficiency_does_not_guarantee_answerability`.
 - **Backward Compatibility**: Profiles with schema `contextra.reference-profile/1` continue emitting `contextra.evaluation/1` identically with zero sufficiency keys added.
+
+## 7. Generation cache evidence
+
+| Schema | Used for |
+| --- | --- |
+| `contextra.result/4` | CAG or native Anthropic generation, including mixed Hybrid and Dense runs |
+| `contextra.pricing/2` | Result/4 schedules. Adds a required ISO effective date and the `generation_cache_write` and `generation_cache_read` rate names |
+| `contextra.economics/2` | Exact disjoint generation-token ledger and cumulative scheduled observation costs |
+| `contextra.reporting_projection/2` | Result/4 observations, provenance, counters, attempt evidence and cache summaries |
+| `contextra.comparison/2` | A comparison containing cache-aware projections and control qualification |
+| `contextra.export_bundle/2` | Portable bundle for a cache-aware projection or comparison |
+
+Historical workloads continue to use their existing formats. Cache-aware
+observations preserve the requested policy, the experimental prefix digest if
+constructed, the per-prefix attempt ordinal, activity and execution source.
+Provider-reported logical input sums ordinary, write and read counters only
+when all are known. `generation_input` prices ordinary input in economics/2.
+A missing applicable component prevents a complete total, and known subtotals
+remain visible. The exact ledger excludes unmodeled scope explicitly.
+
+Observed latency strata and ordered-prefix totals carry measured sample counts
+and missing counts. Latency prefixes sum measured elapsed times for attempted
+observations, and cost prefixes aggregate modeled observation-owned charges in
+the same scheduled order. [Interpretation and examples](prompt-caching.md#read-the-evidence)
+
+
+Cache-aware projections validate the full question-by-strategy schedule in
+question-major order, including unsuccessful rows. Portable readers check
+offline simulator transitions against the recorded prefix and dispatch gaps.
+A constructed CAG prefix stays fixed throughout the run.
+Native telemetry retains its reported activity and unknown values.
+Cache-aware comparisons reconcile activity, hit incidence and complete-input
+token totals. Each cache summary’s scheduled count must match its run’s
+configured question population. Cache-aware runs in a comparison require safe
+generation and embedding provenance for execution-source checks. If mixed
+execution and missing token provenance leave the native generation source
+ambiguous, the comparison is exploratory.
+These checks establish internal consistency and preserve the existing source
+verification tiers.

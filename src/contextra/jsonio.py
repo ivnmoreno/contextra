@@ -271,10 +271,11 @@ def _check_projected_ledger_count(
     *,
     max_entries: int = MAX_LEDGER_ENTRIES,
     stage: str = "source",
+    cache_aware: bool = False,
 ) -> int:
     s_count = _check_nonbool_int(strategies_count, stage, minimum=1)
     q_count = _check_nonbool_int(questions_count, stage, minimum=1)
-    projected = s_count * (3 + 5 * q_count)
+    projected = s_count * (3 + (7 if cache_aware else 5) * q_count)
     if projected > max_entries:
         raise EconomicsError(f"{stage}: workload exceeds entry limit")
     return projected

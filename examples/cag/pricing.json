@@ -1,0 +1,18 @@
+{
+  "schema": "contextra.pricing/2",
+  "pricing_id": "ref-014-illustrative",
+  "version": "1",
+  "effective_date": "2026-12-05",
+  "currency": "USD",
+  "basis_kind": "uniform_hypothetical",
+  "basis_description": "Invented illustration per million tokens, never actual provider billing.",
+  "excluded_categories": ["declared_infrastructure", "fixed_preparation"],
+  "excluded_triggers": [],
+  "token_rates": {
+    "generation_input": {"unit": "per_million_tokens", "state": "known", "rate": "2"},
+    "generation_cache_write": {"unit": "per_million_tokens", "state": "known", "rate": "2.5"},
+    "generation_cache_read": {"unit": "per_million_tokens", "state": "known", "rate": "0.2"},
+    "generation_output": {"unit": "per_million_tokens", "state": "known", "rate": "10"}
+  },
+  "fixed_charges": []
+}

@@ -11,14 +11,18 @@ from dataclasses import dataclass
 from enum import StrEnum
 from types import MappingProxyType
 
-from .jsonio import MAX_LEDGER_ENTRIES, EconomicsError, Json, fingerprint
-from .pricing import PricingModel
+from .cache import CACHE_SCHEMA, CacheUsage
+from .jsonio import MAX_LEDGER_ENTRIES, EconomicsError, Json, as_object, as_string, fingerprint
+from .pricing import CACHE_PRICING_SCHEMA, CACHE_TOKEN_CATEGORIES, PricingModel
 
 MAX_TOKEN_QUANTITY = 10**18 - 1
 MAX_SCALED_24_SUM = 10**60 - 1
 _SCALE_24 = 10**24
 ECONOMICS_SCHEMA = "contextra.economics/1"
 ECONOMICS_METHOD = "workload-economics-v1"
+CACHE_ECONOMICS_SCHEMA = "contextra.economics/2"
+CACHE_ECONOMICS_METHOD = "workload-economics-v2"
+CACHE_LEDGER_MODEL = "eight-category-nonoverlapping-v2"
 _EXACT_CPS_CTX = decimal.Context(
     prec=80, rounding=decimal.ROUND_HALF_EVEN, Emin=-999999, Emax=999999, traps=[]
 )
@@ -138,6 +142,8 @@ _OBS_ENTRY_ORDER: dict[tuple[str, str], int] = {
     ("generation_output", "generation_output"): 2,
     ("declared_infrastructure", "query_started"): 3,
     ("declared_infrastructure", "generation_attempted"): 4,
+    ("generation_cache_write", "generation_cache_write"): 5,
+    ("generation_cache_read", "generation_cache_read"): 6,
 }
 
 
@@ -248,7 +254,12 @@ class TokenUsageFact:
                 raise EconomicsError("source: invalid token origin")
         elif self.quantity is not None:
             raise EconomicsError("source: invalid token quantity")
-        if self.execution_source not in {None, "offline_fixture", "endpoint"}:
+        if self.execution_source not in {
+            None,
+            "offline_fixture",
+            "endpoint",
+            "simulated_transport",
+        }:
             raise EconomicsError("source: invalid execution source")
 
 
@@ -348,6 +359,7 @@ class AdmittedObservation:
     legacy_outcome: str
     uses_dense_embeddings: bool = False
     query_embedding_event_truth: str | None = None
+    cache_usage: CacheUsage | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -732,7 +744,15 @@ def _evaluate_generation_token_entry(
     amount: str | None = None
     reason: str | None = None
     leaf_amt_24 = 0
-    if rate_state == "excluded":
+    if (
+        pricing.schema == CACHE_PRICING_SCHEMA
+        and generation_attempted == "true"
+        and q_val == 0
+        and rate_state == "unavailable"
+    ):
+        amount = "0"
+        state = "known"
+    elif rate_state == "excluded":
         state = "unmodeled"
         reason = "excluded_by_pricing_model"
     elif generation_attempted == "false" or q_state == "not_applicable":
@@ -859,6 +879,38 @@ def build_observation_entries(
     else:
         qemb_truth = "true"
 
+    if obs.cache_usage is None:
+        token_facts = {
+            "generation_input": obs.prompt_tokens,
+            "generation_output": obs.completion_tokens,
+        }
+    else:
+        token_facts = {}
+        for category, count in (
+            ("generation_input", obs.cache_usage.ordinary),
+            ("generation_output", obs.cache_usage.output),
+            ("generation_cache_write", obs.cache_usage.write),
+            ("generation_cache_read", obs.cache_usage.read),
+        ):
+            token_facts[category] = TokenUsageFact(
+                state="known" if count is not None else "unavailable",
+                quantity=count,
+                origin="provider_reported" if count is not None else None,
+                execution_source=generation_execution_source,
+            )
+    generation_entries = [
+        _evaluate_generation_token_entry(
+            category=category,
+            strategy_id=sid,
+            question_id=qid,
+            effective_route=obs.effective_route,
+            generation_attempted=obs.generation_attempted,
+            fact=fact,
+            execution_source=generation_execution_source,
+            pricing=pricing,
+        )
+        for category, fact in token_facts.items()
+    ]
     return [
         _evaluate_embedding_entry(
             category="query_embeddings",
@@ -873,26 +925,7 @@ def build_observation_entries(
             not_applicable_reason="query_embedding_not_attempted",
             pricing=pricing,
         ),
-        _evaluate_generation_token_entry(
-            category="generation_input",
-            strategy_id=sid,
-            question_id=qid,
-            effective_route=obs.effective_route,
-            generation_attempted=obs.generation_attempted,
-            fact=obs.prompt_tokens,
-            execution_source=generation_execution_source,
-            pricing=pricing,
-        ),
-        _evaluate_generation_token_entry(
-            category="generation_output",
-            strategy_id=sid,
-            question_id=qid,
-            effective_route=obs.effective_route,
-            generation_attempted=obs.generation_attempted,
-            fact=obs.completion_tokens,
-            execution_source=generation_execution_source,
-            pricing=pricing,
-        ),
+        *generation_entries,
         _evaluate_fixed_entry(
             category="declared_infrastructure",
             trigger="query_started",
@@ -1101,13 +1134,16 @@ def reduce_cost_summary(
 ) -> CostTotalSummary:
     """Compute a complete six-category reduced summary over ``entries``."""
     base = reduce_subtotal(entries, pricing.currency)
-    grouped: dict[str, list[CostLedgerEntry]] = {cat: [] for cat in ALL_COST_CATEGORIES}
+    categories = set(ALL_COST_CATEGORIES)
+    if pricing.schema == CACHE_PRICING_SCHEMA:
+        categories.update(CACHE_TOKEN_CATEGORIES)
+    grouped: dict[str, list[CostLedgerEntry]] = {cat: [] for cat in categories}
     for entry in entries:
         if entry.category not in grouped:
             raise EconomicsError("ledger: unknown cost category")
         grouped[entry.category].append(entry)
     by_category = {
-        cat: reduce_subtotal(grouped[cat], pricing.currency) for cat in sorted(ALL_COST_CATEGORIES)
+        cat: reduce_subtotal(grouped[cat], pricing.currency) for cat in sorted(categories)
     }
     return CostTotalSummary(
         state=base.state,
@@ -1135,6 +1171,39 @@ def _scaled_24_from_canonical(text: str) -> int:
     else:
         whole, frac = text, ""
     return int(whole) * _SCALE_24 + int(frac.ljust(24, "0"))
+
+
+def observed_cost_prefix(rows: Sequence[Json]) -> dict[str, Json]:
+    """Accumulate the known part of costs owned by each scheduled observation."""
+    series: dict[str, list[Json]] = {}
+    totals: dict[str, int] = {}
+    known_counts: dict[str, int] = {}
+    missing_counts: dict[str, int] = {}
+    for value in rows:
+        row = as_object(value)
+        sid = as_string(row["strategy_id"])
+        costs = as_object(row["cost"])
+        points = series.setdefault(sid, [])
+        subtotal = costs["known_subtotal"]
+        totals[sid] = totals.get(sid, 0) + (
+            _scaled_24_from_canonical(as_string(subtotal)) if subtotal is not None else 0
+        )
+        known_counts[sid] = known_counts.get(sid, 0) + (subtotal is not None)
+        missing_counts[sid] = missing_counts.get(sid, 0) + (
+            costs["state"] not in ("known", "not_applicable")
+        )
+        if totals[sid] > MAX_SCALED_24_SUM:
+            raise EconomicsError("ledger: cumulative observation cost exceeds finite bound")
+        known = format_scaled_24(totals[sid]) if known_counts[sid] else None
+        points.append(
+            {
+                "scheduled": len(points) + 1,
+                "known_subtotal": known,
+                "complete_total": known if not missing_counts[sid] else None,
+                "incomplete_observations": missing_counts[sid],
+            }
+        )
+    return dict(series)
 
 
 def cps_str(complete_total_24: int, successful_count: int) -> str:
@@ -1317,7 +1386,12 @@ def derive_preparation_truth(
     hybrid_prep_status: str | None = None,
 ) -> str:
     """Derive tri-state ``preparation_started`` lifecycle truth with strict contradiction checks."""
-    if schema not in {"contextra.result/1", "contextra.result/2", "contextra.result/3"}:
+    if schema not in {
+        "contextra.result/1",
+        "contextra.result/2",
+        "contextra.result/3",
+        CACHE_SCHEMA,
+    }:
         raise EconomicsError("source: unsupported result schema")
     if prep_duration_origin not in {"measured", "unavailable", "not_applicable"}:
         raise EconomicsError("source: invalid preparation timing origin")
@@ -1326,7 +1400,7 @@ def derive_preparation_truth(
     if not prep_duration_present and prep_duration_origin == "measured":
         raise EconomicsError("source: missing measured preparation timing")
 
-    if strategy_id == "full_context":
+    if strategy_id in ("full_context", "cag"):
         if prep_duration_present or prep_duration_origin == "measured":
             raise EconomicsError("source: full_context cannot record preparation timing")
         if has_earlier_prep_stop and (has_query_loop_entry or has_later_prep_entry):
@@ -1379,7 +1453,7 @@ def derive_preparation_truth(
         return "unknown"
 
     if strategy_id == "hybrid":
-        if schema != "contextra.result/3":
+        if schema not in ("contextra.result/3", CACHE_SCHEMA):
             raise EconomicsError("source: hybrid unsupported outside result/3")
         if hybrid_prep_status not in {"completed", "interrupted", "skipped"}:
             raise EconomicsError("source: invalid hybrid preparation status")
@@ -1423,7 +1497,12 @@ def derive_query_started_truth(
     end_to_end_measured: bool = False,
 ) -> str:
     """Derive conservative ``query_started`` lifecycle truth from schema-specific evidence."""
-    if schema not in {"contextra.result/1", "contextra.result/2", "contextra.result/3"}:
+    if schema not in {
+        "contextra.result/1",
+        "contextra.result/2",
+        "contextra.result/3",
+        CACHE_SCHEMA,
+    }:
         raise EconomicsError("source: unsupported result schema")
     if status not in STATUS_ORDER:
         raise EconomicsError("source: invalid observation status")
@@ -1451,7 +1530,7 @@ def derive_query_started_truth(
         or prep_loop_stopped
         or failure_stage == "corpus_embedding"
         or (strategy_id == "hybrid" and hybrid_routing_state == "not_reached")
-        or (schema == "contextra.result/3" and strictly_after_first_v3_interrupt)
+        or (schema in ("contextra.result/3", CACHE_SCHEMA) and strictly_after_first_v3_interrupt)
     )
     if has_positive_proof and has_negative_proof:
         raise EconomicsError("source: contradictory query_started evidence")
@@ -1772,7 +1851,11 @@ def build_economics_payload(
     """Assemble and fingerprint a complete ``contextra.economics/1`` wire document."""
     evaluator = admitted.evaluation_binding.evaluator
     success_set = _success_outcomes_for_evaluator(evaluator)
-    if admitted.generation_execution_source not in {"offline_fixture", "endpoint"}:
+    if admitted.generation_execution_source not in {
+        "offline_fixture",
+        "endpoint",
+        "simulated_transport",
+    }:
         raise EconomicsError("source: invalid generation execution source")
     if admitted.embedding_execution_source not in {
         None,
@@ -1863,12 +1946,13 @@ def build_economics_payload(
     pricing_payload: dict[str, Json] = pricing.to_dict()
     pricing_payload["fingerprint"] = pricing.fingerprint
 
+    cache_aware = admitted.source_identity["schema"] == CACHE_SCHEMA
     unsigned: dict[str, Json] = {
-        "schema": ECONOMICS_SCHEMA,
+        "schema": CACHE_ECONOMICS_SCHEMA if cache_aware else ECONOMICS_SCHEMA,
         "methods": {
-            "economics_method": ECONOMICS_METHOD,
+            "economics_method": CACHE_ECONOMICS_METHOD if cache_aware else ECONOMICS_METHOD,
             "arithmetic": "exact-scaled-decimal-1e-24-cps-34-half-even",
-            "ledger_model": "six-category-nonoverlapping-v1",
+            "ledger_model": CACHE_LEDGER_MODEL if cache_aware else "six-category-nonoverlapping-v1",
             "completeness": "conservative-applicability-v1",
             "evaluator": evaluator,
             "normalization": "norm-v1",
@@ -1893,4 +1977,6 @@ def build_economics_payload(
         "summaries": summaries_json,
         "limitations": list[Json](LIMITATIONS),
     }
+    if cache_aware:
+        unsigned["observed_cost_prefix"] = observed_cost_prefix([row.to_dict() for row in row_objs])
     return unsigned | {"content_sha256": fingerprint(unsigned)}

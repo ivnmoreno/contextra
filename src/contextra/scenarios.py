@@ -594,6 +594,13 @@ def check_dataset_suitability(
             f"support_status={definition.support_status!r} and is not executable"
         )
     measured = measure_dataset_characteristics(dataset)
+    if definition.scenario_id == "ref-014-repeated-query-caching":
+        if measured.estimated_corpus_tokens < 512:
+            raise ScenarioError(
+                "suitability: REF-014 requires at least 512 estimated corpus tokens"
+            )
+        if len({question.text for question in dataset.questions}) != measured.question_count:
+            raise ScenarioError("suitability: REF-014 requires distinct question texts")
     criteria = definition.suitability
     if measured.dataset_schema_version not in criteria.required_dataset_schemas:
         raise ScenarioError(
@@ -1086,6 +1093,53 @@ def _build_builtin_scenarios() -> tuple[ScenarioDefinition, ...]:
                 ),
             ),
         ),
+        ScenarioDefinition(
+            schema=SCENARIO_DEFINITION_SCHEMA,
+            scenario_id="ref-014-repeated-query-caching",
+            version="1.0.0",
+            name="Static Repeated-Query Prompt Caching",
+            description=(
+                "Distinct ordered questions reuse the same authorized static corpus prefix. "
+                "Compares explicit generation-prefix caching with unmarked Full Context."
+            ),
+            primary_family="J",
+            secondary_families=(),
+            catalogue_refs=("REF-014", "J05", "J06"),
+            support_status="partial",
+            dimensions=(
+                DimensionConstraint("language", "enum", False, "en", ("en",)),
+                DimensionConstraint(
+                    "split",
+                    "enum",
+                    False,
+                    "evaluation",
+                    ("dev", "tuning", "validation", "evaluation"),
+                ),
+            ),
+            suitability=SuitabilityCriteria(
+                required_languages=("en",),
+                required_dataset_schemas=(2,),
+                min_documents=2,
+                max_documents=40,
+                min_questions=4,
+                max_questions=40,
+                require_answerable=True,
+                require_unanswerable=True,
+                require_categories=True,
+            ),
+            evaluation_requirements=("eval-v2", "cache_usage", "workload_economics"),
+            applicability=_standard_applicability() | {"cag": "incompatible_when_over_budget"},
+            provenance={"source": "contextra-feature-009", "author": "Contextra benchmark suite"},
+            limitations=(
+                "Static corpus only. The prefix size is estimated and native eligibility "
+                "requires provider telemetry. Offline runs simulate cache behavior.",
+            ),
+            catalog_entries=(
+                CatalogEntryRef(
+                    "REF-014", "Static repeated queries", "J", "reference_profile", "partial"
+                ),
+            ),
+        ),
         # Explicitly disclosed planned/unsupported catalogue entries (M7-M13)
         *(
             ScenarioDefinition(
@@ -1141,13 +1195,6 @@ def _build_builtin_scenarios() -> tuple[ScenarioDefinition, ...]:
                     "M13",
                 ),
                 ("ref-013-frequent-updates", "REF-013", "Frequently updated corpus", "J", "M11"),
-                (
-                    "ref-014-repeated-query-caching",
-                    "REF-014",
-                    "Repeated-query and caching workload",
-                    "J",
-                    "M11",
-                ),
                 (
                     "ref-015-high-volume-concurrency",
                     "REF-015",

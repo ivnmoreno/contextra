@@ -109,7 +109,7 @@ Provide the complete authorized corpus, or a corpus subset fixed independently a
 
 Account for system instructions, questions, provider overhead and reserved output capacity when checking context feasibility. If the complete context cannot fit, return an explicit incompatible or failed outcome. A truncation or compression experiment must be separately configured and labeled; it must never masquerade as unmodified Full Context.
 
-Support configurable document ordering and provider caching when those capabilities become available. Record whether caching was requested and whether usage was observed.
+Support configurable document ordering and provider caching when those capabilities become available. Record whether caching was requested and whether usage was observed. Cache-Augmented Generation (CAG) is a selectable Full Context treatment with an explicit generation-prefix policy. Its knowledge delivery, corpus scope and output reservation follow Full Context.
 
 ### FR-02 — Retrieval-Augmented Generation
 

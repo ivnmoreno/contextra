@@ -358,6 +358,15 @@ def _format_projection_summary(proj: ReportingProjection) -> str:
             f"{pop['completed']}/{pop['configured']} completed, "
             f"{pop['successful']} successful, complete_total={tot_s}, cps={cps_s}"
         )
+    if "generation_cache" in doc:
+        cache = as_object(doc["generation_cache"])
+        for sid, raw in as_object(cache["summaries"]).items():
+            summary = as_object(raw)
+            hit = as_object(summary["hit_rate"])
+            lines.append(
+                f"{terminal_label(sid)} cache ({terminal_label(as_string(cache['source']))}): "
+                f"read_hits={hit['hits']}/{hit['known']} unknown={hit['unknown']}"
+            )
     return "\n".join(lines) + "\n"
 
 
@@ -377,6 +386,12 @@ def _format_comparison_summary(comp: ComparisonArtifact) -> str:
         f"content_sha256={comp.content_sha256}",
         f"treatments={diffs} paired_questions={pop['paired_question_count']}",
     ]
+    for raw in as_array(doc.get("cache_pairs", [])):
+        cache_pair = as_object(raw)
+        lines.append(
+            f"cache_control={terminal_label(as_string(cache_pair['control_cache_status']))} "
+            f"cache_qualification={terminal_label(as_string(cache_pair['qualification']))}"
+        )
     for raw_c in as_array(doc["metric_compatibility"]):
         co = as_object(raw_c)
         delta = as_object(co["delta"])

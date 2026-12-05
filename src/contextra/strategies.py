@@ -120,6 +120,16 @@ class FullContext:
         )
 
 
+class CacheAugmentedGeneration(FullContext):
+    strategy_id = "cag"
+
+    def describe(self) -> dict[str, Json]:
+        return super().describe() | {
+            "architecture": "full_context",
+            "generation_cache_policy": "explicit_prefix",
+        }
+
+
 class LexicalRAG:
     strategy_id = "lexical_rag"
 
@@ -849,4 +859,8 @@ class DenseRAG:
 
 
 def render_user(context: str, question: str) -> str:
-    return "Context:\n" + context + "\n\nQuestion: " + question
+    return render_user_prefix(context) + "\n\nQuestion: " + question
+
+
+def render_user_prefix(context: str) -> str:
+    return "Context:\n" + context
