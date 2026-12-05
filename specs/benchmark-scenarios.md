@@ -2553,7 +2553,10 @@ Simulated concurrency MUST be distinguished from production user measurements.
 
 **ID:** `cache_enabled_workload`
 
-Evaluate execution with explicitly enabled caching mechanisms.
+Evaluate execution with explicitly enabled caching mechanisms. Feature 009
+implements the static REF-014 generation-prefix subset with deterministic
+simulation and a native transport contract. Other cache types remain outside
+that subset.
 
 Relevant considerations:
 
@@ -2573,6 +2576,9 @@ Relevant considerations:
 Evaluate execution without controlled application-level caching.
 
 Provider-managed caching MUST be disclosed when it cannot be disabled or reliably observed.
+The REF-014 unmarked native Full Context control requires complete observed zero
+read and write counters for verification over its attempted requests. Missing
+telemetry and unexpected cache activity qualify the comparison.
 
 ### J07. Frequent Corpus Updates
 
@@ -5139,7 +5145,7 @@ The reference suite SHOULD ultimately provide broad representative coverage with
 | REF-011 | No-answer and abstention | Unsupported answer prevention |
 | REF-012 | Long-document and table extraction | Document structure |
 | REF-013 | Frequently updated corpus | Maintenance and freshness |
-| REF-014 | Repeated-query and caching workload | Operational economics |
+| REF-014 | Repeated-query and caching workload | Static generation-prefix subset implemented. Updates and concurrency remain separate workloads. |
 | REF-015 | High-volume concurrent workload | Scalability and throughput |
 
 These references identify recommended benchmark profiles.

@@ -18,6 +18,16 @@ from .accounting import (
     prompt_estimate,
     token_measurements,
 )
+from .anthropic import AnthropicProvider
+from .cache import (
+    CACHE_METHOD,
+    CachePolicy,
+    CacheSource,
+    CacheUsage,
+    PrefixSimulator,
+    prefix_sha256,
+)
+from .cache import evidence as cache_evidence
 from .config import (
     ConfigError,
     ExperimentConfig,
@@ -36,6 +46,7 @@ from .results import (
     LIMITATIONS,
     METHODS,
     ExperimentResult,
+    add_cache_aggregates,
     aggregate_v2,
     aggregate_v3,
     deterministic_fingerprint,
@@ -43,7 +54,17 @@ from .results import (
     result_schema,
     save_reserved,
 )
-from .strategies import HYBRID_POLICY, ContextResult, DenseRAG, HybridRAG, Strategy, render_user
+from .strategies import (
+    HYBRID_POLICY,
+    CacheAugmentedGeneration,
+    ContextResult,
+    DenseRAG,
+    FullContext,
+    HybridRAG,
+    Strategy,
+    render_user,
+    render_user_prefix,
+)
 
 
 def _utc() -> str:
@@ -94,6 +115,12 @@ def run_experiment(
         raise ConfigError("dense_rag requires a DenseRAG strategy")
     if tuple(s.strategy_id for s in strategies) != config.strategies:
         raise ConfigError("actual strategy order/identities differ from effective configuration")
+    if ("cag" in config.strategies or config.provider_identity.kind == "anthropic") and any(
+        (s.strategy_id == "cag" and type(s) is not CacheAugmentedGeneration)
+        or (s.strategy_id == "full_context" and type(s) is not FullContext)
+        for s in strategies
+    ):
+        raise ConfigError("paired CAG requires the standard Full Context renderer")
     hybrid = next((s for s in strategies if isinstance(s, HybridRAG)), None)
     if "hybrid" in config.strategies and (
         type(hybrid) is not HybridRAG
@@ -164,7 +191,28 @@ def _execute(
 ) -> ExperimentResult:
     started_at = _utc()
     question_ids = [q.id for q in dataset.questions]
-    document_ids = [d.id for d in dataset.corpus] if hybrid is not None else []
+    offline = provider.identity.kind == "offline"
+    native = provider.identity.kind == "anthropic"
+    cache_aware = native or "cag" in config.strategies
+    simulated_transport = isinstance(provider, AnthropicProvider) and provider.is_simulated
+    cache_source: CacheSource = (
+        "simulated_transport"
+        if simulated_transport
+        else "endpoint"
+        if native
+        else "simulated_prefix"
+    )
+    token_source = (
+        "offline_fixture"
+        if offline
+        else "simulated_transport"
+        if simulated_transport
+        else "endpoint"
+    )
+    simulator = PrefixSimulator() if offline and cache_aware else None
+    prefix_attempts: dict[str, int] = {}
+    previous_generation_start: int | None = None
+    document_ids = [d.id for d in dataset.corpus] if hybrid is not None or cache_aware else []
     manifest = dataset.manifest.to_dict()
     passage_evidence = manifest["schema_version"] == 2
     passages = {p.passage_id: p for p in segment(dataset.corpus)} if passage_evidence else {}
@@ -195,7 +243,7 @@ def _execute(
             duration = (clock() - start) / 1_000_000
             preparation[strategy.strategy_id] = (
                 measured(duration)
-                if strategy.strategy_id != "full_context"
+                if strategy.strategy_id not in ("full_context", "cag")
                 else missing("not_applicable", "no preparation step")
             )
         if stop:
@@ -222,9 +270,11 @@ def _execute(
     embedding_illustrative = dense is not None and (embedding_offline or dense.is_simulated)
     observations: list[dict[str, Json]] = []
     evaluations: list[dict[str, Json]] = []
-    offline = provider.identity.kind == "offline"
     for question in dataset.questions:
         for strategy in strategies:
+            policy: CachePolicy = (
+                "explicit_prefix" if strategy.strategy_id == "cag" else "not_requested"
+            )
             status = stop or "completed"
             reason: str | None = (
                 f"aborted after {fatal_category.replace('_', ' ')} failure"
@@ -249,6 +299,10 @@ def _execute(
             context: ContextResult | None = None
             answer: str | None = None
             usage: Usage | None = None
+            prefix: str | None = None
+            prefix_words: int | None = None
+            attempt: int | None = None
+            resolved_model: str | None = None
             attempted = False
             user = ""
             delivered: tuple[tuple[str, str], ...] = ()
@@ -256,7 +310,7 @@ def _execute(
                 name: missing(
                     "not_applicable"
                     if name == "generation_ms"
-                    or (name == "retrieval_ms" and strategy.strategy_id == "full_context")
+                    or (name == "retrieval_ms" and strategy.strategy_id in ("full_context", "cag"))
                     else "unavailable",
                     "execution stage not started",
                 )
@@ -320,6 +374,18 @@ def _execute(
                         timings["retrieval_ms"] = measured(context.retrieval_ms)
                     if not user:
                         user = render_user(context.rendered_text, question.text)
+                    user_prefix = render_user_prefix(context.rendered_text) if cache_aware else None
+                    if policy == "explicit_prefix":
+                        prefix = prefix_sha256(
+                            dataset=manifest,
+                            ordered_segments=[s.to_dict() for s in context.segments],
+                            system=system,
+                            native=native,
+                            model=provider.identity.model,
+                            generation=generation,
+                        )
+                        if simulator is not None:
+                            prefix_words = len(system.split()) + len((user_prefix or "").split())
                     delivered = tuple(
                         (s.document_id, source_documents[s.document_id][s.char_start : s.char_end])
                         for s in context.segments
@@ -350,9 +416,21 @@ def _execute(
                             config.max_output_tokens,
                             seed,
                             timeout,
+                            user_prefix,
+                            policy,
                         )
                         generation_start = clock()
                         attempted = True
+                        if prefix is not None:
+                            attempt = prefix_attempts.get(prefix, 0) + 1
+                            prefix_attempts[prefix] = attempt
+                        if cache_aware:
+                            if previous_generation_start is not None:
+                                timings["inter_request_ns"] = {
+                                    "origin": "measured",
+                                    "value": generation_start - previous_generation_start,
+                                }
+                            previous_generation_start = generation_start
                         if hybrid is not None:
                             timings["generation_ms"] = missing(
                                 "unavailable", "generation duration not recorded"
@@ -369,6 +447,16 @@ def _execute(
                             ):
                                 raise ProviderError("malformed_response")
                             answer, usage = response.text, response.usage
+                            resolved_model = response.resolved_model
+                            if simulator is not None:
+                                partition = simulator.observe(
+                                    generation_start,
+                                    prefix,
+                                    prefix_words or 0,
+                                    usage.input_tokens if usage else None,
+                                    usage.output_tokens if usage else None,
+                                )
+                                usage = Usage(partition.logical_input, partition.output, partition)
                         finally:
                             timings["generation_ms"] = measured(
                                 (clock() - generation_start) / 1_000_000
@@ -388,6 +476,7 @@ def _execute(
                         f" ({error.diagnostic})" if error.diagnostic else ""
                     )
                     answer, usage = error.response_text, error.usage
+                    resolved_model = error.resolved_model
                     if category in ("authentication", "access_denied"):
                         stop, fatal_category = "skipped", category
                 except KeyboardInterrupt:
@@ -401,7 +490,7 @@ def _execute(
                 answer,
                 usage,
                 attempted,
-                "offline_fixture" if offline else "endpoint",
+                token_source,
             )
             if context is None:
                 tokens["context"] = missing("unavailable", "context not built")
@@ -413,6 +502,7 @@ def _execute(
             }
             if context is not None and config.retain_delivered_context:
                 retained["text"] = context.rendered_text
+            cache_usage = (usage.cache if usage else None) or CacheUsage() if cache_aware else None
             row: dict[str, Json] = {
                 "question_id": question.id,
                 "strategy_id": strategy.strategy_id,
@@ -425,8 +515,26 @@ def _execute(
                 "timings": timings,
                 "budget_check": budget,
                 "tokens": tokens,
-                "cost": cost(tokens, prices, attempted, offline),
+                "cost": cost(
+                    tokens,
+                    prices,
+                    attempted,
+                    offline or simulated_transport,
+                    cache_usage=cache_usage,
+                    cache_source=cache_source,
+                ),
             }
+            if cache_usage is not None:
+                row["cache"] = cache_evidence(
+                    policy,
+                    cache_source,
+                    prefix,
+                    attempt,
+                    attempted,
+                    cache_usage,
+                    resolved_model,
+                    prefix_words,
+                )
             if hybrid_row is not None:
                 row["routing"] = routing
             if dense_row is not None:
@@ -510,6 +618,8 @@ def _execute(
         as_object(experiment["methods"])["evidence_coverage"] = "doc-passage-v1"
     if hybrid is not None:
         as_object(experiment["methods"])["hybrid_routing"] = HYBRID_POLICY
+    if cache_aware:
+        as_object(experiment["methods"])["generation_cache"] = CACHE_METHOD
     embedding: dict[str, Json] = missing("not_applicable", "Dense RAG not configured")
     embedding_preparation: dict[str, Json] = embedding
     embedding_timings: dict[str, Json] = embedding
@@ -604,7 +714,7 @@ def _execute(
         ]
     experiment["experiment_fingerprint"] = fingerprint(identity_payload)
     data: dict[str, Json] = {
-        "schema": result_schema(config.strategies),
+        "schema": result_schema(config.strategies, provider.identity.kind),
         "run": {
             "run_id": run_id,
             "status": run_status,
@@ -648,16 +758,31 @@ def _execute(
         ),
         "limitations": list(LIMITATIONS),
     }
-    if hybrid is not None:
-        data["hybrid_preparation"] = hybrid_preparation
+    if document_ids:
         as_object(data["dataset"]).update(
             document_count=len(document_ids),
             document_order_sha256=fingerprint(document_ids),
         )
+    if hybrid is not None:
+        data["hybrid_preparation"] = hybrid_preparation
         as_array(experiment["strategy_differences"]).append(
             "Hybrid estimates the full request before generation and uses the lexical "
             "delegate when it exceeds the routing cap."
         )
+    if cache_aware:
+        data["generation_execution_source"] = cache_source
+        as_array(experiment["strategy_differences"]).append(
+            "CAG delivers Full Context with an explicit generation prefix cache policy."
+            if "cag" in config.strategies
+            else "Native generation uses an unmarked request for every treatment."
+        )
+        as_array(data["limitations"]).extend(
+            (
+                "Cache reads can be partial. First attempts do not establish a cold cache.",
+                "Simulated cache evidence does not establish endpoint hits, timing or billing.",
+            )
+        )
+        add_cache_aggregates(as_object(data["aggregates"]), observations)
     data["deterministic_content_sha256"] = deterministic_fingerprint(data)
     result = ExperimentResult(canonical(data))
     if reserved is not None:

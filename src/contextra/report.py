@@ -6,8 +6,9 @@ import unicodedata
 from typing import TYPE_CHECKING
 
 from .accounting import ESTIMATOR
+from .cache import CACHE_SCHEMA
 from .jsonio import EconomicsError, Json, as_array, as_number, as_object, canonical
-from .results import HYBRID_SCHEMA, ExperimentResult
+from .results import ExperimentResult
 
 if TYPE_CHECKING:
     from .economics import EconomicsArtifact
@@ -49,7 +50,7 @@ def _provider_cost_detail(value: Json) -> str:
 
 def render_report(result: ExperimentResult) -> str:
     data = result.to_dict()
-    hybrid = data["schema"] == HYBRID_SCHEMA
+    hybrid = "hybrid_preparation" in data
     run = as_object(data["run"])
     provider = as_object(data["provider"])
     dataset = as_object(data["dataset"])
@@ -176,6 +177,26 @@ def render_report(result: ExperimentResult) -> str:
             "candidates. Routing itself makes no model requests.",
             "",
         ]
+    if data["schema"] == CACHE_SCHEMA:
+        lines += [
+            "## Generation prefix cache",
+            "",
+            f"Execution source: {_cell(data['generation_execution_source'])}.",
+            "The first attempt records ordering. Provider cache state before it is unknown.",
+            "Offline cache evidence verifies software behavior only.",
+            "",
+        ]
+        for sid, value in as_object(data["aggregates"]).items():
+            cache = as_object(as_object(value)["cache"])
+            hits = as_object(cache["hit_rate"])
+            fraction = as_object(cache["cache_read_fraction"])
+            lines.append(
+                f"- {_cell(sid)}: {cache['attempted']}/{cache['scheduled']} attempts, "
+                f"{hits['hits']}/{hits['known']} observed reads ({hits['unknown']} unknown), "
+                f"{fraction['read_tokens']}/{fraction['logical_input_tokens']} read tokens "
+                f"over {fraction['complete_attempts']} complete partitions."
+            )
+        lines.append("")
     lines += ["## Strategy differences", ""]
     lines += ["- " + _cell(item) for item in as_array(experiment["strategy_differences"])]
     columns = [
@@ -190,6 +211,8 @@ def render_report(result: ExperimentResult) -> str:
         "Completion tokens",
         "Generation cost",
     ]
+    if data["schema"] == CACHE_SCHEMA:
+        columns.extend(("Cache activity", "Prefix attempt", "Ordinary / write / read tokens"))
     if hybrid:
         columns.extend(
             (
@@ -248,6 +271,19 @@ def render_report(result: ExperimentResult) -> str:
             _measurement(tokens["completion"]),
             price,
         ]
+        if data["schema"] == CACHE_SCHEMA:
+            cache = as_object(o["cache"])
+            usage = as_object(cache["usage"])
+            cells.extend(
+                (
+                    _cell(cache["activity"]),
+                    _cell(cache["attempt"] if cache["attempt"] is not None else "not applicable"),
+                    " / ".join(
+                        _cell(usage[key] if usage[key] is not None else "unknown")
+                        for key in ("ordinary", "write", "read")
+                    ),
+                )
+            )
         if hybrid:
             routing = as_object(o.get("routing", {}))
             budget = as_object(o["budget_check"])
@@ -602,7 +638,13 @@ def render_economics_report(artifact: "EconomicsArtifact") -> str:
         if whole_summaries
         else len({row["question_id"] for row in map(as_object, as_array(data["rows"]))})
     )
-    gen_exec_source = "offline_fixture" if provider["simulated"] is True else "endpoint"
+    gen_exec_source = (
+        "offline_fixture"
+        if provider["kind"] == "offline"
+        else "simulated_transport"
+        if provider["simulated"] is True
+        else "endpoint"
+    )
     emb_exec_source: str | None = None
     if embedding is not None:
         raw_emb_source = embedding.get("execution_source")
@@ -845,6 +887,24 @@ def render_economics_report(artifact: "EconomicsArtifact") -> str:
             + " |"
         )
 
+    if "observed_cost_prefix" in data:
+        lines += [
+            "",
+            "## Cumulative scheduled observation costs",
+            "",
+            "Includes observation-owned modeled charges. Strategy-owned costs appear above.",
+            "",
+            "| Strategy | Scheduled through N | Known subtotal | Complete total | Incomplete |",
+            "|---|---:|---:|---:|---:|",
+        ]
+        for sid, prefix in as_object(data["observed_cost_prefix"]).items():
+            for value in as_array(prefix):
+                point = as_object(value)
+                lines.append(
+                    f"| {_label(sid)} | {point['scheduled']} | "
+                    f"{_label(point['known_subtotal'])} | {_label(point['complete_total'])} | "
+                    f"{point['incomplete_observations']} |"
+                )
     lines += ["", "## Limitations", ""]
     lines.extend("- " + _label(item) for item in as_array(data["limitations"]))
     lines.append("")

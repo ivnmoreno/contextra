@@ -37,6 +37,7 @@ def test_list_generators_and_all_supported_scenarios_validate() -> None:
         "ref-008-needle-in-haystack",
         "ref-009-distractor-heavy",
         "ref-011-no-answer-abstention",
+        "ref-014-repeated-query-caching",
     )
     for sid in gens:
         w1 = generate_scenario_dataset(sid, seed=42, split="evaluation")

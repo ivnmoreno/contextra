@@ -20,7 +20,21 @@ from .accounting import (
     missing,
     sum_embedding_measurements,
 )
-from .config import STRATEGY_IDS, ExperimentConfig, hybrid_settings, validate_embedding_config
+from .cache import (
+    CACHE_METHOD,
+    CACHE_SCHEMA,
+    CacheUsage,
+    PrefixSimulator,
+    prefix_sha256,
+    summarize_cache,
+)
+from .config import (
+    LEGACY_STRATEGY_IDS,
+    STRATEGY_IDS,
+    ExperimentConfig,
+    hybrid_settings,
+    validate_embedding_config,
+)
 from .dataset import normalize
 from .embeddings import EMBEDDING_CATEGORIES, EmbeddingCapability, ResolvedIdentity, capability_for
 from .evaluation import answer_evaluation
@@ -42,7 +56,7 @@ from .remote_embeddings import (
     PERPLEXITY_EMBEDDINGS_URL,
     validate_openrouter_routing,
 )
-from .strategies import HYBRID_POLICY, HybridRAG, LexicalRAG
+from .strategies import HYBRID_POLICY, CacheAugmentedGeneration, FullContext, HybridRAG, LexicalRAG
 
 STATUSES = ("completed", "failed", "incompatible", "skipped", "interrupted")
 HYBRID_SCHEMA = "contextra.result/3"
@@ -119,15 +133,18 @@ class OutputError(ContextraError):
         super().__init__(message)
 
 
-def result_schema(strategies: Iterable[str]) -> str:
-    return HYBRID_SCHEMA if "hybrid" in strategies else "contextra.result/2"
+def result_schema(strategies: Iterable[str], provider_kind: str | None = None) -> str:
+    enabled = set(strategies)
+    if "cag" in enabled or provider_kind == "anthropic":
+        return CACHE_SCHEMA
+    return HYBRID_SCHEMA if "hybrid" in enabled else "contextra.result/2"
 
 
 def deterministic_fingerprint(result: dict[str, Json]) -> str:
     projected = as_object(loads(canonical(result)))
     for name in ("deterministic_content_sha256", "artifacts", "strategy_preparation_ms"):
         projected.pop(name, None)
-    if projected["schema"] in ("contextra.result/2", HYBRID_SCHEMA):
+    if projected["schema"] in ("contextra.result/2", HYBRID_SCHEMA, CACHE_SCHEMA):
         projected.pop("embedding_preparation_timings", None)
     run = as_object(projected["run"])
     for name in ("run_id", "started_at", "finished_at", "python_version", "platform"):
@@ -138,10 +155,14 @@ def deterministic_fingerprint(result: dict[str, Json]) -> str:
         strategy = as_object(value)
         strategy.pop("latency_ms", None)
         strategy.pop("attempted_execution_ms", None)
-        if projected["schema"] in ("contextra.result/2", HYBRID_SCHEMA):
+        if projected["schema"] in ("contextra.result/2", HYBRID_SCHEMA, CACHE_SCHEMA):
             strategy.pop("embedding_timings", None)
-        if projected["schema"] == HYBRID_SCHEMA:
+        if projected["schema"] in (HYBRID_SCHEMA, CACHE_SCHEMA):
             strategy.pop("routing_timings", None)
+        if projected["schema"] == CACHE_SCHEMA:
+            cache = as_object(strategy["cache"])
+            cache.pop("latency", None)
+            cache.pop("observed_latency_prefix", None)
     return fingerprint(projected)
 
 
@@ -218,7 +239,7 @@ def aggregate(
             rows,
             by_pair,
             as_object(rows[0]["cost"])["labeling"],
-            retrieval_applicable=strategy_id != "full_context",
+            retrieval_applicable=strategy_id not in ("full_context", "cag"),
             legacy_sum=_legacy_sum,
         )
         for strategy_id, rows in groups.items()
@@ -389,7 +410,9 @@ def _aggregate_group(
         row_cost = as_object(o["cost"])
         if o["request_attempted"] is True:
             components: list[Json] = [
-                c for c in ("input", "output") if "value" not in as_object(row_cost[c])
+                c
+                for c in ("input", "cache_write", "cache_read", "output")
+                if c in row_cost and "value" not in as_object(row_cost[c])
             ]
             if components:
                 absent.append({"observation": list(_pair(o)), "components": components})
@@ -426,6 +449,13 @@ def _aggregate_group(
         cost_summary.update(missing("unavailable", "no known applicable costs"))
     group["cost"] = cost_summary
     return group
+
+
+def add_cache_aggregates(aggregate: dict[str, Json], rows: list[dict[str, Json]]) -> None:
+    for strategy_id, group in aggregate.items():
+        as_object(group)["cache"] = summarize_cache(
+            [row for row in rows if row["strategy_id"] == strategy_id]
+        )
 
 
 def reserve_output(output_dir: Path, run_id: str) -> tuple[Path, TextIO, TextIO]:
@@ -1128,7 +1158,7 @@ def _coverage_count_bounds(
     # The standard Full Context trace declares that its zero-based references
     # describe whole documents. Other unnamed references are only intervals.
     whole_context = (
-        (effective_route or row["strategy_id"]) == "full_context"
+        (effective_route or row["strategy_id"]) in ("full_context", "cag")
         and trace.get("document_order") == list(references)
         and trace.get("documents_delivered") == trace.get("documents_in_corpus") == len(references)
         and all(
@@ -1463,6 +1493,8 @@ def _v3_usage(
     offline: bool,
 ) -> None:
     attempted = row["request_attempted"] is True
+    cache = as_object(row["cache"]) if "cache" in row else None
+    token_source = "offline_fixture" if offline else cache["source"] if cache else "endpoint"
     tokens = as_object(row["tokens"])
     fields(tokens, {"context", "prompt", "completion"})
     if not attempted and ("answer" in row or "value" in as_object(tokens["completion"])):
@@ -1491,11 +1523,7 @@ def _v3_usage(
         )
         if value["origin"] == "provider_reported":
             fields(value, {"value", "scope", "origin", "source"})
-            if (
-                not attempted
-                or name == "context"
-                or value["source"] != ("offline_fixture" if offline else "endpoint")
-            ):
+            if not attempted or name == "context" or value["source"] != token_source:
                 raise ValueError("invalid provider usage or source")
         elif value["origin"] == "estimated":
             fields(value, {"value", "scope", "origin", "method"})
@@ -1515,7 +1543,26 @@ def _v3_usage(
             raise ValueError("invalid usage origin")
         if value["scope"] != scope:
             raise ValueError("invalid usage scope")
-    expected_cost = cost(tokens, prices, attempted, offline)
+    partition = CacheUsage.from_dict(cache["usage"]) if cache is not None else None
+    if partition is not None:
+        for component, count in (
+            ("prompt", partition.logical_input),
+            ("completion", partition.output),
+        ):
+            measurement = as_object(tokens[component])
+            if count is None:
+                if measurement["origin"] == "provider_reported":
+                    raise ValueError("reported totals without a complete cache partition")
+            elif measurement["origin"] != "provider_reported" or measurement["value"] != count:
+                raise ValueError("reported totals disagree with cache partition")
+    expected_cost = cost(
+        tokens,
+        prices,
+        attempted,
+        offline or bool(cache and cache["source"] == "simulated_transport"),
+        cache_usage=partition,
+        cache_source=cache["source"] if cache else None,
+    )
     if row["strategy_id"] == "dense_rag":
         as_object(expected_cost["excluded"])["embeddings"] = "reported separately from generation"
     if canonical(expected_cost) != canonical(row["cost"]):
@@ -1620,6 +1667,100 @@ def _v3_execution_order(rows: list[dict[str, Json]]) -> None:
                 global_stop = "skipped"
 
 
+def _validate_cache_row(
+    row: dict[str, Json],
+    config: dict[str, Json],
+    dataset: dict[str, Json],
+    provider_kind: str,
+    expected_source: Json,
+    model: str,
+    refs: list[dict[str, Json]],
+    built: bool,
+    attempts: dict[str, int],
+) -> None:
+    fields(
+        row,
+        {
+            "question_id",
+            "strategy_id",
+            "status",
+            "request_attempted",
+            "delivered_context",
+            "trace",
+            "timings",
+            "budget_check",
+            "tokens",
+            "cost",
+            "cache",
+            "embedding",
+        },
+        {"answer", "reason", "failure_category", "failure_stage", "routing"},
+    )
+    cache = as_object(row["cache"])
+    fields(
+        cache,
+        {
+            "policy",
+            "source",
+            "prefix_sha256",
+            "attempt",
+            "activity",
+            "usage",
+            "resolved_model",
+            "simulated_prefix_words",
+        },
+    )
+    usage = CacheUsage.from_dict(cache["usage"])
+    attempted = row["request_attempted"] is True
+    requested = row["strategy_id"] == "cag"
+    native = provider_kind == "anthropic"
+    prefix = (
+        prefix_sha256(
+            dataset=dataset,
+            ordered_segments=list[Json](refs),
+            system=as_string(as_object(config["prompt"])["instructions"]),
+            native=native,
+            model=model,
+            generation=as_object(config["generation"]),
+        )
+        if built and requested
+        else None
+    )
+    ordinal = None
+    if attempted and prefix is not None:
+        ordinal = attempts.get(prefix, 0) + 1
+        attempts[prefix] = ordinal
+    words = cache["simulated_prefix_words"]
+    if not native and prefix is not None:
+        if _count(words) == 0:
+            raise ValueError("simulated prefix requires a positive word count")
+    elif words is not None:
+        raise ValueError("unexpected simulated prefix size")
+    if (
+        cache["policy"] != ("explicit_prefix" if requested else "not_requested")
+        or cache["source"] != expected_source
+        or cache["prefix_sha256"] != prefix
+        or (cache["attempt"] is not None and type(cache["attempt"]) is not int)
+        or cache["attempt"] != ordinal
+        or cache["activity"] != (usage.activity if attempted else "not_applicable")
+        or (not attempted and usage != CacheUsage())
+        or (
+            cache["resolved_model"] is not None
+            and (not attempted or not native or cache["resolved_model"] != model)
+        )
+        or (native and row["status"] == "completed" and cache["resolved_model"] != model)
+        or (
+            not native
+            and (
+                usage.activity == "mixed"
+                or (not requested and (usage.read or usage.write))
+                or (ordinal == 1 and usage.read)
+            )
+        )
+    ):
+        raise ValueError("invalid generation cache evidence")
+
+
 def _validate_v3(
     data: dict[str, Json],
     config: dict[str, Json],
@@ -1628,76 +1769,91 @@ def _validate_v3(
     question_ids: list[str],
     strategy_ids: list[str],
 ) -> dict[tuple[str, str], str]:
+    v4 = data["schema"] == CACHE_SCHEMA
+    has_hybrid = "hybrid" in strategy_ids
     expected = [(question, strategy) for question in question_ids for strategy in strategy_ids]
     if (
-        set(strategy_ids) - STRATEGY_IDS
+        set(strategy_ids) - (STRATEGY_IDS if v4 else LEGACY_STRATEGY_IDS)
         or [_pair(row) for row in rows] != expected
         or [_pair(e) for e in evaluations] != expected
     ):
-        raise ValueError("invalid v3 workload order")
+        raise ValueError("invalid result workload order")
     _v3_execution_order(rows)
     dataset = as_object(data["dataset"])
     if not _count(dataset["document_count"]):
-        raise ValueError("empty v3 corpus")
+        raise ValueError("empty corpus")
     _vector_hash(dataset["document_order_sha256"])
-    prep = as_object(data["hybrid_preparation"])
-    prep_status = prep["status"]
     preparation = as_object(data["strategy_preparation_ms"])
     fields(preparation, set(strategy_ids))
     for elapsed in preparation.values():
         _v3_duration(elapsed)
-    time = as_object(preparation["hybrid"])
-    if prep_status == "completed":
-        fields(prep, {"status"})
-    else:
-        fields(prep, {"status", "reason"})
-        nonempty(prep["reason"])
-        if (
-            prep_status not in ("skipped", "interrupted")
-            or as_object(data["run"])["status"] != "interrupted"
-        ):
-            raise ValueError("invalid Hybrid preparation status")
-    _stage_time(time)
-    if ("value" in time) is (prep_status == "skipped"):
-        raise ValueError("invalid Hybrid preparation timing")
-
     window = _count(as_object(config["budget"])["context_window_tokens"])
     output = _count(as_object(config["generation"])["max_output_tokens"])
     top_k = _count(as_object(config["rag"])["top_k"])
     if not 1 <= output < window or top_k < 1:
-        raise ValueError("invalid v3 budget or retrieval settings")
-    settings = hybrid_settings(config, window)
-    if canonical(settings) != canonical(config["hybrid"]):
-        raise ValueError("v3 requires resolved Hybrid settings")
-    static: dict[str, Json] = {
-        "policy": HYBRID_POLICY,
-        "estimator": ESTIMATOR,
-        "full_context_max_tokens": settings["full_context_max_tokens"],
-        "context_window_tokens": window,
-        "max_output_tokens": output,
-    }
+        raise ValueError("invalid budget or retrieval settings")
     experiment = as_object(data["experiment"])
     methods = as_object(experiment["methods"])
-    expected_methods = dict(METHODS) | {"hybrid_routing": HYBRID_POLICY}
+    expected_methods = dict(METHODS)
+    descriptions = as_array(experiment["strategy_descriptions"])
+    if len(descriptions) != len(strategy_ids):
+        raise ValueError("inconsistent strategy descriptions")
+    prep_status: Json = None
+    static: dict[str, Json] = {}
+    if has_hybrid:
+        prep = as_object(data["hybrid_preparation"])
+        prep_status = prep["status"]
+        time = as_object(preparation["hybrid"])
+        if prep_status == "completed":
+            fields(prep, {"status"})
+        else:
+            fields(prep, {"status", "reason"})
+            nonempty(prep["reason"])
+            if (
+                prep_status not in ("skipped", "interrupted")
+                or as_object(data["run"])["status"] != "interrupted"
+            ):
+                raise ValueError("invalid Hybrid preparation status")
+        _stage_time(time)
+        if ("value" in time) is (prep_status == "skipped"):
+            raise ValueError("invalid Hybrid preparation timing")
+        settings = hybrid_settings(config, window)
+        if canonical(settings) != canonical(config["hybrid"]):
+            raise ValueError("Hybrid requires resolved settings")
+        static = {
+            "policy": HYBRID_POLICY,
+            "estimator": ESTIMATOR,
+            "full_context_max_tokens": settings["full_context_max_tokens"],
+            "context_window_tokens": window,
+            "max_output_tokens": output,
+        }
+        expected_methods["hybrid_routing"] = HYBRID_POLICY
+        strategy = HybridRAG(
+            top_k,
+            as_string(as_object(config["prompt"])["instructions"]),
+            output,
+            _count(settings["full_context_max_tokens"]),
+            window,
+        )
+        if canonical(descriptions[strategy_ids.index("hybrid")]) != canonical(strategy.describe()):
+            raise ValueError("invalid Hybrid strategy description")
+    if v4:
+        expected_methods["generation_cache"] = CACHE_METHOD
+        if "cag" in strategy_ids and (
+            descriptions[strategy_ids.index("cag")] != CacheAugmentedGeneration().describe()
+        ):
+            raise ValueError("invalid CAG strategy description")
+        if "full_context" in strategy_ids and (
+            descriptions[strategy_ids.index("full_context")] != FullContext().describe()
+        ):
+            raise ValueError("invalid cache-aware Full Context description")
     if "evidence_coverage" in methods:
         expected_methods["evidence_coverage"] = "doc-passage-v1"
     if methods != expected_methods:
-        raise ValueError("invalid v3 methods")
-    descriptions = as_array(experiment["strategy_descriptions"])
-    strategy = HybridRAG(
-        top_k,
-        as_string(as_object(config["prompt"])["instructions"]),
-        output,
-        _count(settings["full_context_max_tokens"]),
-        window,
-    )
-    if len(descriptions) != len(strategy_ids) or canonical(
-        descriptions[strategy_ids.index("hybrid")]
-    ) != canonical(strategy.describe()):
-        raise ValueError("invalid Hybrid strategy description")
+        raise ValueError("invalid result methods")
     provider = ExperimentConfig(canonical(config)).provider_identity
     if canonical(provider.to_dict()) != canonical(data["provider"]):
-        raise ValueError("inconsistent v3 provider identity")
+        raise ValueError("inconsistent provider identity")
     retention = as_object(data["retention"])
     if (
         retention["generated_answers"] is not True
@@ -1713,6 +1869,10 @@ def _validate_v3(
     full_references: list[dict[str, Json]] | None = None
     lexical_traces: list[tuple[dict[str, Json], list[dict[str, Json]]]] = []
     references_by_question: dict[str, str] = {}
+    prefix_attempts: dict[str, int] = {}
+    prior_dispatch = False
+    simulated_time = 0
+    simulator = PrefixSimulator() if v4 and provider.kind == "offline" else None
     for row, evaluation in zip(rows, evaluations, strict=True):
         reference = canonical(evaluation["reference"])
         if references_by_question.setdefault(as_string(row["question_id"]), reference) != reference:
@@ -1721,7 +1881,7 @@ def _validate_v3(
         trace = as_object(row["trace"])
         delivered = as_object(row["delivered_context"])
         fields(delivered, {"segments"}, {"text"} if retain_text else set())
-        refs = _v3_references(delivered, strict=hybrid)
+        refs = _v3_references(delivered, strict=hybrid or v4)
         text = as_string(delivered["text"]) if "text" in delivered else None
         times = as_object(row["timings"])
         for component in ("end_to_end_ms", "retrieval_ms", "generation_ms"):
@@ -1777,6 +1937,60 @@ def _validate_v3(
                 _v3_full_trace(
                     {key: trace[key] for key in full_fields | {"strategy"}}, refs, dataset
                 )
+        if v4:
+            timing_fields = {"end_to_end_ms", "retrieval_ms", "generation_ms"}
+            if row["strategy_id"] == "dense_rag":
+                timing_fields.update(("query_embedding_ms", "similarity_search_ms"))
+            if hybrid:
+                timing_fields.add("routing_ms")
+            fields(times, timing_fields, {"inter_request_ns"})
+            _validate_cache_row(
+                row,
+                config,
+                dataset,
+                provider.kind,
+                data["generation_execution_source"],
+                provider.model,
+                refs,
+                built,
+                prefix_attempts,
+            )
+            inter_request = times.get("inter_request_ns")
+            attempted = row["request_attempted"] is True
+            if prior_dispatch and attempted:
+                _stage_time(inter_request)
+                simulated_time += _count(as_object(inter_request)["value"])
+            elif inter_request is not None:
+                raise ValueError("inter-request interval without two dispatches")
+            prior_dispatch |= attempted
+            if simulator is not None and attempted:
+                evidence = as_object(row["cache"])
+                usage = CacheUsage.from_dict(evidence["usage"])
+                if row["status"] == "completed":
+                    expected_usage = simulator.observe(
+                        simulated_time,
+                        as_string(evidence["prefix_sha256"])
+                        if row["strategy_id"] == "cag"
+                        else None,
+                        _count(evidence["simulated_prefix_words"] or 0),
+                        usage.logical_input,
+                        usage.output,
+                    )
+                else:
+                    expected_usage = CacheUsage()
+                if usage != expected_usage:
+                    raise ValueError("cache evidence disagrees with simulated lifecycle")
+            if row["strategy_id"] in ("cag", "full_context") and built:
+                _v3_full_trace(trace | {"strategy": "full_context"}, refs, dataset)
+                if trace["strategy"] != row["strategy_id"] or (retain_text and text is None):
+                    raise ValueError("invalid cache-aware Full Context trace or retention")
+                if full_references is None:
+                    full_references = refs
+                elif refs != full_references:
+                    raise ValueError("inconsistent cache-aware Full Context references")
+                if text is not None:
+                    spans = _v3_saved_segments("full_context", text, refs)
+                _missing_value(times["retrieval_ms"], "not_applicable")
         _v3_usage(row, budget, text, built, prices, provider.kind == "offline")
         _v3_evaluation(row, evaluation, refs, spans)
     if lexical_traces:
@@ -1815,11 +2029,13 @@ def _validate_aggregates(
 ) -> None:
     stored = canonical(data["aggregates"])
     raw_prices = config.get("embedding_pricing")
-    if data["schema"] == HYBRID_SCHEMA:
+    v4 = data["schema"] == CACHE_SCHEMA
+    if data["schema"] == HYBRID_SCHEMA or v4:
         emb_identity = as_object(data["embedding"])
         emb_fixture = emb_identity.get("fixture") is True
         emb_illustrative = emb_fixture or emb_identity.get("simulated") is True
-        summary = aggregate_v3(
+        aggregate_builder = aggregate_v3 if "hybrid_preparation" in data else aggregate_v2
+        summary = aggregate_builder(
             rows,
             evaluations,
             as_object(data["embedding_preparation"]),
@@ -1827,6 +2043,8 @@ def _validate_aggregates(
             emb_fixture,
             illustrative_cost=emb_illustrative,
         )
+        if v4:
+            add_cache_aggregates(summary, rows)
         if canonical(summary) != stored:
             raise ValueError("v3 aggregate mismatch")
         return
@@ -1882,16 +2100,21 @@ def _validate_result(data: dict[str, Json]) -> None:
         "deterministic_content_sha256",
     }
     schema = data.get("schema")
-    if schema not in ("contextra.result/1", "contextra.result/2", HYBRID_SCHEMA):
-        raise ResultError("unsupported result schema: expected contextra.result/1, /2 or /3")
-    v3 = schema == HYBRID_SCHEMA
+    if schema not in ("contextra.result/1", "contextra.result/2", HYBRID_SCHEMA, CACHE_SCHEMA):
+        raise ResultError("unsupported result schema: expected contextra.result/1, /2, /3 or /4")
+    v4 = schema == CACHE_SCHEMA
+    v3 = schema == HYBRID_SCHEMA or (v4 and "hybrid_preparation" in data)
     v2 = schema != "contextra.result/1"
     if v2:
         required |= {"embedding", "embedding_preparation", "embedding_preparation_timings"}
     if v3:
         required.add("hybrid_preparation")
+    if v4:
+        required.add("generation_execution_source")
     if not required <= data.keys():
         raise ValueError("missing result sections")
+    if v4:
+        fields(data, required)
     for section in (
         "run",
         "experiment",
@@ -1905,7 +2128,7 @@ def _validate_result(data: dict[str, Json]) -> None:
     for limitation in as_array(data["limitations"]):
         as_string(limitation)
     run = as_object(data["run"])
-    for key in (
+    run_fields = (
         "run_id",
         "status",
         "started_at",
@@ -1913,11 +2136,31 @@ def _validate_result(data: dict[str, Json]) -> None:
         "contextra_version",
         "python_version",
         "platform",
-    ):
+    )
+    if v4:
+        fields(run, set(run_fields))
+    for key in run_fields:
         as_string(run[key])
     UUID(as_string(run["run_id"]))
     experiment = as_object(data["experiment"])
     config = as_object(experiment["effective_config"])
+    if v4:
+        fields(
+            experiment,
+            {
+                "effective_config",
+                "config_fingerprint",
+                "experiment_fingerprint",
+                "methods",
+                "strategy_descriptions",
+                "strategy_differences",
+            },
+        )
+        dataset_source = as_object(config["dataset"])
+        dataset_path = Path(".") if dataset_source == {"source": "external_directory"} else None
+        normalized = ExperimentConfig(canonical(config), dataset_path).validated()
+        if normalized.effective_config() != config:
+            raise ValueError("noncanonical cache-aware configuration")
     strategies = config.get("strategies")
     configured = strategies.get("enabled") if isinstance(strategies, dict) else None
     if (
@@ -1930,7 +2173,14 @@ def _validate_result(data: dict[str, Json]) -> None:
     if config_hash != experiment["config_fingerprint"]:
         raise ValueError("configuration identity mismatch")
     dataset = as_object(data["dataset"])
-    for key in ("dataset_id", "version", "fingerprint", "license", "language"):
+    dataset_fields = ("dataset_id", "version", "fingerprint", "license", "language")
+    if v4:
+        fields(
+            dataset,
+            set(dataset_fields) | {"document_count", "document_order_sha256", "question_ids"},
+        )
+        _vector_hash(dataset["fingerprint"])
+    for key in dataset_fields:
         as_string(dataset[key])
     identity_payload: dict[str, Json] = {
         "dataset_fingerprint": dataset["fingerprint"],
@@ -1949,7 +2199,41 @@ def _validate_result(data: dict[str, Json]) -> None:
     for key in ("kind", "name", "model", "label"):
         as_string(provider[key])
     as_object(provider["settings"])
+    has_cag = isinstance(configured, list) and "cag" in configured
+    if v4 != (has_cag or provider["kind"] == "anthropic"):
+        raise ValueError("cache treatment or provider requires result/4")
+    if v4 and provider["kind"] not in ("offline", "anthropic"):
+        raise ValueError("unsupported cache-aware provider")
+    if v4:
+        source = data["generation_execution_source"]
+        provider_config = as_object(config["provider"])
+        if provider["kind"] == "offline":
+            if source != "simulated_prefix":
+                raise ValueError("invalid simulated prefix provenance")
+        else:
+            identity = as_object(provider["settings"])
+            if (
+                source not in ("simulated_transport", "endpoint")
+                or (
+                    source == "simulated_transport"
+                    and provider_config["authorize_injected_provider"] is not True
+                )
+                or identity["authorize_external_requests"] is not True
+                or (has_cag and identity["authorize_prompt_caching"] is not True)
+            ):
+                raise ValueError("invalid native execution provenance or consent")
     retention = as_object(data["retention"])
+    if v4:
+        fields(
+            retention,
+            {
+                "credentials",
+                "delivered_context",
+                "generated_answers",
+                "evaluator_reference_data",
+                "embedding_vectors",
+            },
+        )
     if retention["credentials"] is not False or retention["delivered_context"] not in (
         "references_only",
         "full_text",
@@ -1991,6 +2275,8 @@ def _validate_result(data: dict[str, Json]) -> None:
             as_string(row["answer"])
         if not v3 and ("routing" in row or row["strategy_id"] == "hybrid"):
             raise ValueError("Hybrid observation requires v3")
+        if ("cache" in row) != v4 or (row["strategy_id"] == "cag" and not v4):
+            raise ValueError("cache evidence requires result/4")
         if row["status"] == "failed":
             as_string(row["failure_category"])
         for component in ("end_to_end_ms", "retrieval_ms", "generation_ms"):
@@ -2004,7 +2290,11 @@ def _validate_result(data: dict[str, Json]) -> None:
             ):
                 raise ValueError("invalid token count")
     passage_evidence = as_object(experiment["methods"]).get("evidence_coverage") == "doc-passage-v1"
-    routes = _validate_v3(data, config, rows, evaluations, question_ids, strategy_ids) if v3 else {}
+    routes = (
+        _validate_v3(data, config, rows, evaluations, question_ids, strategy_ids)
+        if v3 or v4
+        else {}
+    )
     references, intervals = _coverage_references(rows) if v2 and passage_evidence else ({}, {})
     rows_by_pair = {_pair(row): row for row in rows}
     for evaluation in evaluations:

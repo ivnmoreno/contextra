@@ -42,7 +42,8 @@ No production infrastructure or advanced verification tool is required before sp
 | M4 | Expanded evaluation and economics | M1–M3 | Complete (accepted; `eval-v2`, `economics`) |
 | M5 | Reporting and usability | M1, M4 | Complete (accepted; `inspect`, `compare`, `export`, `verify`) |
 | M6 | Reusable scenario and dataset framework | M1–M5 | Complete (accepted; Feature 007, main `46d7e04`, CI `47496201846`) |
-| Feature 008 | Remote and contextual embeddings (targeted M2/M9 dense extension) | M2, M4–M6 | Offline verification & review complete (pending maintainer acceptance & live validation) |
+| Feature 008 | Remote and contextual embeddings (targeted M2/M9 dense extension) | M2, M4–M6 | Accepted and merged in PR #9. Live remote embedding validation remains outstanding. |
+| Feature 009 | Cache-Augmented Generation and static REF-014 (early bounded M11 slice) | M2, M4–M6, Feature 008 | Locally verified. Independent technical acceptance pending. |
 | M7 | Multilingual workloads | M2, M6 | Planned |
 | M8 | Code workloads | M2, M6 | Planned |
 | M9 | Retrieval configuration experiments | M2, M4, M6 | Planned |
@@ -208,11 +209,11 @@ Keep a simple milestone status in the roadmap (planned, in progress, implemented
 
 ## 7. Next Spec-Kit feature
 
-**Proposed feature title:** First end-to-end Full Context versus lexical RAG benchmark (M0 + M1).
-
-The initial specification must use `intent.md` §§7–18 and applicable approved benchmark requirements as context, preserve the clean implementation's engineering policy, and focus exclusively on the first runnable comparison. The exact CLI names, module layout and implementation dependencies are planning decisions, not prescribed by this roadmap. The twelve M1 acceptance criteria remain authoritative.
-
-Do not ask Spec-Kit to implement M0–M13 or all 126 catalogue entries at once. Do not generate future feature specifications until their dependencies and scope are sufficiently understood. After the first demonstration and acceptance, select M2 and repeat the same bounded workflow.
+Feature 009 is the authorized increment following Feature 008. It brings forward
+only the static prompt-cache portion of M11. M7–M13 retain their milestone
+numbers and sequence. M11 remains open for updates, concurrent workloads and
+other operational measurement. The M1 acceptance criteria remain authoritative
+for their delivered baseline.
 
 ## 8. Roadmap change policy
 

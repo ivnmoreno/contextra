@@ -1,0 +1,29 @@
+schema_version = 1
+
+[dataset]
+builtin = "reference-v1"
+
+[strategies]
+enabled = ["full_context", "cag", "lexical_rag"]
+
+[generation]
+temperature = 1.0
+max_output_tokens = 256
+
+[budget]
+context_window_tokens = 8192
+
+[provider]
+kind = "anthropic"
+authorize_injected_provider = false
+
+[provider.anthropic]
+model = "claude-sonnet-5-5"
+api_key_env = "ANTHROPIC_API_KEY"
+timeout_seconds = 60.0
+# Enable each only after separate authorization for this corpus and experiment.
+authorize_external_requests = false
+authorize_prompt_caching = false
+
+[output]
+retain_delivered_context = false

@@ -94,3 +94,20 @@ All reporting JSON parsers use strict UTF-8 decoding, reject duplicate JSON keys
   - `DenseRAG` maintains heuristic, run-scoped canary detection across preparation batches and query stages (`configure_run` / `prepare` / `build_context`, cleared in `release()`), checking provider-returned metadata against full corpus/question texts, stripped lines (`>= 6` characters), and structured or long tokens (`>= 16` characters or non-alphabetic `>= 8` characters).
   - **Not Comprehensive DLP or Anonymization**: Bounded metadata validation and heuristic canary scanning are defense-in-depth safeguards, **not** comprehensive data-loss prevention (DLP), cryptographic anonymization, or protection against rephrased, encoded, transformed, sub-threshold, or common short natural-language strings.
 - **Transport Constraints & External Transmission Disclosure**: Connections pin fixed official HTTPS URLs with verified system TLS (`ssl.create_default_context()`), disable HTTP redirects and `urllib` environment proxy handlers (`ProxyHandler({})`), and omit OpenRouter attribution headers (`HTTP-Referer`, `X-Title`) and user/session identifiers. Live runs transmit raw authorized corpus passages and benchmark questions over TLS to third-party endpoints (grouping whole documents together in `mode = "contextual"`) and are subject to provider retention, logging, and data-residency terms; do not authorize live requests on restricted data. See the [Embedding Capability Matrix](python-api.md#embedding-capability-matrix) for exact endpoint and mode contracts.
+
+## 8. Generation prefix cache
+
+Native CAG requires both `authorize_external_requests` and
+`authorize_prompt_caching` in the Anthropic provider configuration. Every CAG
+request sends the full authorized corpus. The provider may retain cache state
+beyond a run. Consult applicable data handling terms and use synthetic or
+appropriately authorized material. Contextra exposes no purge or retention
+guarantee.
+
+The adapter uses the fixed Messages destination, system TLS verification, no
+redirects or environment proxies, bounded JSON, and a named key header.
+Generation logs and artifacts omit raw request and provider metadata fields.
+Generated answers and explicitly retained context have the existing retention
+behavior. Prefix digests can correlate runs and must be treated as linkage data,
+like other portable digests. Native transport doubles are labeled separately
+from endpoint observations. [Native contract](prompt-caching.md#native-anthropic-contract)

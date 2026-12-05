@@ -6,7 +6,7 @@ import csv
 import html
 import io
 import unicodedata
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from typing import Final
 
 from .jsonio import Json, ReportingError, _check_utf8_bytes_budget, as_array, as_object, as_string
@@ -15,6 +15,7 @@ from .reporting_model import (
     ReportingLimits,
     _require_decimal_str,
     format_exact_decimal,
+    format_float_exact_decimal,
 )
 
 _FORMULA_TRIGGERS: Final[frozenset[str]] = frozenset({"=", "+", "-", "@"})
@@ -168,6 +169,96 @@ def _write_csv_bytes(
     text = buf.getvalue()
     _check_utf8_bytes_budget(text, "csv", max_bytes=limits.max_csv_bytes, error_cls=ReportingError)
     return text
+
+
+def _cache_value(value: Json) -> str:
+    return format_float_exact_decimal(value) if type(value) is float else _opt_str(value)
+
+
+def _cache_summary_metrics(cache: dict[str, Json], sid: str, raw: Json) -> dict[str, Json]:
+    totals = cache.get("observed_cost_prefix")
+    return as_object(raw) | (
+        {"observed_cost_prefix": as_object(totals)[sid]} if totals is not None else {}
+    )
+
+
+def _cache_cells(data: dict[str, Json], prefix: str = "") -> Iterable[tuple[str, Json]]:
+    for name, value in data.items():
+        key = f"{prefix}.{name}" if prefix else name
+        if isinstance(value, dict):
+            yield from _cache_cells(value, key)
+        elif isinstance(value, list):
+            for index, raw in enumerate(value, start=1):
+                yield from _cache_cells(as_object(raw), f"{key}.{index}")
+        else:
+            yield key, value
+
+
+def _cache_summary_lines(cache: Json, *, run: str = "") -> list[str]:
+    if cache is None:
+        return []
+    data = as_object(cache)
+    lines = []
+    for sid, raw in as_object(data["summaries"]).items():
+        summary = as_object(raw)
+        hit = as_object(summary["hit_rate"])
+        fraction = as_object(summary["cache_read_fraction"])
+        activity = as_object(summary["activity"])
+        subject = f"{run} {sid}" if run else sid
+        lines.append(
+            f"{subject} ({data['source']}) — "
+            f"{summary['attempted']}/{summary['scheduled']} attempts, "
+            f"{hit['hits']}/{hit['known']} observed reads ({hit['unknown']} unknown), "
+            f"{activity['write']} write-only, {activity['mixed']} mixed, "
+            f"{fraction['read_tokens']}/{fraction['logical_input_tokens']} read tokens "
+            f"over {fraction['complete_attempts']} complete partitions."
+        )
+    if data["observed_cost_prefix"] is not None:
+        for sid, raw in as_object(data["observed_cost_prefix"]).items():
+            point = as_object(as_array(raw)[-1])
+            lines.append(
+                f"{run + ' ' if run else ''}{sid} scheduled observation costs through "
+                f"N={point['scheduled']}: known {point['known_subtotal']}, "
+                f"complete {point['complete_total']}, "
+                f"incomplete observations {point['incomplete_observations']}."
+            )
+    return lines
+
+
+def _projection_cache_details(proj: Mapping[str, Json]) -> list[str]:
+    lines = _cache_summary_lines(proj.get("generation_cache"))
+    if not lines:
+        return lines
+    for raw in as_array(proj["observations"]):
+        row = as_object(raw)
+        item = as_object(row["cache"])
+        usage = as_object(item["usage"])
+        counts = ", ".join(
+            f"{key} {value if value is not None else 'unknown'}" for key, value in usage.items()
+        )
+        lines.append(
+            f"{row['strategy_id']} {row['question_alias']} — {item['policy']}, "
+            f"{item['activity']}, attempt {item['attempt'] or '—'}, {counts}."
+        )
+    return lines
+
+
+def _comparison_cache_details(comp: Mapping[str, Json]) -> list[str]:
+    lines = []
+    for raw in as_array(comp.get("cache_pairs", [])):
+        pair = as_object(raw)
+        lines.append(
+            f"{pair['baseline_run']} {pair['baseline_strategy']} / "
+            f"{pair['candidate_run']} {pair['candidate_strategy']} — {pair['qualification']}; "
+            f"control {pair['control_cache_status']}; "
+            f"treatment telemetry complete {pair['treatment_telemetry_complete']}."
+        )
+    for raw in as_array(comp["runs"]):
+        run = as_object(raw)
+        lines.extend(
+            _cache_summary_lines(run.get("generation_cache"), run=as_string(run["run_alias"]))
+        )
+    return lines
 
 
 def render_projection_csv_payload(
@@ -549,6 +640,45 @@ def render_projection_csv_payload(
             val_key="amount",
         )
 
+    if "generation_cache" in proj:
+        cache = as_object(proj["generation_cache"])
+        for sid, summary in as_object(cache["summaries"]).items():
+            for name, value in _cache_cells(_cache_summary_metrics(cache, sid, summary)):
+                _add(
+                    "strategy",
+                    sid,
+                    "",
+                    "",
+                    "generation_cache",
+                    name,
+                    "numeric" if type(value) in (int, float) else "text",
+                    _cache_value(value),
+                    "unavailable" if value is None else "known",
+                    "",
+                    as_string(cache["source"]),
+                    "",
+                    "",
+                )
+        for raw in as_array(proj["observations"]):
+            obs = as_object(raw)
+            evidence = as_object(obs["cache"])
+            for name, value in _cache_cells(evidence):
+                _add(
+                    "observation",
+                    as_string(obs["strategy_id"]),
+                    _opt_str(obs["effective_route"]),
+                    as_string(obs["question_alias"]),
+                    "generation_cache",
+                    name,
+                    "numeric" if type(value) in (int, float) else "text",
+                    _cache_value(value),
+                    "unavailable" if value is None else "known",
+                    "",
+                    as_string(evidence["source"]),
+                    "",
+                    "",
+                )
+
     return _write_csv_bytes(_PROJECTION_CSV_HEADERS, rows_out, limits=limits)
 
 
@@ -589,6 +719,61 @@ def render_comparison_csv_payload(
         ]
         num_cols = {idx for idx, txt in ((8, bv), (10, cv), (12, dv)) if txt}
         rows_out.append(_safe_csv_row(cells, frozenset(num_cols), limits=limits))
+    for raw in as_array(comp.get("cache_pairs", [])):
+        pair = as_object(raw)
+        cells = [
+            "generation_cache",
+            cls,
+            as_string(pair["baseline_run"]),
+            as_string(pair["candidate_run"]),
+            as_string(pair["baseline_strategy"]),
+            as_string(pair["candidate_strategy"]),
+            "generation_cache",
+            "control_cache_status",
+            as_string(pair["control_cache_status"]),
+            as_string(pair["qualification"]),
+            "",
+            "",
+            "",
+            "",
+            "false",
+            "",
+            "",
+        ]
+        rows_out.append(_safe_csv_row(cells, frozenset(), limits=limits))
+    for raw in as_array(comp["runs"]):
+        run = as_object(raw)
+        if run.get("generation_cache") is None:
+            continue
+        cache = as_object(run["generation_cache"])
+        for sid, summary in as_object(cache["summaries"]).items():
+            for name, value in _cache_cells(_cache_summary_metrics(cache, sid, summary)):
+                cells = [
+                    "generation_cache",
+                    cls,
+                    as_string(run["run_alias"]),
+                    "",
+                    sid,
+                    "",
+                    "generation_cache",
+                    name,
+                    _cache_value(value),
+                    "unavailable" if value is None else "known",
+                    "",
+                    "",
+                    "",
+                    "",
+                    "false",
+                    "",
+                    as_string(cache["source"]),
+                ]
+                rows_out.append(
+                    _safe_csv_row(
+                        cells,
+                        frozenset({8}) if type(value) in (int, float) else frozenset(),
+                        limits=limits,
+                    )
+                )
     return _write_csv_bytes(_COMPARISON_CSV_HEADERS, rows_out, limits=limits)
 
 
@@ -767,6 +952,14 @@ def render_projection_markdown_payload(
             *econ_cat_rows,
         ]
 
+    cache_details = _projection_cache_details(proj)
+    if cache_details:
+        lines += [
+            "",
+            "## Generation prefix cache",
+            "",
+            *[f"- {esc(line)}" for line in cache_details],
+        ]
     lines += ["", "## Limitations", ""]
     for lim in as_array(proj["limitations"]):
         lo = as_object(lim)
@@ -859,6 +1052,14 @@ def render_comparison_markdown_payload(
             esc(supp),
         ]
         lines.append("| " + " | ".join(cells) + " |")
+    cache_details = _comparison_cache_details(comp)
+    if cache_details:
+        lines += [
+            "",
+            "## Generation prefix cache",
+            "",
+            *[f"- {esc(line)}" for line in cache_details],
+        ]
     lines += ["", "## Limitations", ""]
     for lim in as_array(comp["limitations"]):
         lo = as_object(lim)
@@ -1113,6 +1314,15 @@ def render_projection_html_payload(
         "<footer><p>Static offline Contextra portable export. "
         "Verify consistency with <code>contextra verify</code>.</p></footer>"
     )
+    cache_details = _projection_cache_details(proj)
+    if cache_details:
+        items = "".join(f"<li>{esc(line)}</li>" for line in cache_details)
+        body = body.replace(
+            '<section id="limitations">',
+            f"<section><h2>Generation prefix cache</h2><ul>{items}</ul></section>"
+            '<section id="limitations">',
+            1,
+        )
     return _html_document(f"Contextra Report {aliases['run']}", body, limits=limits)
 
 
@@ -1213,4 +1423,13 @@ def render_comparison_html_payload(
         "</section></main>"
         "<footer><p>Static offline Contextra portable comparison export.</p></footer>"
     )
+    cache_details = _comparison_cache_details(comp)
+    if cache_details:
+        items = "".join(f"<li>{esc(line)}</li>" for line in cache_details)
+        body = body.replace(
+            '<section id="limitations">',
+            f"<section><h2>Generation prefix cache</h2><ul>{items}</ul></section>"
+            '<section id="limitations">',
+            1,
+        )
     return _html_document("Contextra Comparison Report", body, limits=limits)

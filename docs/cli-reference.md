@@ -59,7 +59,7 @@ Loads a validated TOML configuration, optionally overrides `[dataset]` with `--b
 contextra report RESULT
 ```
 
-Loads any `contextra.result/1`, `/2`, or `/3` artifact and prints the legacy Markdown summary without re-executing strategies or requiring the original dataset.
+Loads any `contextra.result/1`, `/2`, `/3`, or `/4` artifact and prints the legacy Markdown summary without re-executing strategies or requiring the original dataset.
 
 ### `contextra evaluate`
 
@@ -84,7 +84,7 @@ contextra economics RESULT \
   --output-dir DIR
 ```
 
-Derives retrospective `contextra.economics/1` cost accounting (`complete_total`, `known_subtotal`, `cps`, and Hybrid route breakdowns). Under `eval-v2`, both `--reference-profile` and `--evaluation` are required; under `eval-v1`, both must be omitted.
+Derives retrospective `contextra.economics/1` or cache-aware `contextra.economics/2` cost accounting (`complete_total`, `known_subtotal`, `cps`, and Hybrid route breakdowns). Under `eval-v2`, both `--reference-profile` and `--evaluation` are required; under `eval-v1`, both must be omitted.
 
 ---
 
@@ -111,7 +111,7 @@ Supplying any join flag without `--dataset`/`--builtin`, or combining join flags
 contextra inspect INPUT [--from-projection] [JOIN_FLAGS...] [--format {summary,json,md,csv,html}]
 ```
 
-- Default mode reads a `contextra.result/1|2|3` file and projects it once into `contextra.reporting_projection/1`.
+- Default mode reads a saved result and projects it once into `contextra.reporting_projection/1` or `/2` for result/4.
 - `--from-projection` loads and strictly validates an existing `report.json` projection artifact.
 - `--format` selects `summary` (default), `json`, `md`, `csv`, or `html` on stdout.
 
@@ -127,7 +127,7 @@ contextra compare INPUT INPUT [INPUT ...] \
 ```
 
 - Accepts `2..16` inputs (raw results or persisted projection JSONs).
-- `--from-projections` forbids join flags and expects persisted `contextra.reporting_projection/1` files.
+- `--from-projections` forbids join flags and expects persisted `contextra.reporting_projection/1` or `/2` files.
 - `--strategy-pair BASE:CAND` may be repeated to compare specific strategy pairs (e.g., `full_context:lexical_rag`). Both strategy names must be non-empty and present in the aligned runs.
 - Prints `--format` to stdout by default, or atomically publishes a 5-file portable bundle to non-existing `--output-dir`.
 
@@ -196,7 +196,7 @@ Deterministically materializes a bounded synthetic workload (`manifest.json`, `d
 contextra suite list [--format {summary,json}]
 ```
 
-Lists reproducible offline benchmark suites (`smoke` and `core`).
+Lists reproducible offline benchmark suites (`smoke`, `core`, and the static REF-014 `cache` suite).
 
 ### `contextra suite run`
 
@@ -205,3 +205,5 @@ contextra suite run SUITE_ID --output-dir DIR [--evaluate] [--format {summary,js
 ```
 
 Executes each suite entry offline through `run_experiment` (and `evaluate_result` when `--evaluate` is supplied for generated entries), refusing existing directories and publishing `suite_summary.json` (`contextra.suite-summary/1`) and `suite_report.md`.
+
+See the [REF-014 CLI walkthrough](prompt-caching.md#run-ref-014-offline) for cache-aware pricing and portable comparison commands.

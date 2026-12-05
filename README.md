@@ -250,6 +250,14 @@ Dense RAG remains available as a standalone comparator.
 
 ---
 
+### Cache-Augmented Generation (CAG)
+
+`cag` is an opt-in Full Context treatment that marks the stable corpus prefix
+for generation caching. REF-014 provides a static repeated-query workload and a
+deterministic simulator. The native Anthropic adapter supports a same-model
+unmarked control and has offline contract evidence. See [prompt caching and
+the REF-014 demo](docs/prompt-caching.md).
+
 ## What Contextra Measures
 
 Contextra evaluates more than answer correctness.
@@ -1552,6 +1560,7 @@ flowchart LR
 |:---|:---|:---|
 | Deterministic offline provider | Offline generation simulation | Implemented |
 | OpenAI-compatible API | Remote or compatible local generation | Implemented |
+| Anthropic Messages | Native text generation with explicit prefix caching and unmarked control | Offline transport verification |
 | Groq | OpenAI-compatible generation | Empirically exercised |
 | Together AI | OpenAI-compatible generation | Empirically exercised |
 | Other compatible endpoints | Generation through the existing adapter | Compatibility-dependent |

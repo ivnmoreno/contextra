@@ -6,6 +6,7 @@ import hashlib
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass
+from datetime import date
 from pathlib import Path
 from types import MappingProxyType
 
@@ -27,6 +28,8 @@ from .jsonio import (
 )
 
 PRICING_SCHEMA = "contextra.pricing/1"
+CACHE_PRICING_SCHEMA = "contextra.pricing/2"
+CACHE_TOKEN_CATEGORIES = frozenset({"generation_cache_write", "generation_cache_read"})
 _SUPPLIED_MONEY_RE = re.compile(r"^(?:0|[1-9][0-9]{0,17})(?:\.[0-9]{1,18})?$", re.ASCII)
 _CURRENCY_RE = re.compile(r"^[A-Z]{3}$", re.ASCII)
 
@@ -233,12 +236,16 @@ def _check_entry_currency(entry: dict[str, Json], top_currency: str) -> None:
 
 
 def _parse_token_rates(
-    raw: Json, top_currency: str, excluded_categories: frozenset[str]
+    raw: Json,
+    top_currency: str,
+    excluded_categories: frozenset[str],
+    cache_aware: bool = False,
 ) -> dict[str, TokenRateSpec]:
     rates_obj = as_object(raw)
     result: dict[str, TokenRateSpec] = {}
     for category, raw_entry in sorted(rates_obj.items()):
-        if category not in TOKEN_CATEGORIES or category in excluded_categories:
+        allowed = TOKEN_CATEGORIES | CACHE_TOKEN_CATEGORIES if cache_aware else TOKEN_CATEGORIES
+        if category not in allowed or category in excluded_categories:
             raise ValueError("invalid or excluded token rate category")
         entry = as_object(raw_entry)
         fields(entry, {"unit", "state"}, {"rate", "reason", "currency"})
@@ -340,7 +347,9 @@ def _parse_fixed_charges(
 def _parse_pricing(raw: Json) -> PricingModel:
     try:
         data = as_object(raw)
-        if data.get("schema") != PRICING_SCHEMA:
+        schema = as_string(data.get("schema"))
+        cache_aware = schema == CACHE_PRICING_SCHEMA
+        if schema not in (PRICING_SCHEMA, CACHE_PRICING_SCHEMA):
             raise ValueError("unsupported pricing schema")
         basis_kind = as_string(data.get("basis_kind"))
         if basis_kind not in ("provider_model_bound", "uniform_hypothetical"):
@@ -360,11 +369,16 @@ def _parse_pricing(raw: Json) -> PricingModel:
                 "token_rates",
                 "fixed_charges",
             },
-            optional,
+            optional | ({"effective_date"} if cache_aware else set()),
         )
         if basis_kind == "provider_model_bound" and "bindings" not in data:
             raise ValueError("missing bindings for provider_model_bound")
 
+        effective_date = None
+        if cache_aware:
+            effective_date = as_string(data["effective_date"])
+            if date.fromisoformat(effective_date).isoformat() != effective_date:
+                raise ValueError("invalid effective_date")
         pricing_id = _checked_bounded_text(data["pricing_id"], max_len=128)
         version = _checked_bounded_text(data["version"], max_len=64)
         currency = as_string(data["currency"])
@@ -397,13 +411,15 @@ def _parse_pricing(raw: Json) -> PricingModel:
         excluded_triggers = tuple(sorted(excl_trigs))
         excluded_trigger_set = frozenset(excluded_triggers)
 
-        token_rates = _parse_token_rates(data["token_rates"], currency, excluded_cat_set)
+        token_rates = _parse_token_rates(
+            data["token_rates"], currency, excluded_cat_set, cache_aware
+        )
         fixed_charges = _parse_fixed_charges(
             data["fixed_charges"], currency, excluded_cat_set, excluded_trigger_set
         )
 
         normalized_dict: dict[str, Json] = {
-            "schema": PRICING_SCHEMA,
+            "schema": schema,
             "pricing_id": pricing_id,
             "version": version,
             "currency": currency,
@@ -414,6 +430,8 @@ def _parse_pricing(raw: Json) -> PricingModel:
             "token_rates": {k: v.to_dict() for k, v in token_rates.items()},
             "fixed_charges": [item.to_dict() for item in fixed_charges],
         }
+        if effective_date is not None:
+            normalized_dict["effective_date"] = effective_date
         if bindings is not None:
             normalized_dict["bindings"] = bindings.to_dict()
         snapshot = canonical(normalized_dict)
@@ -424,7 +442,7 @@ def _parse_pricing(raw: Json) -> PricingModel:
         raise EconomicsError("pricing: invalid input") from None
 
     model = object.__new__(PricingModel)
-    object.__setattr__(model, "schema", PRICING_SCHEMA)
+    object.__setattr__(model, "schema", schema)
     object.__setattr__(model, "pricing_id", pricing_id)
     object.__setattr__(model, "version", version)
     object.__setattr__(model, "currency", currency)

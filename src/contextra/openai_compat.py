@@ -84,7 +84,7 @@ def _usage(data: dict[str, Json]) -> Usage | None:
     for name in ("prompt_tokens", "completion_tokens"):
         value = raw.get(name)
         values.append(value if type(value) is int and value >= 0 else None)
-    return Usage(*values)
+    return Usage(values[0], values[1])
 
 
 def _payload(body: bytes) -> dict[str, Json]:

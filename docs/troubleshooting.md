@@ -109,3 +109,17 @@ contextra export tests/fixtures/results/m2-offline-v2.json --output-dir out/m2-r
 - If `[embedding.openrouter.provider]` does not pin a single upstream (`only = [...]`) and OpenRouter routes corpus batches and queries to different upstream backends mid-run, `ResolvedIdentity.merged` raises `malformed_response` to prevent mixing embeddings from inconsistent backends within one run.
 
 **Resolution:** Verify `mode`, model IDs, dimensions, and prefixes match the [Embedding Capability Matrix](python-api.md#embedding-capability-matrix), stay within documented request/group limits, clean up unused `[dataset]`/`[provider.*]` tables when adapting templates, and pin `[embedding.openrouter.provider]` (`only = [...]`, `allow_fallbacks = false`) when routing invariance is required.
+
+## Missing or unexpected CAG evidence
+
+- If configuration rejects CAG, check that the provider is `offline` or
+  `anthropic`. The latter requires the approved model, default sampling,
+  an authorized credential, and separate prompt-cache consent.
+- If the observation is incompatible, check the estimated prompt plus the
+  configured output reservation against the context limit. CAG sends the complete
+  corpus, so a cache read cannot make an oversized request fit.
+- Unavailable counters leave native activity unknown. A write-only result can
+  reflect prefix changes, expiry or provider state. Use the activity counters and
+  recorded request order when interpreting the result.
+- If modeled costs are partial, check the four rate categories in the pricing/2
+  schedule and the observation's available usage. See [the evidence guide](prompt-caching.md#read-the-evidence).

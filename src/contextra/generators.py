@@ -942,6 +942,59 @@ def _gen_ref_011(
     )
 
 
+def _gen_ref_014(
+    definition: ScenarioDefinition, dims: dict[str, Json], seed: int, split: str, dataset_id: str
+) -> GeneratedWorkload:
+    rng = _rng_for(definition.scenario_id, split, seed)
+    pool = _pool(split)
+    docs = []
+    specs = []
+    for index in range(3):
+        document_id = f"{split}_doc_{index + 1:03d}"
+        site = pool["sites"][index]
+        item = pool["items"][index]
+        code = _code(split, index, rng)
+        fact = f"The seal for the {item} at {site} is {code}."
+        docs.append(Document(document_id, fact))
+        specs.append(
+            _QuestionSpec(
+                f"{split}_q_{index + 1:03d}",
+                f"What is the seal for the {item} at {site}?",
+                True,
+                (code,),
+                "single_fact",
+                [(document_id, fact)],
+                [("seal_code", [code], [1])],
+                [("route_1", [("g1", [(document_id, fact)])])],
+            )
+        )
+    for index in range(3, 6):
+        docs.append(_build_filler_doc(f"{split}_doc_{index + 1:03d}", split, index, 1400))
+    specs.append(
+        _QuestionSpec(
+            f"{split}_q_004",
+            "Who invented the lunar spectrograph?",
+            False,
+            (),
+            "unanswerable",
+            [],
+            [],
+            None,
+        )
+    )
+    return _assemble_workload(
+        definition,
+        dims=dims,
+        seed=seed,
+        split=split,
+        dataset_id=dataset_id,
+        title=f"Generated {definition.scenario_id} ({split})",
+        description="Synthetic static corpus and ordered questions for prefix reuse.",
+        docs=docs,
+        specs=specs,
+    )
+
+
 _GENERATOR_FN = Callable[[ScenarioDefinition, dict[str, Json], int, str, str], GeneratedWorkload]
 
 _GENERATORS: dict[str, _GENERATOR_FN] = {
@@ -952,6 +1005,7 @@ _GENERATORS: dict[str, _GENERATOR_FN] = {
     "ref-008-needle-in-haystack": _gen_ref_008,
     "ref-009-distractor-heavy": _gen_ref_009,
     "ref-011-no-answer-abstention": _gen_ref_011,
+    "ref-014-repeated-query-caching": _gen_ref_014,
 }
 
 
@@ -1013,8 +1067,14 @@ def _generated_config_toml(
     workload: GeneratedWorkload,
     *,
     context_window_tokens: int = 8192,
-    strategies: tuple[str, ...] = ("full_context", "lexical_rag", "hybrid"),
+    strategies: tuple[str, ...] | None = None,
 ) -> str:
+    if strategies is None:
+        strategies = (
+            ("full_context", "cag", "lexical_rag", "hybrid")
+            if workload.scenario_instance.scenario_id == "ref-014-repeated-query-caching"
+            else ("full_context", "lexical_rag", "hybrid")
+        )
     strategies_list = ", ".join(f'"{s}"' for s in strategies)
     lines = [
         "schema_version = 1",

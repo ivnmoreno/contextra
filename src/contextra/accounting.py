@@ -2,6 +2,7 @@
 
 import math
 
+from .cache import CacheUsage
 from .jsonio import Json, as_number, as_object, as_string
 from .providers import Usage
 
@@ -72,7 +73,13 @@ def token_measurements(
 
 
 def cost(
-    tokens: dict[str, Json], prices: dict[str, Json] | None, attempted: bool, offline: bool
+    tokens: dict[str, Json],
+    prices: dict[str, Json] | None,
+    attempted: bool,
+    offline: bool,
+    *,
+    cache_usage: CacheUsage | None = None,
+    cache_source: Json = None,
 ) -> dict[str, Json]:
     result: dict[str, Json] = {
         "included": [],
@@ -92,23 +99,41 @@ def cost(
     known = []
     absent = []
     included: list[Json] = []
-    for component, name in (("input", "prompt"), ("output", "completion")):
-        token = as_object(tokens[name])
+    components = {
+        "input": as_object(tokens["prompt"]),
+        "output": as_object(tokens["completion"]),
+    }
+    if cache_usage is not None:
+        components = {}
+        for component, quantity in (
+            ("input", cache_usage.ordinary),
+            ("cache_write", cache_usage.write),
+            ("cache_read", cache_usage.read),
+            ("output", cache_usage.output),
+        ):
+            components[component] = (
+                {"value": quantity, "origin": cache_source}
+                if quantity is not None
+                else missing("unavailable", "no valid cache usage")
+            )
+    for component, token in components.items():
         basis[component] = token["origin"]
+        rate = prices.get(component + "_per_million_tokens") if prices is not None else None
+        free_zero = cache_usage is not None and token.get("value") == 0 and prices is not None
         if not attempted:
             result[component] = missing("not_applicable", "no request attempted")
-        elif prices is None or "value" not in token:
+        elif prices is None or "value" not in token or (rate is None and not free_zero):
             result[component] = missing(
                 "unavailable",
-                "no pricing" if prices is None else "no valid token usage or estimate",
+                "no pricing"
+                if prices is None or (rate is None and "value" in token)
+                else "no valid token usage or estimate",
             )
             absent.append(component)
         else:
             try:
                 value = as_number(
-                    as_number(token["value"])
-                    / 1_000_000
-                    * as_number(prices[component + "_per_million_tokens"])
+                    as_number(token["value"]) / 1_000_000 * as_number(0 if free_zero else rate)
                 )
             except (ValueError, OverflowError):
                 result[component] = missing(
@@ -126,7 +151,7 @@ def cost(
     result["basis"] = basis
     result["included"] = included
     excluded = as_object(result["excluded"])
-    for component in ("input", "output"):
+    for component in components:
         observation = as_object(result[component])
         if "value" not in observation:
             excluded[component] = as_string(observation["reason"])

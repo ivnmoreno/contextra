@@ -50,9 +50,8 @@ from .report_export import (
 )
 from .reporting_model import (
     BUNDLE_FILE_NAMES,
-    COMPARISON_SCHEMA,
     DEFAULT_LIMITS,
-    PROJECTION_SCHEMA,
+    PROJECTION_SCHEMAS,
     ReportingLimits,
     build_comparison_payload,
     build_manifest_payload,
@@ -98,7 +97,7 @@ class ReportingProjection:
 
     @property
     def schema(self) -> str:
-        return PROJECTION_SCHEMA
+        return as_string(self.to_dict()["schema"])
 
     @property
     def evidence_tier(self) -> str:
@@ -124,7 +123,7 @@ class ComparisonArtifact:
 
     @property
     def schema(self) -> str:
-        return COMPARISON_SCHEMA
+        return as_string(self.to_dict()["schema"])
 
     @property
     def classification(self) -> str:
@@ -594,7 +593,7 @@ def compare_runs(
             p = Path(item)
             raw, _ = _read_regular_file_bytes(p, "comparison", limits.max_artifact_bytes)
             head = loads_bounded_reporting_json(raw, stage="comparison", limits=limits)
-            if head.get("schema") == PROJECTION_SCHEMA:
+            if head.get("schema") in PROJECTION_SCHEMAS:
                 if has_join_args:
                     raise ReportingError(
                         "comparison: verified join flags cannot be combined with projection files"
@@ -709,7 +708,7 @@ def _publish_bundle(
     hook = _fault_hook or (lambda _stage: None)
     if type(artifact) is ReportingProjection:
         doc = _unwrap_projection(artifact, limits=limits)
-        schema = PROJECTION_SCHEMA
+        schema = as_string(doc["schema"])
         tier = as_string(doc["evidence_tier"])
         json_bytes = _check_canonical_reporting_budget(
             doc, "bundle", max_bytes=limits.max_projection_json_bytes, max_depth=limits.max_depth
@@ -719,7 +718,7 @@ def _publish_bundle(
         html_bytes = render_projection_html_payload(doc, limits=limits).encode("utf-8")
     elif type(artifact) is ComparisonArtifact:
         doc = _unwrap_comparison(artifact, limits=limits)
-        schema = COMPARISON_SCHEMA
+        schema = as_string(doc["schema"])
         tier = as_string(doc["classification"])
         json_bytes = _check_canonical_reporting_budget(
             doc, "bundle", max_bytes=limits.max_artifact_bytes, max_depth=limits.max_depth
@@ -940,14 +939,15 @@ def verify_bundle(
             report_json_raw, stage="bundle.report", limits=limits
         )
         art_schema = as_string(validated_manifest["artifact_schema"])
-        if art_schema == PROJECTION_SCHEMA:
+        if art_schema in PROJECTION_SCHEMAS:
             validated_doc = validate_projection_payload(parsed_doc, limits=limits)
             actual_tier = as_string(validated_doc["evidence_tier"])
         else:
             validated_doc = validate_comparison_payload(parsed_doc, limits=limits)
             actual_tier = as_string(validated_doc["classification"])
         if (
-            validated_doc["content_sha256"] != validated_manifest["artifact_content_sha256"]
+            validated_doc["schema"] != art_schema
+            or validated_doc["content_sha256"] != validated_manifest["artifact_content_sha256"]
             or actual_tier != validated_manifest["evidence_tier"]
         ):
             raise ReportingError("bundle: manifest metadata mismatches report.json content")

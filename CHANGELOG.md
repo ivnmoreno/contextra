@@ -6,6 +6,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added — Feature 009: Cache-Augmented Generation
+
+- Added `cag` as a selectable Full Context treatment, a run-local cache simulator, and the opt-in Anthropic Messages adapter with a same-model unmarked control.
+- Added result/4 cache evidence, disjoint token accounting, exact pricing/2 economics, cache-aware projections and portable comparisons.
+- Added the static REF-014 generator and offline `cache` suite. Native behavior is verified with synthetic transport responses. Live cache hits, latency, quality and billing remain unverified.
+
 ### Added — Feature 008: Opt-In Remote & Contextual Embeddings
 - **Opt-In Direct Perplexity v2 & OpenRouter Embedding Adapters (`remote_embeddings.py`, `config.py`)**:
   - Added fixed-endpoint HTTPS embedding providers `perplexity` (`POST https://api.perplexity.ai/v1/embeddings`, `base64_int8` decoding) and `openrouter` (`POST https://openrouter.ai/api/v1/embeddings`, `float` vectors, allowlisted `[embedding.openrouter.provider]` routing constraints) with TLS verification, no redirects, `ProxyHandler({})`, bounded reads, no retries, and independent `PERPLEXITY_API_KEY`/`OPENROUTER_API_KEY` authorization.

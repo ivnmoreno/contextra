@@ -14,9 +14,9 @@ jobs:
         with:
           python-version: '${{ matrix.python }}'
       - run: python -m pip install -e '.[dev]'
-      - run: ruff format --check src tests examples/offline_demo.py examples/dense_offline_demo.py examples/hybrid_offline_demo.py examples/economics_offline_demo.py examples/reporting_offline_demo.py examples/scenario_framework_offline_demo.py examples/contextual_offline_demo.py
-      - run: ruff check src tests examples/offline_demo.py examples/dense_offline_demo.py examples/hybrid_offline_demo.py examples/economics_offline_demo.py examples/reporting_offline_demo.py examples/scenario_framework_offline_demo.py examples/contextual_offline_demo.py
-      - run: mypy --strict src tests examples/offline_demo.py examples/dense_offline_demo.py examples/hybrid_offline_demo.py examples/economics_offline_demo.py examples/reporting_offline_demo.py examples/scenario_framework_offline_demo.py examples/contextual_offline_demo.py
+      - run: ruff format --check src tests examples/offline_demo.py examples/dense_offline_demo.py examples/hybrid_offline_demo.py examples/economics_offline_demo.py examples/reporting_offline_demo.py examples/scenario_framework_offline_demo.py examples/contextual_offline_demo.py examples/cag_offline_demo.py
+      - run: ruff check src tests examples/offline_demo.py examples/dense_offline_demo.py examples/hybrid_offline_demo.py examples/economics_offline_demo.py examples/reporting_offline_demo.py examples/scenario_framework_offline_demo.py examples/contextual_offline_demo.py examples/cag_offline_demo.py
+      - run: mypy --strict src tests examples/offline_demo.py examples/dense_offline_demo.py examples/hybrid_offline_demo.py examples/economics_offline_demo.py examples/reporting_offline_demo.py examples/scenario_framework_offline_demo.py examples/contextual_offline_demo.py examples/cag_offline_demo.py
       - run: pytest --cov=contextra --cov-branch --cov-fail-under=85
   installed-demo:
     runs-on: ubuntu-latest
@@ -32,9 +32,9 @@ jobs:
       - name: Run from outside the source checkout
         run: |
           mkdir -p /tmp/contextra-smoke
-          cp -r examples/offline-demo examples/dense-offline examples/hybrid-offline examples/evaluation-demo examples/economics-demo examples/remote-perplexity-contextual examples/remote-openrouter /tmp/contextra-smoke/
+          cp -r examples/offline-demo examples/dense-offline examples/hybrid-offline examples/evaluation-demo examples/economics-demo examples/remote-perplexity-contextual examples/remote-openrouter examples/cag /tmp/contextra-smoke/
           cp tests/fixtures/results/m1-offline-v1.json /tmp/contextra-smoke/
-          cp examples/offline_demo.py examples/dense_offline_demo.py examples/hybrid_offline_demo.py examples/economics_offline_demo.py examples/reporting_offline_demo.py examples/scenario_framework_offline_demo.py examples/contextual_offline_demo.py /tmp/contextra-smoke/
+          cp examples/offline_demo.py examples/dense_offline_demo.py examples/hybrid_offline_demo.py examples/economics_offline_demo.py examples/reporting_offline_demo.py examples/scenario_framework_offline_demo.py examples/contextual_offline_demo.py examples/cag_offline_demo.py /tmp/contextra-smoke/
           cd /tmp/contextra-smoke
           /tmp/contextra-installed/bin/contextra validate-dataset --builtin reference-v1
           /tmp/contextra-installed/bin/contextra validate-dataset --builtin semantic-v1
@@ -45,6 +45,10 @@ jobs:
           /tmp/contextra-installed/bin/python reporting_offline_demo.py
           /tmp/contextra-installed/bin/python scenario_framework_offline_demo.py
           /tmp/contextra-installed/bin/python contextual_offline_demo.py
+          /tmp/contextra-installed/bin/python cag_offline_demo.py
+          /tmp/contextra-installed/bin/contextra verify cag-demo-run/projection
+          /tmp/contextra-installed/bin/contextra verify cag-demo-run/comparison
+          /tmp/contextra-installed/bin/contextra suite run cache --output-dir suite-cache --evaluate
           /tmp/contextra-installed/bin/contextra scenarios list --format json
           /tmp/contextra-installed/bin/contextra scenarios inspect ref-005-multi-doc-evidence --builtin semantic-v1 --format summary
           /tmp/contextra-installed/bin/contextra scenarios generate ref-008-needle-in-haystack --output-dir gen-nih --seed 3 --split validation --format summary

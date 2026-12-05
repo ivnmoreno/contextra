@@ -10,10 +10,15 @@ from pathlib import Path
 from types import MappingProxyType
 
 from .accounting import ESTIMATOR, estimate
+from .anthropic import native_settings
+from .cache import CACHE_SCHEMA, CacheUsage
 from .config import ConfigError, ExperimentConfig, validate_embedding_config
 from .dataset import BUILTIN_DATASETS, Dataset, _validate_economics_dataset
 from .economics_model import (
     ALL_COST_CATEGORIES,
+    CACHE_ECONOMICS_METHOD,
+    CACHE_ECONOMICS_SCHEMA,
+    CACHE_LEDGER_MODEL,
     ECONOMICS_METHOD,
     ECONOMICS_SCHEMA,
     EVAL_V1_OUTCOMES,
@@ -34,6 +39,7 @@ from .economics_model import (
     derive_generation_attempted_truth,
     derive_preparation_truth,
     derive_query_started_truth,
+    observed_cost_prefix,
 )
 from .embeddings import EMBEDDING_MODES, capability_for
 from .jsonio import (
@@ -64,7 +70,13 @@ from .jsonio import (
     loads,
     nonempty,
 )
-from .pricing import PricingModel, _parse_pricing, validate_pricing
+from .pricing import (
+    CACHE_PRICING_SCHEMA,
+    CACHE_TOKEN_CATEGORIES,
+    PricingModel,
+    _parse_pricing,
+    validate_pricing,
+)
 from .providers import CATEGORIES, AuthorizationError, validate_endpoint
 from .reference_profile import ReferenceProfile, _validate_economics_profile
 from .replay import (
@@ -307,6 +319,8 @@ def _admit_source_and_binding(
     except (ValueError, KeyError, TypeError):
         raise EconomicsError("source: invalid provenance metadata") from None
 
+    if (replay.identity.schema == CACHE_SCHEMA) != (pricing.schema == CACHE_PRICING_SCHEMA):
+        raise EconomicsError("pricing: cache-aware results require a pricing/2 schedule")
     _validate_pricing_bindings(pricing, replay.strategies, provider_meta, embedding_meta)
 
     if evaluator == "eval-v1":
@@ -374,7 +388,7 @@ def _validate_provider_effective_config(effective_cfg: dict[str, Json]) -> None:
     try:
         prov_cfg = as_object(effective_cfg["provider"])
         kind = as_string(prov_cfg["kind"])
-        if kind not in {"offline", "openai_compatible"}:
+        if kind not in {"offline", "openai_compatible", "anthropic"}:
             raise ValueError("unknown provider.kind")
         fields(prov_cfg, {"kind", "authorize_injected_provider", kind})
         if type(prov_cfg["authorize_injected_provider"]) is not bool:
@@ -390,6 +404,9 @@ def _validate_provider_effective_config(effective_cfg: dict[str, Json]) -> None:
                 nonempty(rule["when_question_contains"])
                 if rule["category"] not in CATEGORIES:
                     raise ValueError("invalid simulated failure category")
+        elif kind == "anthropic":
+            if native_settings(settings) != settings:
+                raise ValueError("invalid effective native provider settings")
         else:
             fields(
                 settings,
@@ -472,19 +489,29 @@ def _validate_effective_configs_and_provenance(
     expected_label = (
         "deterministic_offline_test_provider" if prov_kind == "offline" else "real_endpoint"
     )
-    if prov_kind not in {"offline", "openai_compatible"} or prov_label != expected_label:
+    if (
+        prov_kind not in {"offline", "openai_compatible", "anthropic"}
+        or prov_label != expected_label
+    ):
         raise EconomicsError("source: invalid provider provenance")
     for ident in (prov_kind, prov_name, prov_model, prov_label):
         _check_economic_id(ident, "source", max_chars=max_id_chars)
     if "://" in prov_model or "://" in prov_name or "://" in prov_label:
         raise EconomicsError("source: invalid provider metadata")
-    gen_exec_source = "offline_fixture" if prov_kind == "offline" else "endpoint"
+    simulated_transport = raw_data.get("generation_execution_source") == "simulated_transport"
+    gen_exec_source = (
+        "offline_fixture"
+        if prov_kind == "offline"
+        else "simulated_transport"
+        if simulated_transport
+        else "endpoint"
+    )
     provider_prov = ProviderProvenance(
         kind=prov_kind,
         name=prov_name,
         model=prov_model,
         label=prov_label,
-        simulated=(prov_kind == "offline"),
+        simulated=(prov_kind == "offline" or simulated_transport),
     )
 
     embedding_prov: EmbeddingProvenance | None = None
@@ -886,7 +913,9 @@ def _row_has_query_proof(schema: str, sid: str, row: Mapping[str, Json]) -> tupl
     emb = as_object(row["embedding"]) if "embedding" in row else None
     dense_attempted = sid == "dense_rag" and emb is not None and emb.get("attempted") is True
     routing = (
-        as_object(row["routing"]) if (schema == "contextra.result/3" and sid == "hybrid") else None
+        as_object(row["routing"])
+        if (schema in ("contextra.result/3", CACHE_SCHEMA) and sid == "hybrid")
+        else None
     )
     routing_started = routing is not None and routing.get("state") in {"selected", "interrupted"}
     proved = (
@@ -924,14 +953,14 @@ def _expected_context_text(
             if s.passage_id is not None
         )
     trace = as_object(row.get("trace", {}))
-    is_full = sid == "full_context" or (
+    is_full = sid in ("full_context", "cag") or (
         sid == "hybrid" and replay_obs.effective_route == "full_context"
     )
     if (
         is_full
         and {"strategy", "document_order", "documents_delivered", "documents_in_corpus"}
         <= trace.keys()
-        and trace.get("strategy") == "full_context"
+        and trace.get("strategy") == ("cag" if sid == "cag" else "full_context")
         and all(s.passage_id is None for s in segments)
     ):
         return "\n\n".join(
@@ -971,11 +1000,11 @@ def _validate_observation_timings(raw: Json, *, schema: str, strategy_id: str, s
     expected_keys = _BASE_TIMING_KEYS
     if strategy_id == "dense_rag" and schema != "contextra.result/1":
         expected_keys = _DENSE_TIMING_KEYS
-    elif strategy_id == "hybrid" and schema == "contextra.result/3":
+    elif strategy_id == "hybrid" and schema in ("contextra.result/3", CACHE_SCHEMA):
         expected_keys = _HYBRID_TIMING_KEYS
     try:
         timings = as_object(raw)
-        fields(timings, expected_keys)
+        fields(timings, expected_keys, {"inter_request_ns"} if schema == CACHE_SCHEMA else set())
     except (ValueError, KeyError, TypeError):
         raise EconomicsError("source: invalid observation timings") from None
 
@@ -1144,7 +1173,7 @@ def _build_admitted_source(
         )
 
     hybrid_prep_status: str | None = None
-    if schema == "contextra.result/3":
+    if "hybrid" in strategies:
         try:
             hyb_prep = as_object(raw_data["hybrid_preparation"])
             hybrid_prep_status = as_string(hyb_prep["status"])
@@ -1229,7 +1258,7 @@ def _build_admitted_source(
         for sid in strategies:
             exec_rank[(qid, sid)] = rank_counter
             row = rows_by_pair[(qid, sid)]
-            if schema == "contextra.result/3" and first_v3_interrupt_rank is None:
+            if schema in ("contextra.result/3", CACHE_SCHEMA) and first_v3_interrupt_rank is None:
                 if as_string(row["status"]) == "interrupted":
                     first_v3_interrupt_rank = rank_counter
             rank_counter += 1
@@ -1277,14 +1306,14 @@ def _build_admitted_source(
             query_emb_truth = "true" if dense_query_attempted else "false"
 
         hybrid_routing_state: str | None = None
-        if schema == "contextra.result/3" and sid == "hybrid":
+        if schema in ("contextra.result/3", CACHE_SCHEMA) and sid == "hybrid":
             try:
                 hybrid_routing_state = as_string(as_object(row["routing"])["state"])
             except (ValueError, KeyError, TypeError):
                 raise EconomicsError("source: invalid hybrid routing record") from None
 
         after_interrupt = (
-            schema == "contextra.result/3"
+            schema in ("contextra.result/3", CACHE_SCHEMA)
             and first_v3_interrupt_rank is not None
             and exec_rank[(qid, sid)] > first_v3_interrupt_rank
         )
@@ -1333,7 +1362,7 @@ def _build_admitted_source(
                 and trace_missing_origin == "unavailable"
                 and trace_obj.get("reason") in {"context not built", "ranking did not complete"}
             )
-            or (schema == "contextra.result/3" and not built_established)
+            or (schema in ("contextra.result/3", CACHE_SCHEMA) and not built_established)
         )
         expected_context_text = _expected_context_text(
             sid=sid,
@@ -1392,6 +1421,11 @@ def _build_admitted_source(
                 legacy_outcome=replay_obs.legacy_outcome,
                 uses_dense_embeddings=(sid == "dense_rag"),
                 query_embedding_event_truth=query_emb_truth,
+                cache_usage=(
+                    CacheUsage.from_dict(as_object(row["cache"])["usage"])
+                    if schema == CACHE_SCHEMA
+                    else None
+                ),
             )
         )
 
@@ -1544,7 +1578,7 @@ def _validate_subtotal_shape(raw: Json) -> None:
         nonempty(sub["reason"])
 
 
-def _validate_cost_total_shape(raw: Json) -> None:
+def _validate_cost_total_shape(raw: Json, *, cache_aware: bool = False) -> None:
     cost = as_object(raw)
     fields(
         cost,
@@ -1575,7 +1609,10 @@ def _validate_cost_total_shape(raw: Json) -> None:
         }
     )
     by_cat = as_object(cost["by_category"])
-    if set(by_cat) != set(ALL_COST_CATEGORIES):
+    categories = set(ALL_COST_CATEGORIES)
+    if cache_aware:
+        categories.update(CACHE_TOKEN_CATEGORIES)
+    if set(by_cat) != categories:
         raise ValueError("incomplete by_category")
     for sub_raw in by_cat.values():
         _validate_subtotal_shape(sub_raw)
@@ -1662,8 +1699,9 @@ def _validate_economics_artifact_shape(obj: dict[str, Json], *, max_entries: int
         "content_sha256",
     }
     try:
-        fields(obj, expected_top)
-        if obj["schema"] != ECONOMICS_SCHEMA:
+        cache_aware = obj["schema"] == CACHE_ECONOMICS_SCHEMA
+        fields(obj, expected_top | ({"observed_cost_prefix"} if cache_aware else set()))
+        if obj["schema"] not in (ECONOMICS_SCHEMA, CACHE_ECONOMICS_SCHEMA):
             raise ValueError("wrong schema")
 
         methods = as_object(obj["methods"])
@@ -1687,9 +1725,11 @@ def _validate_economics_artifact_shape(obj: dict[str, Json], *, max_entries: int
             "recomputed_original_eval_v1" if evaluator == "eval-v1" else "validated_derived_eval_v2"
         )
         if (
-            methods["economics_method"] != ECONOMICS_METHOD
+            methods["economics_method"]
+            != (CACHE_ECONOMICS_METHOD if cache_aware else ECONOMICS_METHOD)
             or methods["arithmetic"] != "exact-scaled-decimal-1e-24-cps-34-half-even"
-            or methods["ledger_model"] != "six-category-nonoverlapping-v1"
+            or methods["ledger_model"]
+            != (CACHE_LEDGER_MODEL if cache_aware else "six-category-nonoverlapping-v1")
             or methods["completeness"] != "conservative-applicability-v1"
             or methods["normalization"] != "norm-v1"
             or methods["abstention"] != "sentinel-exact-v1"
@@ -1699,11 +1739,16 @@ def _validate_economics_artifact_shape(obj: dict[str, Json], *, max_entries: int
 
         source_obj = as_object(obj["source"])
         fields(source_obj, {"schema", "run_id", "sha256", "deterministic_content_sha256"})
-        if source_obj["schema"] not in {
-            "contextra.result/1",
-            "contextra.result/2",
-            "contextra.result/3",
-        }:
+        if (
+            source_obj["schema"]
+            not in {
+                "contextra.result/1",
+                "contextra.result/2",
+                "contextra.result/3",
+                CACHE_SCHEMA,
+            }
+            or (source_obj["schema"] == CACHE_SCHEMA) != cache_aware
+        ):
             raise ValueError("wrong source schema")
         nonempty(source_obj["run_id"])
         _require_sha256_str(source_obj["sha256"])
@@ -1758,6 +1803,8 @@ def _validate_economics_artifact_shape(obj: dict[str, Json], *, max_entries: int
         parsed_pricing = _parse_pricing(
             {k: v for k, v in pricing_obj.items() if k != "fingerprint"}
         )
+        if (parsed_pricing.schema == CACHE_PRICING_SCHEMA) != cache_aware:
+            raise ValueError("pricing schema mismatch")
         if parsed_pricing.fingerprint != pricing_fp:
             raise ValueError("pricing fingerprint mismatch")
 
@@ -1819,7 +1866,9 @@ def _validate_economics_artifact_shape(obj: dict[str, Json], *, max_entries: int
             item = as_object(item_raw)
             fields(item, ledger_keys)
             nonempty(item["component_id"])
-            if item["category"] not in ALL_COST_CATEGORIES:
+            if item["category"] not in ALL_COST_CATEGORIES and not (
+                cache_aware and as_string(item["category"]) in CACHE_TOKEN_CATEGORIES
+            ):
                 raise ValueError("invalid category")
             if item["scope"] not in {"strategy_preparation", "configured_strategy", "observation"}:
                 raise ValueError("invalid scope")
@@ -1918,8 +1967,12 @@ def _validate_economics_artifact_shape(obj: dict[str, Json], *, max_entries: int
             if row["outcome"] not in allowed_outcomes:
                 raise ValueError("invalid row outcome")
             _require_bool_exact(row["successful"])
-            _validate_cost_total_shape(row["cost"])
+            _validate_cost_total_shape(row["cost"], cache_aware=cache_aware)
 
+        if cache_aware and obj["observed_cost_prefix"] != observed_cost_prefix(
+            as_array(obj["rows"])
+        ):
+            raise ValueError("cumulative observation cost mismatch")
         summaries = as_array(obj["summaries"])
         if not summaries:
             raise ValueError("empty summaries")
@@ -1935,26 +1988,28 @@ def _validate_economics_artifact_shape(obj: dict[str, Json], *, max_entries: int
                     optional_rec,
                 )
                 _validate_population_shape(sum_obj["population"], allowed_outcomes=allowed_outcomes)
-                _validate_cost_total_shape(sum_obj["cost"])
+                _validate_cost_total_shape(sum_obj["cost"], cache_aware=cache_aware)
                 _validate_cps_shape(sum_obj["cps"])
                 if "hybrid_reconciliation" in sum_obj:
                     rec = as_object(sum_obj["hybrid_reconciliation"])
                     fields(
                         rec, {"unallocated_strategy", "reached_routes", "unreached_observations"}
                     )
-                    _validate_cost_total_shape(rec["unallocated_strategy"])
-                    _validate_cost_total_shape(rec["unreached_observations"])
+                    _validate_cost_total_shape(rec["unallocated_strategy"], cache_aware=cache_aware)
+                    _validate_cost_total_shape(
+                        rec["unreached_observations"], cache_aware=cache_aware
+                    )
                     routes_map = as_object(rec["reached_routes"])
                     if not set(routes_map) <= {"full_context", "lexical_rag"}:
                         raise ValueError("invalid reached_routes")
                     for rv in routes_map.values():
-                        _validate_cost_total_shape(rv)
+                        _validate_cost_total_shape(rv, cache_aware=cache_aware)
             else:
                 if route not in {"full_context", "lexical_rag"}:
                     raise ValueError("invalid route name")
                 fields(sum_obj, {"strategy_id", "effective_route", "population", "variable_cost"})
                 _validate_population_shape(sum_obj["population"], allowed_outcomes=allowed_outcomes)
-                _validate_cost_total_shape(sum_obj["variable_cost"])
+                _validate_cost_total_shape(sum_obj["variable_cost"], cache_aware=cache_aware)
     except (ValueError, KeyError, TypeError):
         raise EconomicsError("economics: invalid or tampered economics artifact") from None
 

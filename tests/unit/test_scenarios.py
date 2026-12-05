@@ -52,7 +52,7 @@ def test_discovery_labels_priority_and_unsupported_entries() -> None:
     assert ids["ref-008-needle-in-haystack"].support_status == "partial"
     assert ids["ref-004-multilingual"].support_status == "unsupported"
     assert ids["ref-007-code-understanding"].support_status == "unsupported"
-    assert ids["ref-014-repeated-query-caching"].support_status == "unsupported"
+    assert ids["ref-014-repeated-query-caching"].support_status == "partial"
 
     by_fam = list_scenarios(family="E")
     assert all(s.primary_family == "E" for s in by_fam)
@@ -60,6 +60,7 @@ def test_discovery_labels_priority_and_unsupported_entries() -> None:
     assert {s.scenario_id for s in by_status} == {
         "ref-002-semantic-search",
         "ref-008-needle-in-haystack",
+        "ref-014-repeated-query-caching",
     }
     with pytest.raises(ScenarioError, match="support status"):
         list_scenarios(status="invalid")

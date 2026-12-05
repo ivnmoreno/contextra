@@ -274,3 +274,9 @@ Next reading:
 - [Schemas, Metrics, Evidence Tiers & Compatibility](schemas-and-metrics.md)
 - [Security, Privacy & Portable Exports](security-privacy-and-exports.md)
 - [Troubleshooting](troubleshooting.md)
+
+## 6. Run a static prompt-cache comparison
+
+The [REF-014 walkthrough](prompt-caching.md#run-ref-014-offline) includes a
+clean-installed Python demo and the CLI sequence for generating a static
+workload, replaying evaluation, modeling costs, and verifying both exports.
