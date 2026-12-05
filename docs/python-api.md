@@ -18,7 +18,7 @@ All domain errors inherit from `ContextraError` (which subclasses `ValueError`):
   - `ConfigError`: invalid TOML config, provider identity mismatch, unsupported config fields.
   - `DatasetError`: invalid dataset manifest, missing documents/questions/annotations, quote mismatch.
   - `AuthorizationError`: missing opt-in authorization for external/loopback endpoints or injected providers.
-  - `EmbeddingError`: embedding backend failure (`category`, `status`, `usage`, `attempted`).
+  - `EmbeddingError`: embedding backend failure (`category`, `status`, `usage`, `provider_cost`, `attempted`).
   - `ResultError`: malformed/tampered `contextra.result/1|2|3` artifact.
   - `OutputError`: storage failure after reservation (`result`, `written_paths`).
   - `EvaluationError`: invalid reference profile, dataset/source mismatch, or invalid `eval-v2` artifact.
@@ -41,7 +41,7 @@ run_experiment(
     dataset: Dataset | None = None,
     provider: Provider | None = None,
     strategies: Sequence[Strategy] | None = None,
-    embedding_provider: EmbeddingProvider | None = None,
+    embedding_provider: EmbeddingProvider | GroupedEmbeddingProvider | None = None,
     output_dir: Path | None = None,
     clock: Callable[[], int] = time.perf_counter_ns,
 ) -> ExperimentResult
@@ -216,7 +216,36 @@ verify_bundle(bundle_dir: str | Path) -> BundleVerification
 
 ---
 
-## Scenario Framework, Generators & Offline Suites (M6)
+## Scenario Framework, Generators & Offline Suites (M6) & Remote Embedding Contracts (Feature 008)
+
+- Grouped/contextual embedding protocol types are exported from `contextra` (`GroupedEmbeddingProvider`, `GroupedEmbeddingRequest`, `GroupedEmbeddingResponse`, `ProviderCostObservation`) alongside flat `EmbeddingProvider`; transport classes `PerplexityEmbeddingProvider` and `OpenRouterEmbeddingProvider` live in `contextra.remote_embeddings` for advanced synthetic transport injection or direct provider wiring.
+- Remote adapters enforce fixed HTTPS URLs (`https://api.perplexity.ai/v1/embeddings` and `https://openrouter.ai/api/v1/embeddings`), explicit capability checks (`capability_for`), empty prefixes on role-aware contextual models, whole-document contextual batching without splitting documents, strict `base64_int8` / OpenRouter `document_index` + global `index` response checks, and clear `simulated` / `"simulated_transport"` vs `"endpoint"` provenance separation. See [Embedding Capability Matrix](#embedding-capability-matrix) below for exact supported models, dimensions, shapes, limits, and official contract status.
+
+### Embedding Capability Matrix
+
+Derived from `capability_for` (`contextra.embeddings`), `validate_embedding_config` (`contextra.config`), and `remote_embeddings.py` (provider API contracts checked **2026-12-05**).
+
+| Provider (`kind`) | Exact Supported Model IDs | Modes | Supported / Default Dimensions | Encoding & Input Roles (`role_contract`) | Literal Prefixes (`document_prefix` / `query_prefix`) | Grouped / Wire Request & Response Shapes |
+|---|---|---|---|---|---|---|
+| `offline` | `hash-bow-v1` | `independent` | `(64,)` / `64` | Binary64 hashed vector (`float`); no API roles (`none`) | Non-empty allowed (default `"search_document: "` / `"search_query: "`) | In-process flat tuple inputs -> `64`-dim normalized-ready vectors |
+| `ollama` | Any trimmed non-empty model string (e.g., `nomic-embed-text:latest`) | `independent` | Provider-determined (constant per run) | `float` JSON (`POST {base_url}/api/embed`); no API roles (`none`) | Non-empty allowed (default `"search_document: "` / `"search_query: "`) | `{"model": ..., "input": [str, ...]}` -> `{"model": ..., "embeddings": [[float, ...], ...], "prompt_eval_count"?: int}` |
+| `perplexity` (`https://api.perplexity.ai/v1/embeddings`) | `pplx-embed-v2-context-0.6b` | `independent`, `contextual` | `(1024,)` / `1024` | `base64_int8` required; `input_type="document"\|"query"` required (`document_query_v1`) | Empty `""` / `""` required (non-empty rejected) | `independent`/query: flat `input: [str, ...]` -> indexed `data[i].embedding`. `contextual`: grouped `input: [[p1, ...], ...]` (whole docs) -> nested `data[i].data[j].embedding`; queries stay flat 1-element lists; optional USD `usage.cost` (`provider_reported_cost`) |
+| `perplexity` (`https://api.perplexity.ai/v1/embeddings`) | `pplx-embed-v2-context-9b` | `independent`, `contextual` | `(1024, 2048)` / `2048` | Same as `0.6b` (`base64_int8`, `document_query_v1`) | Empty `""` / `""` required | Same native Perplexity v2 flat and nested grouped contract |
+| `openrouter` (`https://openrouter.ai/api/v1/embeddings`) | `perplexity/pplx-embed-v2-context-0.6b` | `independent`, `contextual` *(gated)* | `(1024,)` / `1024` | `float` required; `input_type="document"\|"query"` required (`document_query_v1`) | Empty `""` / `""` required | `independent`/query: flat `input: [str, ...]` -> indexed `data[i].embedding`. `contextual` *(gated)*: grouped `input: [[p1, ...], ...]` -> flattened `data[]` items requiring contiguous global `index` + integer `document_index`; allows `[embedding.openrouter.provider]` routing keys |
+| `openrouter` (`https://openrouter.ai/api/v1/embeddings`) | `perplexity/pplx-embed-v2-context-9b` | `independent`, `contextual` *(gated)* | `(1024, 2048)` / `2048` | Same as `0.6b` (`float`, `document_query_v1`) | Empty `""` / `""` required | Same OpenRouter flattened `document_index` + global `index` contextual shape; other `perplexity/*` IDs are rejected |
+| `openrouter` (`https://openrouter.ai/api/v1/embeddings`) | Other `<provider>/<model>` IDs (e.g., `openai/text-embedding-3-small`) | `independent` *(contextual rejected)* | Optional configured positive `int` / `None` (constant per run) | `float` required; `role_contract="none"` (`input_type` omitted) | Non-empty allowed (default `""` / `""`) | Flat `input: [str, ...]` -> indexed `data[i].embedding` (`float` vectors); supports `[embedding.openrouter.provider]` allowlist (`only`, `order`, `allow_fallbacks`, `require_parameters`, `data_collection`, `zdr`) |
+
+#### Configurable Embedding Limits & Bounds
+
+- **`offline` & `ollama`**: `[embedding].batch_size` (`1..64`, default `16`), `[embedding].max_input_bytes` (`1..16,777,216`, default `1,048,576`); `[embedding.ollama].timeout_seconds` (`> 0`, default `60.0`), `[embedding.ollama].max_response_bytes` (`1,048,576..67,108,864`, default `8,388,608`).
+- **`perplexity` & `openrouter`**: `[embedding].batch_size` (`1..512`, default `16`; contextual requests capped at `cap.max_groups_per_request = 512`), `[embedding].max_input_bytes` (`1..16,777,216`, default `1,048,576`), `[embedding.<provider>].max_chunks_per_request` (`1..16,000`, default `16,000`), `[embedding.<provider>].max_group_bytes` (`1..16,777,216`, default `1,048,576`), `[embedding.<provider>].max_request_bytes` (`1,024..16,777,216`, default `4,194,304`), `[embedding.<provider>].max_response_bytes` (`1,048,576..67,108,864`, default `8,388,608`), `[embedding.<provider>].timeout_seconds` (`> 0`, default `60.0`), and HTTP error body reads capped at `4,096` bytes (`_ERROR_READ_LIMIT`). Pre-I/O single-document or batch bound overflows fail with `EmbeddingError("input_too_long", attempted=False)` without splitting documents.
+
+#### Official Provider Documentation Links & Live-Validation Limitations (Checked 2026-12-05)
+
+- **Perplexity API & Model Docs**: [Contextualized Embeddings Guide](https://docs.perplexity.ai/docs/embeddings/contextualized-embeddings), [Create Embeddings API Reference](https://docs.perplexity.ai/api-reference/embeddings-post), [pplx-embed-v2-context-0.6b Model Card](https://huggingface.co/perplexity-ai/pplx-embed-v2-context-0.6b).
+- **OpenRouter API & Model Docs**: [Submit an Embedding Request API](https://openrouter.ai/docs/api/api-reference/embeddings/submit-an-embedding-request), [Perplexity Provider Listing](https://openrouter.ai/provider/perplexity), [perplexity/pplx-embed-v2-context-0.6b](https://openrouter.ai/perplexity/pplx-embed-v2-context-0.6b), [perplexity/pplx-embed-v2-context-9b](https://openrouter.ai/perplexity/pplx-embed-v2-context-9b).
+- **Explicit Live-Validation Limitations**: Remote Perplexity and OpenRouter adapters are verified offline only via synthetic transport doubles (`simulated = true`, `execution_source = "simulated_transport"`). Live HTTPS calls to `api.perplexity.ai` and `openrouter.ai`, OpenRouter's contextual `document_index` response alignment, role forwarding (`input_type`), real upstream routing invariance, and live provider billing/token behavior remain empirically unverified against live endpoints. Passing offline/simulated tests verifies software contracts only and never establishes empirical model quality or billing accuracy.
+
 
 ```python
 list_scenarios(*, family: str | None = None, status: str | None = None) -> tuple[ScenarioDefinition, ...]

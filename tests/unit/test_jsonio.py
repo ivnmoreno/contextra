@@ -2,7 +2,7 @@ import hashlib
 
 import pytest
 
-from contextra.jsonio import canonical, fingerprint, loads
+from contextra.jsonio import as_number, canonical, fingerprint, loads
 
 
 @pytest.mark.parametrize(
@@ -26,3 +26,9 @@ def test_canonical_bytes_and_hash() -> None:
 def test_dump_forbids_nonfinite(value: float) -> None:
     with pytest.raises(ValueError):
         canonical({"nested": [value]})
+
+
+def test_as_number_rejects_unrepresentable_huge_ints() -> None:
+    for huge in (10**400, -(10**400)):
+        with pytest.raises(ValueError, match="expected a finite number"):
+            as_number(huge)

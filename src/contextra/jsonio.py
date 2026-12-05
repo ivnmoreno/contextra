@@ -110,7 +110,10 @@ def as_string(value: Json) -> str:
 def as_number(value: Json) -> float:
     if type(value) not in (int, float):
         raise ValueError("expected a finite number")
-    result = float(cast(int | float, value))
+    try:
+        result = float(cast(int | float, value))
+    except OverflowError:
+        raise ValueError("expected a finite number") from None
     if not math.isfinite(result):
         raise ValueError("expected a finite number")
     return result

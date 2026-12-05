@@ -20,9 +20,9 @@ from .accounting import (
     missing,
     sum_embedding_measurements,
 )
-from .config import STRATEGY_IDS, ExperimentConfig, hybrid_settings
+from .config import STRATEGY_IDS, ExperimentConfig, hybrid_settings, validate_embedding_config
 from .dataset import normalize
-from .embeddings import EMBEDDING_CATEGORIES, ResolvedIdentity
+from .embeddings import EMBEDDING_CATEGORIES, EmbeddingCapability, ResolvedIdentity, capability_for
 from .evaluation import answer_evaluation
 from .jsonio import (
     ContextraError,
@@ -36,6 +36,11 @@ from .jsonio import (
     fingerprint,
     loads,
     nonempty,
+)
+from .remote_embeddings import (
+    OPENROUTER_EMBEDDINGS_URL,
+    PERPLEXITY_EMBEDDINGS_URL,
+    validate_openrouter_routing,
 )
 from .strategies import HYBRID_POLICY, HybridRAG, LexicalRAG
 
@@ -482,6 +487,7 @@ def aggregate_v2(
     prices: dict[str, Json] | None,
     fixture: bool,
     *,
+    illustrative_cost: bool | None = None,
     _legacy_sum: _FloatSum | None = None,
 ) -> dict[str, Json]:
     result = aggregate(rows, evaluations, _legacy_sum=_legacy_sum)
@@ -509,10 +515,12 @@ def aggregate_v2(
         )
         combined = sum_embedding_measurements([corpus_tokens, query_tokens])
         scopes = {"corpus": corpus_tokens, "query": query_tokens, "total": combined}
+        illustrative = fixture if illustrative_cost is None else illustrative_cost
         group["embedding"] = {
             "tokens": dict[str, Json](scopes),
             "cost": {
-                name: embedding_cost(tokens, prices, fixture) for name, tokens in scopes.items()
+                name: embedding_cost(tokens, prices, illustrative)
+                for name, tokens in scopes.items()
             },
         }
         query_timings: dict[str, Json] = {}
@@ -560,8 +568,17 @@ def aggregate_v3(
     preparation: dict[str, Json],
     prices: dict[str, Json] | None,
     fixture: bool,
+    *,
+    illustrative_cost: bool | None = None,
 ) -> dict[str, Json]:
-    result = aggregate_v2(rows, evaluations, preparation, prices, fixture)
+    result = aggregate_v2(
+        rows,
+        evaluations,
+        preparation,
+        prices,
+        fixture,
+        illustrative_cost=illustrative_cost,
+    )
     hybrid = as_object(result["hybrid"])
     by_pair = {_pair(e): e for e in evaluations}
     populations: dict[str, list[dict[str, Json]]] = {
@@ -643,10 +660,17 @@ def _stage_time(value: Json) -> None:
 
 
 def _validate_embedding_usage(
-    obj: dict[str, Json], attempted: bool, prices: dict[str, Json] | None, fixture: bool
+    obj: dict[str, Json],
+    attempted: bool,
+    prices: dict[str, Json] | None,
+    fixture: bool,
+    *,
+    expected_source: str = "endpoint",
+    illustrative: bool | None = None,
 ) -> None:
     tokens = as_object(obj["tokens"])
     origin = tokens["origin"]
+    cost_fixture = fixture if illustrative is None else illustrative
     if not attempted:
         _missing_value(tokens, "not_applicable")
     elif origin == "unavailable":
@@ -670,6 +694,7 @@ def _validate_embedding_usage(
         counts = as_object(tokens["by_origin"])
         allowed = {"estimated"} if fixture else {"provider_reported", "estimated"}
         missing_count = _count(tokens["unavailable_components"])
+        expected = expected_source if "provider_reported" in counts else None
         if (
             not counts
             or counts.keys() - allowed
@@ -678,11 +703,46 @@ def _validate_embedding_usage(
             or origin != (next(iter(counts)) if len(counts) == 1 else "mixed")
             or tokens["completeness"] != ("partial" if missing_count else "complete")
             or tokens.get("method") != (ESTIMATOR if "estimated" in counts else None)
-            or tokens.get("source") != ("endpoint" if "provider_reported" in counts else None)
+            or tokens.get("source") != expected
         ):
             raise ValueError("invalid embedding token measurement")
-    if obj["cost"] != embedding_cost(tokens, prices, fixture):
+    if obj["cost"] != embedding_cost(tokens, prices, cost_fixture):
         raise ValueError("invalid supplied-price embedding cost")
+
+
+def _validate_provider_reported_cost(value: Json, kind: str, attempted_requests: int) -> None:
+    cost_obj = as_object(value)
+    if kind != "perplexity" or attempted_requests == 0:
+        _missing_value(cost_obj, "not_applicable")
+        return
+    if cost_obj.get("origin") == "unavailable":
+        _missing_value(cost_obj, "unavailable")
+        return
+    fields(
+        cost_obj,
+        {
+            "origin",
+            "non_invoice",
+            "currency",
+            "total_cost",
+            "completeness",
+            "observed_requests",
+            "attempted_requests",
+        },
+    )
+    observed = _count(cost_obj["observed_requests"])
+    reported_attempts = _count(cost_obj["attempted_requests"])
+    total = as_number(cost_obj["total_cost"])
+    if (
+        cost_obj["origin"] != "provider_reported"
+        or cost_obj["non_invoice"] is not True
+        or cost_obj["currency"] != "USD"
+        or total < 0
+        or not 1 <= observed <= reported_attempts
+        or reported_attempts != attempted_requests
+        or cost_obj["completeness"] != ("complete" if observed == reported_attempts else "partial")
+    ):
+        raise ValueError("invalid provider-reported embedding cost")
 
 
 def _validate_dense_trace(
@@ -694,24 +754,27 @@ def _validate_dense_trace(
         if row["status"] in {"completed", "incompatible"} or row["request_attempted"] is True:
             raise ValueError("generation context requires a ranking")
         return
-    fields(
-        trace,
-        {
-            "strategy",
-            "top_k",
-            "segmentation",
-            "scoring",
-            "document_prefix",
-            "query_prefix",
-            "ranked",
-            "selected",
-            "candidate_count",
-            "query_vector_sha256",
-        },
-    )
+    remote = embedding.get("kind") in ("openrouter", "perplexity")
+    required_trace = {
+        "strategy",
+        "top_k",
+        "segmentation",
+        "scoring",
+        "document_prefix",
+        "query_prefix",
+        "ranked",
+        "selected",
+        "candidate_count",
+        "query_vector_sha256",
+    }
+    if remote:
+        required_trace.add("embedding_mode")
+    fields(trace, required_trace)
     for key in ("strategy", "top_k", "segmentation", "scoring", "document_prefix", "query_prefix"):
         if trace[key] != embedding[key]:
             raise ValueError("inconsistent Dense trace settings")
+    if remote and trace["embedding_mode"] != embedding["mode"]:
+        raise ValueError("inconsistent Dense trace embedding mode")
     ranks = [as_object(value) for value in as_array(trace["ranked"])]
     chosen = [nonempty(val) for val in as_array(trace["selected"])]
     ids: list[str] = []
@@ -749,40 +812,60 @@ def _validate_v2_embedding(
             _missing_value(data[name], "not_applicable")
         return
     identity = as_object(data["embedding"])
-    fields(
-        identity,
-        {
-            "kind",
-            "name",
-            "requested_model",
-            "settings",
-            "endpoint",
-            "fixture",
-            "strategy",
-            "top_k",
-            "segmentation",
-            "scoring",
-            "document_prefix",
-            "query_prefix",
-            "resolved_model",
-            "digest",
-            "version",
-            "dimension",
-        },
-        {"tokenizer"},
-    )
     effective = as_object(config["embedding"])
     kind = nonempty(identity["kind"])
-    if kind not in ("ollama", "offline") or effective["kind"] != kind:
+    if kind not in ("offline", "ollama", "openrouter", "perplexity") or effective["kind"] != kind:
         raise ValueError("invalid embedding provider kind")
+    remote = kind in ("openrouter", "perplexity")
+    required_identity = {
+        "kind",
+        "name",
+        "requested_model",
+        "settings",
+        "endpoint",
+        "fixture",
+        "strategy",
+        "top_k",
+        "segmentation",
+        "scoring",
+        "document_prefix",
+        "query_prefix",
+        "resolved_model",
+        "digest",
+        "version",
+        "dimension",
+    }
+    optional_identity: set[str] = {"tokenizer"}
+    if remote:
+        required_identity |= {
+            "tokenizer",
+            "embedding_mode",
+            "mode",
+            "role_contract",
+            "encoding_format",
+            "batch_unit",
+            "simulated",
+            "execution_source",
+            "upstream_provider",
+            "requested_routing",
+        }
+        optional_identity = set()
+        if canonical(validate_embedding_config(effective)) != canonical(effective):
+            raise ValueError("invalid effective remote embedding config")
+    fields(identity, required_identity, optional_identity)
     options = as_object(effective[kind])
     expected_settings = {k: v for k, v in effective.items() if k not in ("kind", kind)} | options
     fixture = kind == "offline"
+    expected_endpoint = (
+        PERPLEXITY_EMBEDDINGS_URL
+        if kind == "perplexity"
+        else (OPENROUTER_EMBEDDINGS_URL if kind == "openrouter" else options.get("base_url"))
+    )
     if (
         identity["name"] != kind
         or identity["fixture"] is not fixture
         or identity["settings"] != expected_settings
-        or identity["endpoint"] != options.get("base_url")
+        or identity["endpoint"] != expected_endpoint
         or nonempty(identity["requested_model"]) != options["model"]
         or identity["strategy"] != "dense_rag"
         or identity["segmentation"] != "paragraph-v1"
@@ -795,6 +878,37 @@ def _validate_v2_embedding(
         )
     ):
         raise ValueError("inconsistent embedding provenance")
+
+    mode = "independent"
+    simulated = False
+    expected_source = "endpoint"
+    illustrative = fixture
+    cap: EmbeddingCapability | None = None
+    if remote:
+        mode = as_string(effective["mode"])
+        cap = capability_for(kind, as_string(options["model"]))
+        if mode not in cap.modes:
+            raise ValueError("unsupported remote embedding mode for model")
+        if type(identity["simulated"]) is not bool:
+            raise ValueError("invalid simulated flag on remote embedding identity")
+        simulated = bool(identity["simulated"])
+        expected_source = "simulated_transport" if simulated else "endpoint"
+        illustrative = simulated
+        expected_batch_unit = "document_groups" if mode == "contextual" else "passages"
+        if (
+            identity["mode"] != mode
+            or identity["embedding_mode"] != mode
+            or identity["role_contract"] != cap.role_contract
+            or identity["encoding_format"] != cap.encoding_format
+            or identity["batch_unit"] != expected_batch_unit
+            or identity["execution_source"] != expected_source
+        ):
+            raise ValueError("inconsistent remote embedding provenance")
+        expected_routing = options.get("provider") if kind == "openrouter" else None
+        if expected_routing is not None:
+            validate_openrouter_routing(expected_routing)
+        if identity["requested_routing"] != expected_routing:
+            raise ValueError("inconsistent OpenRouter routing provenance")
 
     resolved: dict[str, str | None] = {}
     for key in ("resolved_model", "digest", "version", "tokenizer"):
@@ -813,27 +927,55 @@ def _validate_v2_embedding(
         _missing_value(identity["dimension"], "unavailable")
         if any(resolved[key] is not None for key in ("digest", "version", "tokenizer")):
             raise ValueError("inconsistent unavailable model metadata")
+        if remote:
+            _missing_value(identity["upstream_provider"], "unavailable")
     else:
-        ResolvedIdentity(model, resolved["digest"], resolved["version"], resolved["tokenizer"])
-        if not _count(identity["dimension"]):
+        dim = _count(identity["dimension"])
+        if not dim:
             raise ValueError("invalid embedding dimension")
+        upstream_val: str | None = None
+        if remote:
+            if model != as_string(options["model"]):
+                raise ValueError("resolved remote embedding model mismatch")
+            expected_dim = options.get("dimensions")
+            if expected_dim is not None and dim != _count(expected_dim):
+                raise ValueError("resolved remote embedding dimension does not match configuration")
+            if cap is not None and cap.dimensions is not None and dim not in cap.dimensions:
+                raise ValueError("resolved remote embedding dimension is incompatible with model")
+            upstream = identity["upstream_provider"]
+            if isinstance(upstream, dict):
+                _missing_value(upstream, "unavailable")
+            else:
+                upstream_val = as_string(upstream)
+        ResolvedIdentity(
+            model,
+            resolved["digest"],
+            resolved["version"],
+            resolved["tokenizer"],
+            upstream_val,
+        )
 
     raw_prices = config.get("embedding_pricing")
     prices = as_object(raw_prices) if raw_prices is not None else None
     prep = as_object(data["embedding_preparation"])
+    required_prep = {
+        "status",
+        "attempted",
+        "batches_attempted",
+        "batches_completed",
+        "items_attempted",
+        "items_completed",
+        "tokens",
+        "cost",
+        "corpus_vector_sha256",
+    }
+    if remote:
+        required_prep.add("provider_reported_cost")
+        if mode == "contextual":
+            required_prep |= {"groups_attempted", "groups_completed"}
     fields(
         prep,
-        {
-            "status",
-            "attempted",
-            "batches_attempted",
-            "batches_completed",
-            "items_attempted",
-            "items_completed",
-            "tokens",
-            "cost",
-            "corpus_vector_sha256",
-        },
+        required_prep,
         {"failure_category", "reason"},
     )
     times = as_object(data["embedding_preparation_timings"])
@@ -865,13 +1007,43 @@ def _validate_v2_embedding(
             status == "failed" and as_string(prep["failure_category"]) not in EMBEDDING_CATEGORIES
         ):
             raise ValueError("invalid corpus stage status")
-    _validate_embedding_usage(prep, bool(attempted), prices, fixture)
+    if remote and mode == "contextual":
+        g_att = _count(prep["groups_attempted"])
+        g_comp = _count(prep["groups_completed"])
+        if (
+            g_comp > g_att
+            or g_att > items
+            or g_comp > corpus_items
+            or (g_att == 0) != (attempted == 0)
+            or (g_comp == 0) != (complete == 0)
+            or g_att < attempted
+            or g_comp < complete
+            or (prep["status"] == "completed" and (not g_att or g_comp != g_att))
+        ):
+            raise ValueError("inconsistent contextual group counts")
+    _validate_embedding_usage(
+        prep,
+        bool(attempted),
+        prices,
+        fixture,
+        expected_source=expected_source,
+        illustrative=illustrative,
+    )
+    if remote:
+        _validate_provider_reported_cost(prep["provider_reported_cost"], kind, attempted)
+    required_query = {
+        "attempted",
+        "completed",
+        "tokens",
+        "cost",
+        "identity_ref",
+        "query_vector_sha256",
+    }
+    if remote:
+        required_query.add("provider_reported_cost")
     for row in dense:
         query = as_object(row["embedding"])
-        fields(
-            query,
-            {"attempted", "completed", "tokens", "cost", "identity_ref", "query_vector_sha256"},
-        )
+        fields(query, required_query)
         if (
             type(query["attempted"]) is not bool
             or type(query["completed"]) is not bool
@@ -893,7 +1065,18 @@ def _validate_v2_embedding(
             or as_string(row["failure_category"]) not in EMBEDDING_CATEGORIES
         ):
             raise ValueError("invalid embedding failure")
-        _validate_embedding_usage(query, bool(query["attempted"]), prices, fixture)
+        _validate_embedding_usage(
+            query,
+            bool(query["attempted"]),
+            prices,
+            fixture,
+            expected_source=expected_source,
+            illustrative=illustrative,
+        )
+        if remote:
+            _validate_provider_reported_cost(
+                query["provider_reported_cost"], kind, 1 if query["attempted"] else 0
+            )
         _validate_dense_trace(row, identity, query, corpus_items)
 
 
@@ -1633,16 +1816,23 @@ def _validate_aggregates(
     stored = canonical(data["aggregates"])
     raw_prices = config.get("embedding_pricing")
     if data["schema"] == HYBRID_SCHEMA:
+        emb_identity = as_object(data["embedding"])
+        emb_fixture = emb_identity.get("fixture") is True
+        emb_illustrative = emb_fixture or emb_identity.get("simulated") is True
         summary = aggregate_v3(
             rows,
             evaluations,
             as_object(data["embedding_preparation"]),
             as_object(raw_prices) if raw_prices is not None else None,
-            as_object(data["embedding"]).get("fixture") is True,
+            emb_fixture,
+            illustrative_cost=emb_illustrative,
         )
         if canonical(summary) != stored:
             raise ValueError("v3 aggregate mismatch")
         return
+    emb_identity = as_object(data["embedding"]) if v2 else {}
+    emb_fixture = emb_identity.get("fixture") is True
+    emb_illustrative = emb_fixture or emb_identity.get("simulated") is True
     # Allow only exact outcomes of the current and historical reductions on the
     # retained inputs, in their original order. Replay changes only attempted
     # duration sums, generation cost sums and legacy float token totals above 2**53.
@@ -1656,7 +1846,8 @@ def _validate_aggregates(
                     evaluations,
                     as_object(data["embedding_preparation"]),
                     as_object(raw_prices) if raw_prices is not None else None,
-                    as_object(data["embedding"]).get("fixture") is True,
+                    emb_fixture,
+                    illustrative_cost=emb_illustrative,
                     _legacy_sum=legacy_sum,
                 )
                 if v2

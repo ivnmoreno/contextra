@@ -26,7 +26,7 @@ from .config import (
     resolve_provider,
 )
 from .dataset import Dataset, load_builtin_dataset, load_dataset
-from .embeddings import EmbeddingError, EmbeddingProvider
+from .embeddings import EmbeddingError, EmbeddingProvider, capability_for, collect_canaries
 from .evaluation import evaluate
 from .jsonio import Json, as_array, as_number, as_object, as_string, canonical, fingerprint
 from .openai_compat import authorize
@@ -116,9 +116,16 @@ def run_experiment(
     reserved = reserve_output(Path(output_dir), run_id) if output_dir is not None else None
     try:
         if dense is not None:
+            run_canaries = collect_canaries(
+                [
+                    *(item for doc in dataset.corpus for item in (doc.text, doc.title)),
+                    *(q.text for q in dataset.questions),
+                ]
+            )
             dense.configure_run(
                 config.embedding_identity,
                 tuple(value for value in (embedding_secret, generation_secret) if value),
+                canaries=run_canaries,
             )
         return _execute(
             config,
@@ -212,6 +219,7 @@ def _execute(
     raw_embedding_prices = config.effective_config().get("embedding_pricing")
     embedding_prices = as_object(raw_embedding_prices) if raw_embedding_prices is not None else None
     embedding_offline = dense is not None and dense.identity.kind == "offline"
+    embedding_illustrative = dense is not None and (embedding_offline or dense.is_simulated)
     observations: list[dict[str, Json]] = []
     evaluations: list[dict[str, Json]] = []
     offline = provider.identity.kind == "offline"
@@ -424,7 +432,7 @@ def _execute(
             if dense_row is not None:
                 query = dense_row.query
                 query_tokens = query.tokens
-                query_cost = embedding_cost(query_tokens, embedding_prices, embedding_offline)
+                query_cost = embedding_cost(query_tokens, embedding_prices, embedding_illustrative)
                 timings["query_embedding_ms"] = (
                     measured(context.query_embedding_ms)
                     if context is not None and context.query_embedding_ms is not None
@@ -435,7 +443,7 @@ def _execute(
                     if dense_row.search_ms is not None
                     else missing("unavailable", "similarity search did not start")
                 )
-                row["embedding"] = {
+                emb_row: dict[str, Json] = {
                     "attempted": query.attempted,
                     "completed": dense_row.query_vector_sha256 is not None,
                     "tokens": query_tokens,
@@ -444,6 +452,11 @@ def _execute(
                     "query_vector_sha256": dense_row.query_vector_sha256
                     or missing("unavailable", "query vector not available"),
                 }
+                if dense_row.is_remote:
+                    emb_row["provider_reported_cost"] = query.provider_reported_cost(
+                        dense_row.identity.kind
+                    )
+                row["embedding"] = emb_row
                 as_object(as_object(row["cost"])["excluded"])["embeddings"] = (
                     "reported separately from generation"
                 )
@@ -521,6 +534,28 @@ def _execute(
                 "dimension": dense.dimension if resolved is not None else unavailable,
             }
         )
+        if dense.is_remote:
+            cap = capability_for(dense.identity.kind, dense.identity.model)
+            mode = dense.embedding_mode
+            exec_source = "simulated_transport" if dense.is_simulated else "endpoint"
+            embedding |= {
+                "mode": mode,
+                "role_contract": cap.role_contract,
+                "encoding_format": cap.encoding_format,
+                "batch_unit": "document_groups" if mode == "contextual" else "passages",
+                "simulated": dense.is_simulated,
+                "execution_source": exec_source,
+                "upstream_provider": (
+                    resolved.upstream_provider
+                    if resolved and resolved.upstream_provider
+                    else unavailable
+                ),
+                "requested_routing": (
+                    dense.identity.settings.get("provider")
+                    if dense.identity.kind == "openrouter"
+                    else None
+                ),
+            }
         work = dense.preparation
         prep_tokens = work.tokens
         embedding_preparation = {
@@ -537,10 +572,17 @@ def _execute(
             "items_attempted": work.items_attempted,
             "items_completed": work.items_completed,
             "tokens": prep_tokens,
-            "cost": embedding_cost(prep_tokens, embedding_prices, embedding_offline),
+            "cost": embedding_cost(prep_tokens, embedding_prices, embedding_illustrative),
             "corpus_vector_sha256": dense.corpus_vector_sha256
             or missing("unavailable", "corpus index preparation did not complete"),
         }
+        if dense.is_remote:
+            if dense.embedding_mode == "contextual":
+                embedding_preparation["groups_attempted"] = work.groups_attempted
+                embedding_preparation["groups_completed"] = work.groups_completed
+            embedding_preparation["provider_reported_cost"] = work.provider_reported_cost(
+                dense.identity.kind
+            )
         if prep_error is not None:
             embedding_preparation["failure_category"] = prep_error.category
             embedding_preparation["reason"] = str(prep_error)
@@ -598,7 +640,11 @@ def _execute(
         "observations": list[Json](observations),
         "evaluation": list[Json](evaluations),
         "aggregates": (aggregate_v3 if hybrid is not None else aggregate_v2)(
-            observations, evaluations, embedding_preparation, embedding_prices, embedding_offline
+            observations,
+            evaluations,
+            embedding_preparation,
+            embedding_prices,
+            embedding_illustrative,
         ),
         "limitations": list(LIMITATIONS),
     }

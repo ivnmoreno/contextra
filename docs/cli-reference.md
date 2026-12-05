@@ -51,7 +51,7 @@ Validates `manifest.json`, `documents.jsonl`, `questions.jsonl`, and `annotation
 contextra run CONFIG --output-dir DIR [--builtin NAME]
 ```
 
-Loads a validated TOML configuration, optionally overrides `[dataset]` with `--builtin`, executes configured strategies through a shared sequential runner, reserves a unique `<run_id>` directory under `DIR`, and writes `result.json` and `report.md`. Never makes implicit network calls when `authorize_external_requests = false`.
+Loads a validated TOML configuration, optionally overrides `[dataset]` with `--builtin`, executes configured strategies through a shared sequential runner, reserves a unique `<run_id>` directory under `DIR`, and writes `result.json` and `report.md`. Never makes implicit network calls when `authorize_external_requests = false` (covering generation and remote `perplexity` / `openrouter` or local `ollama` embeddings independently). In contextual embedding mode (`[embedding] kind = "perplexity"|"openrouter"`, `mode = "contextual"` — see [Embedding Capability Matrix](python-api.md#embedding-capability-matrix)), corpus preparation batches whole documents into grouped requests and records `groups_attempted` / `groups_completed` provenance cleanly without changing downstream CLI inspection/comparison flags.
 
 ### `contextra report`
 
@@ -90,7 +90,7 @@ Derives retrospective `contextra.economics/1` cost accounting (`complete_total`,
 
 ## Reporting, Comparison & Portable Export Commands (M5)
 
-`inspect`, `compare`, `export`, and `verify` run **100% offline**, never contact providers or compute embeddings, and use sanitized diagnostics that strip local file paths and raw error/canary tokens.
+`inspect`, `compare`, `export`, and `verify` run **100% offline**, never contact providers or compute embeddings, and emit bounded diagnostics that redact local file paths, apply allowlisted normalization, and perform heuristic canary/credential filtering (not comprehensive DLP; see [Security, Privacy & Portable Exports](security-privacy-and-exports.md)).
 
 ### Shared Verified-Join Flags (`inspect`, `compare`, `export`)
 

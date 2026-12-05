@@ -191,15 +191,22 @@ class EmbeddingProvenance:
     resolved_model: str | None
     fixture: bool
     simulated: bool
+    mode: str | None = None
+    execution_source: str | None = None
 
     def to_dict(self) -> dict[str, Json]:
-        return {
+        out: dict[str, Json] = {
             "kind": self.kind,
             "requested_model": self.requested_model,
             "resolved_model": self.resolved_model,
             "fixture": self.fixture,
             "simulated": self.simulated,
         }
+        if self.mode is not None:
+            out["mode"] = self.mode
+        if self.execution_source is not None:
+            out["execution_source"] = self.execution_source
+        return out
 
 
 @dataclass(frozen=True, slots=True)
@@ -300,7 +307,12 @@ class EmbeddingUsageFact:
         else:
             if self.quantity is not None or self.quantity_by_origin is not None:
                 raise EconomicsError("source: unexpected embedding quantity")
-        if self.execution_source not in {None, "offline_fixture", "endpoint"}:
+        if self.execution_source not in {
+            None,
+            "offline_fixture",
+            "simulated_transport",
+            "endpoint",
+        }:
             raise EconomicsError("source: invalid execution source")
 
 
@@ -1762,7 +1774,12 @@ def build_economics_payload(
     success_set = _success_outcomes_for_evaluator(evaluator)
     if admitted.generation_execution_source not in {"offline_fixture", "endpoint"}:
         raise EconomicsError("source: invalid generation execution source")
-    if admitted.embedding_execution_source not in {None, "offline_fixture", "endpoint"}:
+    if admitted.embedding_execution_source not in {
+        None,
+        "offline_fixture",
+        "simulated_transport",
+        "endpoint",
+    }:
         raise EconomicsError("source: invalid embedding execution source")
 
     prep_by_strategy: dict[str, list[CostLedgerEntry]] = {}

@@ -1,0 +1,60 @@
+schema_version = 1
+
+[dataset]
+builtin = "semantic-v1"
+
+[strategies]
+enabled = ["full_context", "lexical_rag", "dense_rag"]
+
+[rag]
+top_k = 3
+
+[generation]
+temperature = 0.0
+max_output_tokens = 256
+seed = 7
+
+[budget]
+context_window_tokens = 16384
+
+[provider]
+kind = "openai_compatible"
+
+[provider.openai_compatible]
+base_url = "https://model.example/v1"
+model = "replace-with-your-model"
+api_key_env = "CONTEXTRA_API_KEY"
+timeout_seconds = 60
+authorize_external_requests = false
+authorize_loopback_http = false
+
+[embedding]
+kind = "openrouter"
+# Default independent mode works across standard OpenRouter embedding models.
+# mode = "contextual" is restricted to explicit perplexity/pplx-embed-v2-context-* IDs
+# (flattened document_index + global index contract; empirically unverified offline).
+mode = "independent"
+document_prefix = ""
+query_prefix = ""
+batch_size = 16
+
+[embedding.openrouter]
+# Fixed HTTPS endpoint https://openrouter.ai/api/v1/embeddings (never overridden via TOML).
+# Set OPENROUTER_API_KEY in the environment and enable authorize_external_requests in a local copy.
+model = "perplexity/pplx-embed-v2-context-0.6b"
+dimensions = 1024
+encoding_format = "float"
+api_key_env = "OPENROUTER_API_KEY"
+timeout_seconds = 60
+authorize_external_requests = false
+
+# Optional strict provider routing controls (uncomment in your local copy if needed):
+# [embedding.openrouter.provider]
+# only = ["perplexity"]
+# allow_fallbacks = false
+# require_parameters = true
+# data_collection = "deny"
+# zdr = true
+
+[output]
+retain_delivered_context = false

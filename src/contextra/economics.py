@@ -10,7 +10,7 @@ from pathlib import Path
 from types import MappingProxyType
 
 from .accounting import ESTIMATOR, estimate
-from .config import ConfigError, ExperimentConfig
+from .config import ConfigError, ExperimentConfig, validate_embedding_config
 from .dataset import BUILTIN_DATASETS, Dataset, _validate_economics_dataset
 from .economics_model import (
     ALL_COST_CATEGORIES,
@@ -35,6 +35,7 @@ from .economics_model import (
     derive_preparation_truth,
     derive_query_started_truth,
 )
+from .embeddings import EMBEDDING_MODES, capability_for
 from .jsonio import (
     MAX_ECONOMIC_ID_CHARS,
     MAX_ECONOMICS_BYTES,
@@ -63,7 +64,6 @@ from .jsonio import (
     loads,
     nonempty,
 )
-from .ollama import validate_ollama_endpoint
 from .pricing import PricingModel, _parse_pricing, validate_pricing
 from .providers import CATEGORIES, AuthorizationError, validate_endpoint
 from .reference_profile import ReferenceProfile, _validate_economics_profile
@@ -419,60 +419,12 @@ def _validate_embedding_effective_config(effective_cfg: dict[str, Json]) -> None
     """Validate ``effective_config['embedding']`` against config rules."""
     try:
         emb_cfg = as_object(effective_cfg["embedding"])
-        kind = as_string(emb_cfg["kind"])
-        if kind not in {"offline", "ollama"}:
-            raise ValueError("unknown embedding.kind")
-        fields(
-            emb_cfg,
-            {
-                "kind",
-                "document_prefix",
-                "query_prefix",
-                "batch_size",
-                "max_input_bytes",
-                "authorize_injected_provider",
-                kind,
-            },
-        )
-        as_string(emb_cfg["document_prefix"])
-        as_string(emb_cfg["query_prefix"])
-        if type(emb_cfg["authorize_injected_provider"]) is not bool:
-            raise ValueError("invalid embedding authorize_injected_provider")
-        _check_nonbool_int(emb_cfg["batch_size"], "source", minimum=1, maximum=64)
-        _check_nonbool_int(emb_cfg["max_input_bytes"], "source", minimum=1, maximum=16777216)
-        settings = as_object(emb_cfg[kind])
-        if kind == "offline":
-            fields(settings, {"model"})
-            if settings["model"] != "hash-bow-v1":
-                raise ValueError("offline embedding model must be hash-bow-v1")
-        else:
-            fields(
-                settings,
-                {
-                    "model",
-                    "base_url",
-                    "timeout_seconds",
-                    "max_response_bytes",
-                    "api_key_env",
-                    "authorize_external_requests",
-                    "authorize_loopback_http",
-                },
-            )
-            nonempty(settings["model"])
-            validate_ollama_endpoint(nonempty(settings["base_url"]))
-            if settings["api_key_env"] is not None:
-                nonempty(settings["api_key_env"])
-            if as_number(settings["timeout_seconds"]) <= 0:
-                raise ValueError("embedding timeout_seconds must be positive")
-            _check_nonbool_int(
-                settings["max_response_bytes"], "source", minimum=1048576, maximum=67108864
-            )
-            for key in ("authorize_external_requests", "authorize_loopback_http"):
-                if type(settings[key]) is not bool:
-                    raise ValueError("invalid embedding authorization flag")
+        normalized = validate_embedding_config(emb_cfg)
+        if canonical(normalized) != canonical(emb_cfg):
+            raise ValueError("non-canonical effective embedding configuration")
     except EconomicsError:
         raise EconomicsError("source: invalid effective embedding configuration") from None
-    except (AuthorizationError, ValueError, KeyError, TypeError):
+    except (AuthorizationError, ConfigError, ValueError, KeyError, TypeError):
         raise EconomicsError("source: invalid effective embedding configuration") from None
 
 
@@ -553,10 +505,15 @@ def _validate_effective_configs_and_provenance(
             raise EconomicsError("source: inconsistent embedding settings")
         emb_kind = as_string(saved_emb["kind"])
         emb_fixture = saved_emb["fixture"]
-        if emb_kind not in {"offline", "ollama"} or type(emb_fixture) is not bool:
+        if (
+            emb_kind not in {"offline", "ollama", "openrouter", "perplexity"}
+            or type(emb_fixture) is not bool
+        ):
             raise EconomicsError("source: invalid embedding provenance")
         if emb_kind == "offline" and not emb_fixture:
             raise EconomicsError("source: offline embedding must mark fixture")
+        if emb_kind != "offline" and emb_fixture:
+            raise EconomicsError("source: non-offline embedding must not mark fixture")
         req_model = as_string(saved_emb["requested_model"])
         resolved_raw = saved_emb.get("resolved_model")
         resolved_model = as_string(resolved_raw) if isinstance(resolved_raw, str) else None
@@ -568,13 +525,39 @@ def _validate_effective_configs_and_provenance(
             _check_economic_id(resolved_model, "source", max_chars=max_id_chars)
             if "://" in resolved_model:
                 raise EconomicsError("source: invalid embedding metadata")
-        emb_exec_source = "offline_fixture" if emb_kind == "offline" else "endpoint"
+        emb_mode: str | None = None
+        if emb_kind in {"openrouter", "perplexity"}:
+            raw_sim = saved_emb.get("simulated")
+            raw_mode = saved_emb.get("mode")
+            emb_cfg_obj = as_object(effective_cfg["embedding"])
+            try:
+                cap = capability_for(emb_kind, req_model)
+            except ValueError:
+                raise EconomicsError("source: invalid remote embedding capability") from None
+            if (
+                type(raw_sim) is not bool
+                or not isinstance(raw_mode, str)
+                or raw_mode not in EMBEDDING_MODES
+                or raw_mode not in cap.modes
+                or raw_mode != emb_cfg_obj.get("mode")
+            ):
+                raise EconomicsError("source: invalid remote embedding provenance")
+            emb_simulated = raw_sim
+            emb_mode = raw_mode
+            emb_exec_source = "simulated_transport" if emb_simulated else "endpoint"
+            if saved_emb.get("execution_source") != emb_exec_source:
+                raise EconomicsError("source: inconsistent remote embedding execution source")
+        else:
+            emb_simulated = emb_kind == "offline"
+            emb_exec_source = "offline_fixture" if emb_kind == "offline" else "endpoint"
         embedding_prov = EmbeddingProvenance(
             kind=emb_kind,
             requested_model=req_model,
             resolved_model=resolved_model,
             fixture=emb_fixture,
-            simulated=(emb_kind == "offline"),
+            simulated=emb_simulated,
+            mode=emb_mode,
+            execution_source=emb_exec_source if emb_kind in {"openrouter", "perplexity"} else None,
         )
 
     orig_gen_id: str | None = None
@@ -833,7 +816,10 @@ def _parse_embedding_usage_fact(
         elif "method" in tok:
             raise EconomicsError("source: unexpected method on provider_reported embedding tokens")
         if "provider_reported" in by_origin:
-            if emb_exec_source != "endpoint" or tok.get("source") != "endpoint":
+            if (
+                emb_exec_source not in {"endpoint", "simulated_transport"}
+                or tok.get("source") != emb_exec_source
+            ):
                 raise EconomicsError("source: invalid provider_reported embedding source")
         elif "source" in tok:
             raise EconomicsError("source: unexpected source on estimated embedding tokens")
@@ -1127,6 +1113,27 @@ def _build_admitted_source(
             raise EconomicsError("source: skipped dense preparation claims work or timing")
         if items_att > 0 and not dense_attempted:
             raise EconomicsError("source: items_attempted without attempt")
+        if seam.embedding_provenance is not None and seam.embedding_provenance.mode == "contextual":
+            try:
+                grp_att_raw = emb_prep["groups_attempted"]
+                grp_comp_raw = emb_prep["groups_completed"]
+            except KeyError:
+                raise EconomicsError("source: missing contextual group counts") from None
+            grp_att = _check_nonbool_int(
+                grp_att_raw, "source: groups_attempted", minimum=0, maximum=MAX_TOKEN_QUANTITY
+            )
+            grp_comp = _check_nonbool_int(
+                grp_comp_raw, "source: groups_completed", minimum=0, maximum=MAX_TOKEN_QUANTITY
+            )
+            if (
+                grp_comp > grp_att
+                or grp_att > items_att
+                or grp_comp > items_comp
+                or (grp_att == 0) != (batches_att == 0)
+                or (grp_comp == 0) != (batches_comp == 0)
+                or (dense_prep_status == "skipped" and grp_att > 0)
+            ):
+                raise EconomicsError("source: invalid contextual group counts")
         assert emb_exec_source is not None
         dense_corpus_fact = _parse_embedding_usage_fact(
             emb_prep_tokens_raw,
@@ -1718,13 +1725,25 @@ def _validate_economics_artifact_shape(obj: dict[str, Json], *, max_entries: int
 
         if prov["embedding"] is not None:
             emb = as_object(prov["embedding"])
-            fields(emb, {"kind", "requested_model", "resolved_model", "fixture", "simulated"})
+            fields(
+                emb,
+                {"kind", "requested_model", "resolved_model", "fixture", "simulated"},
+                {"mode", "execution_source"},
+            )
             nonempty(emb["kind"])
             nonempty(emb["requested_model"])
             if emb["resolved_model"] is not None:
                 nonempty(emb["resolved_model"])
             _require_bool_exact(emb["fixture"])
             _require_bool_exact(emb["simulated"])
+            if emb["kind"] in {"openrouter", "perplexity"}:
+                if emb.get("mode") not in EMBEDDING_MODES:
+                    raise ValueError("invalid remote embedding mode")
+                expected_exec = "simulated_transport" if emb["simulated"] else "endpoint"
+                if emb.get("execution_source") != expected_exec:
+                    raise ValueError("invalid remote embedding execution_source")
+            elif "mode" in emb or "execution_source" in emb:
+                raise ValueError("unexpected remote embedding provenance fields")
 
         orig_p = as_object(prov["original_pricing_provenance"])
         fields(orig_p, {"generation_pricing_id", "embedding_pricing_id", "any_saved_cost_present"})
@@ -1837,7 +1856,12 @@ def _validate_economics_artifact_shape(obj: dict[str, Json], *, max_entries: int
                 for v in qbo.values():
                     _require_nonneg_int(v, upper=MAX_TOKEN_QUANTITY)
             _require_nonneg_int(item["unavailable_components"])
-            if item["execution_source"] not in {None, "offline_fixture", "endpoint"}:
+            if item["execution_source"] not in {
+                None,
+                "offline_fixture",
+                "simulated_transport",
+                "endpoint",
+            }:
                 raise ValueError("invalid execution_source")
             if item["provenance_kind"] not in {"observed_or_estimated_usage", "modeled_assumption"}:
                 raise ValueError("invalid provenance_kind")
