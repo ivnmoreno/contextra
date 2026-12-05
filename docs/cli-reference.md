@@ -40,7 +40,7 @@ contextra [--version] [--help] <command> ...
 
 ```bash
 contextra validate-dataset PATH
-contextra validate-dataset --builtin {reference-v1,semantic-v1}
+contextra validate-dataset --builtin NAME
 ```
 
 Validates `manifest.json`, `documents.jsonl`, `questions.jsonl`, and `annotations.jsonl`. Exactly one of `PATH` or `--builtin` must be provided.
@@ -207,3 +207,29 @@ contextra suite run SUITE_ID --output-dir DIR [--evaluate] [--format {summary,js
 Executes each suite entry offline through `run_experiment` (and `evaluate_result` when `--evaluate` is supplied for generated entries), refusing existing directories and publishing `suite_summary.json` (`contextra.suite-summary/1`) and `suite_report.md`.
 
 See the [REF-014 CLI walkthrough](prompt-caching.md#run-ref-014-offline) for cache-aware pricing and portable comparison commands.
+
+## Multilingual workload and language report
+
+The seven `ref004-*-v1` names listed in the [workload walkthrough](getting-started.md#multilingual-ref-004)
+and the [schema reference](schemas-and-metrics.md#declared-language-datasets) are
+available as built-ins. `scenarios inspect ref-004-multilingual --builtin NAME`
+checks exact curated identity and language dimensions. REF-004 uses fixed
+resources and has no scenario generator.
+
+```text
+contextra suite run multilingual --evaluate --output-dir NEW_DIR
+contextra language-report RESULT (--builtin NAME | --dataset DIR)
+  [--reference-profile FILE] [--projection FILE] (--output-dir NEW_DIR | --verify FILE)
+```
+
+Use a new output directory under an existing parent. For known curated
+built-ins, omission of the reference profile selects the packaged profile.
+Other datasets require `--reference-profile`. The output is
+`language_report.json` and `language_report.md`. The `--verify` operation
+recomputes the companion from original sources. Use the same optional
+verified-join projection file during derivation and verification. To verify an
+ordinary projection directory, use `contextra verify DIR`.
+
+The evaluated suite saves one companion under each condition's `language/`
+directory and a paired `language/language_suite.json` and `.md` at suite level.
+An unevaluated run reports `omitted_evaluation_not_requested`.

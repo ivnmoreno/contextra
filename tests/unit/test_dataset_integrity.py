@@ -1,11 +1,15 @@
 import json
+import os
+import subprocess
+import sys
 from dataclasses import replace
 from pathlib import Path
 from typing import cast
 
 import pytest
 
-from contextra.dataset import Corpus, DatasetError, load_dataset
+from contextra.dataset import Corpus, DatasetError, _read_bounded_dataset, load_dataset
+from contextra.jsonio import ContextraError
 
 
 def test_identity_changes_with_content_and_order(dataset_dir: Path) -> None:
@@ -61,3 +65,69 @@ def test_optional_record_members_preserved_in_content_identity(dataset_dir: Path
     raw["metadata"] = {}
     path.write_text(json.dumps(raw), encoding="utf-8")
     assert load_dataset(dataset_dir).fingerprint != without
+
+
+@pytest.mark.parametrize("filename", ["manifest.json", "documents.jsonl"])
+@pytest.mark.parametrize("bounded", [False, True])
+def test_dataset_read_rejects_fifo_without_blocking(
+    dataset_dir: Path, filename: str, bounded: bool
+) -> None:
+    target = dataset_dir / filename
+    target.unlink()
+    os.mkfifo(target)
+    reader = "_read_bounded_dataset" if bounded else "load_dataset"
+    code = (
+        f"from contextra.dataset import {reader}\n"
+        "from contextra.jsonio import ContextraError\n"
+        "import sys\n"
+        f"try: {reader}(sys.argv[1])\n"
+        "except ContextraError: pass\n"
+        "else: sys.exit(1)\n"
+    )
+    subprocess.run([sys.executable, "-c", code, str(dataset_dir)], check=True, timeout=5)
+
+
+@pytest.mark.parametrize("bounded", [False, True])
+def test_contained_legacy_symlink_resolves_to_regular_input(
+    dataset_dir: Path, bounded: bool
+) -> None:
+    reader = _read_bounded_dataset if bounded else load_dataset
+    expected = reader(dataset_dir).fingerprint
+    nested = dataset_dir / "records"
+    nested.mkdir()
+    for name in ("manifest.json", "documents.jsonl"):
+        original = dataset_dir / name
+        original.rename(nested / name)
+        original.symlink_to(Path("records") / name)
+    assert reader(dataset_dir).fingerprint == expected
+
+
+@pytest.mark.parametrize("bounded", [False, True])
+def test_dataset_open_rejects_symlink_substituted_after_resolution(
+    dataset_dir: Path, monkeypatch: pytest.MonkeyPatch, bounded: bool
+) -> None:
+    file = dataset_dir / "documents.jsonl"
+    outside = dataset_dir.parent / "outside.jsonl"
+    outside.write_bytes(file.read_bytes())
+    original_open = os.open
+    substituted = False
+
+    def swap_at_open(
+        path: str | bytes | os.PathLike[str] | os.PathLike[bytes],
+        flags: int,
+        mode: int = 0o777,
+        *,
+        dir_fd: int | None = None,
+    ) -> int:
+        nonlocal substituted
+        if path == file.name and dir_fd is not None and not substituted:
+            file.unlink()
+            file.symlink_to(outside)
+            substituted = True
+        return original_open(path, flags, mode, dir_fd=dir_fd)
+
+    monkeypatch.setattr(os, "open", swap_at_open)
+    reader = _read_bounded_dataset if bounded else load_dataset
+    with pytest.raises(ContextraError, match="cannot read input"):
+        reader(dataset_dir)
+    assert substituted

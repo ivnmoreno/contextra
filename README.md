@@ -84,6 +84,13 @@
 
 ## Overview
 
+Contextra includes a paired multilingual reference workload for studying corpus,
+query and requested answer language across English, French and Brazilian
+Portuguese. The offline fixtures demonstrate reproducible execution and analysis.
+REF-004 is technically accepted with provisional reference annotations.
+Scientific certification requires qualified independent human review of the
+exact dataset and reference-profile versions.
+
 ### Is RAG always necessary?
 
 Modern large language models support increasingly large context windows.
@@ -360,6 +367,20 @@ are reported separately from generation resources.
 ---
 
 ## Quick Start
+
+Run the paired REF-004 reference suite offline.
+
+```bash
+contextra suite run multilingual --evaluate --output-dir multilingual-run
+```
+
+The suite schedules 168 observations across Full Context, Lexical RAG and Dense
+RAG. Find the paired report in `multilingual-run/language/`. The extractive and
+hash fixtures use lexical overlap, and the companion records requested answer
+language and annotated evidence relations. Output-language adherence is
+unmeasured. See the [REF-004 walkthrough](docs/getting-started.md#multilingual-ref-004)
+for source verification and export.
+
 
 ### Requirements
 
@@ -1416,6 +1437,7 @@ Contextra uses versioned, inspectable benchmark workloads.
 |:---|:---|:---|
 | `reference-v1` | Original controlled English-language reference workload | Available |
 | `semantic-v1` | Balanced lexical and semantic retrieval workload | Available |
+| Seven `ref004-*-v1` conditions | Aligned multilingual workload and reference profiles | Available with provisional annotations |
 
 The original `reference-v1` fixture contains:
 
@@ -2424,17 +2446,18 @@ flowchart LR
     M4["M4<br/>Evaluation and Economics"]
     M5["M5<br/>Reporting and Exports"]
     M6["M6<br/>Scenarios & Sufficiency"]
-    M7["M7–M13<br/>Capability Expansion"]
+    M7["M7<br/>Multilingual Workloads"]
+    M8["M8–M13<br/>Capability Expansion"]
 
-    M0 --> M1 --> M2 --> M3 --> M4 --> M5 --> M6 --> M7
+    M0 --> M1 --> M2 --> M3 --> M4 --> M5 --> M6 --> M7 --> M8
 
     classDef complete fill:#0F766E,color:#FFFFFF,stroke:#2DD4BF
     classDef implemented fill:#1D4ED8,color:#FFFFFF,stroke:#93C5FD
     classDef planned fill:#334155,color:#E2E8F0,stroke:#94A3B8
 
     class M0,M1,M2,M3,M4,M5 complete
-    class M6 implemented
-    class M7 planned
+    class M6,M7 implemented
+    class M8 planned
 ```
 
 | Milestone | Focus | Status |
@@ -2446,7 +2469,7 @@ flowchart LR
 | M4 | Expanded evaluation and economics | Complete (offline verification; `eval-v2`, `workload-economics-v1`) |
 | M5 | Reporting and usability | Complete (offline verification; `inspect`, `compare`, `export`, `verify`) |
 | M6 | Reusable scenario and dataset framework | Implemented (offline verification pending acceptance; `scenarios`, `generators`, `suites`, `evaluation/2`) |
-| M7 | Multilingual workloads | Planned |
+| M7 | Multilingual workloads | Feature 010 technically accepted for provisional integration. Engineering closure requires successful pre-merge and post-merge CI. REF-004 scientific certification pending. |
 | M8 | Code workloads | Planned |
 | M9 | Retrieval configuration experiments | Planned |
 | M10 | Statistical analysis | Planned |

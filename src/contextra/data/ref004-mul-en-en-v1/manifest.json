@@ -1,0 +1,57 @@
+{
+  "dataset_id": "ref004-mul-en-en-v1",
+  "description": "Original multilingual reference condition.",
+  "files": {
+    "annotations": "annotations.jsonl",
+    "documents": "documents.jsonl",
+    "questions": "questions.jsonl"
+  },
+  "language": "mul",
+  "language_profile": {
+    "case_ids": {
+      "q01": "c01",
+      "q02": "c02",
+      "q03": "c03",
+      "q04": "c04",
+      "q05": "c05",
+      "q06": "c06",
+      "q07": "c07",
+      "q08": "c08"
+    },
+    "document_languages": {
+      "d01": "en",
+      "d02": "en",
+      "d03": "fr",
+      "d04": "pt",
+      "d05": "en",
+      "d06": "pt",
+      "d07": "en",
+      "d08": "fr",
+      "d09": "pt",
+      "d10": "fr",
+      "d11": "en",
+      "d12": "pt"
+    },
+    "method": "declared-v1",
+    "provenance": {
+      "authoring_method": "ai_generated",
+      "composition": "mixed",
+      "source_family": "tidal-workshop",
+      "source_revision": "1.0.0",
+      "tool": "OpenAI Codex",
+      "tool_version": null,
+      "variety": {
+        "en": null,
+        "fr": null,
+        "pt": "Brazilian Portuguese"
+      }
+    },
+    "query_language": "en",
+    "requested_answer_language": "en"
+  },
+  "license": "Apache-2.0",
+  "provenance": "Contextra original AI-authored fixture; human review pending",
+  "schema_version": 3,
+  "title": "Tidal Workshop",
+  "version": "1.0.0"
+}

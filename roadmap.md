@@ -43,8 +43,8 @@ No production infrastructure or advanced verification tool is required before sp
 | M5 | Reporting and usability | M1, M4 | Complete (accepted; `inspect`, `compare`, `export`, `verify`) |
 | M6 | Reusable scenario and dataset framework | M1–M5 | Complete (accepted; Feature 007, main `46d7e04`, CI `47496201846`) |
 | Feature 008 | Remote and contextual embeddings (targeted M2/M9 dense extension) | M2, M4–M6 | Accepted and merged in PR #9. Live remote embedding validation remains outstanding. |
-| Feature 009 | Cache-Augmented Generation and static REF-014 (early bounded M11 slice) | M2, M4–M6, Feature 008 | Locally verified. Independent technical acceptance pending. |
-| M7 | Multilingual workloads | M2, M6 | Planned |
+| Feature 009 | Cache-Augmented Generation and static REF-014 (early bounded M11 slice) | M2, M4–M6, Feature 008 | Integrated through PR #12. M11 remains open. |
+| M7 | Multilingual workloads | M2, M6 | Feature 010 technically accepted for provisional integration. Engineering closure requires successful pre-merge and post-merge CI. REF-004 scientific certification pending. |
 | M8 | Code workloads | M2, M6 | Planned |
 | M9 | Retrieval configuration experiments | M2, M4, M6 | Planned |
 | M10 | Statistical analysis | M4, M6, comparable repeated observations from prior milestones | Planned |
@@ -145,7 +145,9 @@ The detailed acceptance criteria remain in `intent.md`; this table does not repl
 
 **Scope:** Representative monolingual, multilingual and cross-lingual variants (REF-004); record language, translation provenance, tokenizer/embedding identity, equivalent answer/evidence rules and language-specific limitations. Include controlled cases where exact lexical matching is insufficient.
 
-**Acceptance:** Paired or otherwise comparable observations across documented language conditions, independently reviewed reference annotations and explicit limitations. Do not infer language support from a provider's marketing claims.
+**Engineering acceptance:** The Product Owner accepted Feature 010 technically, including paired observations across documented conditions and explicit limitations. Provisional integration requires successful pre-merge CI. Engineering closure requires successful post-merge CI on the integrated commit.
+
+**Scientific certification:** REF-004 is operational with provisional annotations. A05 remains required for scientific certification and calls for qualified independent human review of the exact dataset and reference-profile versions. Provider marketing claims cannot establish language support.
 
 ### M8 — Code workloads
 
@@ -209,11 +211,11 @@ Keep a simple milestone status in the roadmap (planned, in progress, implemented
 
 ## 7. Next Spec-Kit feature
 
-Feature 009 is the authorized increment following Feature 008. It brings forward
-only the static prompt-cache portion of M11. M7–M13 retain their milestone
-numbers and sequence. M11 remains open for updates, concurrent workloads and
-other operational measurement. The M1 acceptance criteria remain authoritative
-for their delivered baseline.
+Feature 009 delivered the static prompt-cache portion of M11. Feature 010
+brings the curated REF-004 reference workload to M7. M7–M13 retain their
+milestone numbers and sequence. M11 remains open for updates, concurrent
+workloads and other operational measurement. The M1 acceptance criteria remain
+authoritative for their delivered baseline.
 
 ## 8. Roadmap change policy
 

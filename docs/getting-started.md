@@ -280,3 +280,64 @@ Next reading:
 The [REF-014 walkthrough](prompt-caching.md#run-ref-014-offline) includes a
 clean-installed Python demo and the CLI sequence for generating a static
 workload, replaying evaluation, modeling costs, and verifying both exports.
+
+## Multilingual REF-004
+
+Run the installed reference suite in a new directory. It schedules seven
+conditions × eight questions × three treatments, including 126 answerable and
+42 unanswerable observations. The evaluated run saves each condition's result,
+evaluation and language companion. The paired summary is
+`ref004-run/language/language_suite.json`, with a Markdown report beside it.
+Omit `--evaluate` for offline execution diagnostics with explicit omitted analysis.
+
+```bash
+contextra scenarios inspect ref-004-multilingual --builtin ref004-mul-en-en-v1
+contextra suite run multilingual --evaluate --output-dir ref004-run
+condition=ref004-mul-en-en-v1
+entry="ref004-run/$condition"
+result=$(find "$entry/runs" -name result.json -print)
+contextra language-report "$result" --builtin "$condition" --output-dir ref004-analysis
+contextra language-report "$result" --builtin "$condition" --verify ref004-analysis/language_report.json
+```
+
+To carry the language companion alongside a standard export, copy the packaged
+reference profile, replay and export with the same bound inputs, and verify
+both artifacts. The following commands continue from the preceding example.
+
+```bash
+python -c 'from importlib.resources import files; import sys; sys.stdout.buffer.write(files("contextra").joinpath("data", sys.argv[1], "profile.json").read_bytes())' "$condition" > ref004-profile.json
+contextra evaluate "$result" --builtin "$condition" --evaluator eval-v2 \
+  --reference-profile ref004-profile.json --output-dir ref004-evaluation
+contextra export "$result" --builtin "$condition" --evaluator eval-v2 \
+  --reference-profile ref004-profile.json --evaluation ref004-evaluation/evaluation.json \
+  --output-dir ref004-projection
+contextra verify ref004-projection
+contextra language-report "$result" --builtin "$condition" \
+  --projection ref004-projection/report.json --output-dir ref004-linked
+contextra language-report "$result" --builtin "$condition" \
+  --projection ref004-projection/report.json --verify ref004-linked/language_report.json
+```
+
+From a checkout, run the mixed condition by itself with its offline
+configuration. It schedules 24 observations.
+
+```bash
+contextra run examples/multilingual/offline.toml --output-dir ref004-one
+```
+
+The [installed demo](../examples/multilingual_offline_demo.py) exercises the
+suite, replay, projection and language verification without a model server.
+
+The [optional local embedding template](../examples/multilingual/ollama-bge-m3.toml)
+is for separately authorized experiments. It uses independent dense BGE-M3
+embeddings with explicit empty source and query prefixes. Authorization flags
+are off. Validate configuration by calling
+`load_config("examples/multilingual/ollama-bge-m3.toml")` without executing it.
+A separately authorized run requires a configured local Ollama endpoint and
+model. Consult the [BGE-M3 model card](https://huggingface.co/BAAI/bge-m3#faq)
+and [Ollama deployment entry](https://ollama.com/library/bge-m3).
+
+The standard suite uses the offline `extractive-v1` generator and
+`hash-bow-v1` embedder. Its scores describe these lexical simulations. Human
+linguistic review of the original English, French and Brazilian Portuguese
+references remains pending.

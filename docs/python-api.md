@@ -313,3 +313,40 @@ arguments. Additional fields describe the explicit user prefix boundary and
 disjoint cache counts. The offline simulator belongs to one run. See the
 [native generation capability matrix](prompt-caching.md#native-anthropic-contract)
 for validated provider settings and authorization.
+
+## Multilingual REF-004
+
+```python
+from contextra import (
+    derive_language_report,
+    load_builtin_dataset,
+    load_builtin_reference_profile,
+    run_suite,
+    verify_language_report,
+    write_language_report,
+)
+
+suite = run_suite("multilingual", "ref004-api-run", evaluate=True)
+entry = suite.entries[-1]
+dataset = load_builtin_dataset(entry.entry_id)
+profile = load_builtin_reference_profile(entry.entry_id, dataset=dataset)
+declarations = dataset.language_profile
+assert declarations is not None
+assert declarations.corpus_languages == ("en", "fr", "pt")
+
+report = derive_language_report(entry.result_path, dataset=dataset, profile=profile)
+assert report.to_dict()["answer_language_adherence"] == "not_measured"
+artifact = write_language_report(report, "ref004-api-language")
+verify_language_report(artifact, entry.result_path, dataset=dataset, profile=profile)
+```
+
+`Dataset.language_profile` exposes detached, read-only mappings of document
+languages and question-to-case assignments, plus the two task languages. It
+returns `None` for a legacy dataset. Raw declarations and provenance are
+available from the detached manifest dictionary. `LanguageReport.to_dict()`
+returns a detached copy. The derivation and verification functions accept
+`projection=Path("bundle/report.json")` to cross-check a matching verified-join
+projection. The existing `project_run`, `compare_runs`, and `verify_bundle`
+retain their own scope and schemas. Supply the original dataset and a valid
+reference-profile/2 with routes for every answerable question for external
+schema-3 analysis.

@@ -5135,7 +5135,7 @@ The reference suite SHOULD ultimately provide broad representative coverage with
 | REF-001 | Small monolingual corpus | Foundational architecture baseline |
 | REF-002 | Large monolingual semantic search | Retrieval and context scalability |
 | REF-003 | Exact keyword and identifier search | Lexical information needs |
-| REF-004 | Multilingual cross-lingual search | Language-dependent retrieval |
+| REF-004 | Multilingual cross-lingual search | Language-dependent retrieval. Feature 010 provides seven curated English, French and Brazilian Portuguese conditions. Offline fixture results and provisional reference annotations await independent linguistic review. |
 | REF-005 | Multi-document reasoning | Evidence aggregation |
 | REF-006 | Multi-hop reasoning | Dependent evidence and reasoning |
 | REF-007 | Code repository understanding | Structured technical knowledge |

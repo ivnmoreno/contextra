@@ -1,0 +1,262 @@
+{
+  "dataset": {
+    "dataset_id": "ref004-en-en-en-v1",
+    "fingerprint": "72e8caeabecaac0d36d8c44c3275f85140c144cd520c47d78a90e02b424900ba",
+    "version": "1.0.0"
+  },
+  "profile_id": "ref004-en-en-en-v1",
+  "provenance": {
+    "author": "Contextra (Codex authored)",
+    "basis": "Original aligned fixtures; independent linguistic review pending."
+  },
+  "questions": [
+    {
+      "components": [
+        {
+          "component_id": "p01",
+          "gold_refs": [
+            1
+          ],
+          "variants": [
+            "blue drawer"
+          ]
+        }
+      ],
+      "question_id": "q01",
+      "sufficient_routes": [
+        {
+          "groups": [
+            {
+              "atoms": [
+                {
+                  "atom_id": "a01",
+                  "char_end": 79,
+                  "char_start": 0,
+                  "document_id": "d01",
+                  "passage_id": "d01#1",
+                  "quote": "At the tidal workshop, the lantern inspection tag is stored in the blue drawer."
+                }
+              ],
+              "group_id": "g01"
+            }
+          ],
+          "route_id": "r01"
+        }
+      ]
+    },
+    {
+      "components": [
+        {
+          "component_id": "p01",
+          "gold_refs": [
+            1
+          ],
+          "variants": [
+            "hemp sack",
+            "hemp bag"
+          ]
+        }
+      ],
+      "question_id": "q02",
+      "sufficient_routes": [
+        {
+          "groups": [
+            {
+              "atoms": [
+                {
+                  "atom_id": "a02",
+                  "char_end": 61,
+                  "char_start": 2,
+                  "document_id": "d02",
+                  "passage_id": "d02#1",
+                  "quote": "Éclat Station keeps the spare mooring line in a hemp sack."
+                }
+              ],
+              "group_id": "g01"
+            }
+          ],
+          "route_id": "r01"
+        }
+      ]
+    },
+    {
+      "components": [
+        {
+          "component_id": "p01",
+          "gold_refs": [
+            1
+          ],
+          "variants": [
+            "silent mode"
+          ]
+        }
+      ],
+      "question_id": "q03",
+      "sufficient_routes": [
+        {
+          "groups": [
+            {
+              "atoms": [
+                {
+                  "atom_id": "a03",
+                  "char_end": 57,
+                  "char_start": 0,
+                  "document_id": "d03",
+                  "passage_id": "d03#1",
+                  "quote": "End the acoustic beacon test by switching to silent mode."
+                }
+              ],
+              "group_id": "g01"
+            }
+          ],
+          "route_id": "r01"
+        }
+      ]
+    },
+    {
+      "components": [
+        {
+          "component_id": "p01",
+          "gold_refs": [
+            1
+          ],
+          "variants": [
+            "upper terrace"
+          ]
+        }
+      ],
+      "question_id": "q04",
+      "sufficient_routes": [
+        {
+          "groups": [
+            {
+              "atoms": [
+                {
+                  "atom_id": "a04",
+                  "char_end": 61,
+                  "char_start": 0,
+                  "document_id": "d04",
+                  "passage_id": "d04#1",
+                  "quote": "The assembly point during an evacuation is the upper terrace."
+                }
+              ],
+              "group_id": "g01"
+            }
+          ],
+          "route_id": "r01"
+        }
+      ]
+    },
+    {
+      "components": [
+        {
+          "component_id": "p01",
+          "gold_refs": [
+            1
+          ],
+          "variants": [
+            "basin is empty",
+            "empty basin"
+          ]
+        },
+        {
+          "component_id": "p02",
+          "gold_refs": [
+            2
+          ],
+          "variants": [
+            "yellow barrier"
+          ]
+        }
+      ],
+      "question_id": "q05",
+      "sufficient_routes": [
+        {
+          "groups": [
+            {
+              "atoms": [
+                {
+                  "atom_id": "a05",
+                  "char_end": 73,
+                  "char_start": 0,
+                  "document_id": "d05",
+                  "passage_id": "d05#1",
+                  "quote": "Before opening the sluice for maintenance, check that the basin is empty."
+                }
+              ],
+              "group_id": "g01"
+            },
+            {
+              "atoms": [
+                {
+                  "atom_id": "a06",
+                  "char_end": 82,
+                  "char_start": 0,
+                  "document_id": "d06",
+                  "passage_id": "d06#1",
+                  "quote": "Before opening the sluice for maintenance, put the yellow barrier across the path."
+                }
+              ],
+              "group_id": "g02"
+            }
+          ],
+          "route_id": "r01"
+        }
+      ]
+    },
+    {
+      "components": [
+        {
+          "component_id": "p01",
+          "gold_refs": [
+            1,
+            2
+          ],
+          "variants": [
+            "coastal laboratory",
+            "coastal lab"
+          ]
+        }
+      ],
+      "question_id": "q06",
+      "sufficient_routes": [
+        {
+          "groups": [
+            {
+              "atoms": [
+                {
+                  "atom_id": "a07",
+                  "char_end": 48,
+                  "char_start": 0,
+                  "document_id": "d07",
+                  "passage_id": "d07#1",
+                  "quote": "Send seawater samples to the coastal laboratory."
+                },
+                {
+                  "atom_id": "a08",
+                  "char_end": 86,
+                  "char_start": 0,
+                  "document_id": "d08",
+                  "passage_id": "d08#1",
+                  "quote": "The courier card lists the coastal laboratory as the destination for seawater samples."
+                }
+              ],
+              "group_id": "g01"
+            }
+          ],
+          "route_id": "r01"
+        }
+      ]
+    },
+    {
+      "components": [],
+      "question_id": "q07"
+    },
+    {
+      "components": [],
+      "question_id": "q08"
+    }
+  ],
+  "revision": 1,
+  "schema": "contextra.reference-profile/2"
+}

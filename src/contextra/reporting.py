@@ -551,6 +551,10 @@ def load_projection(
 ) -> ReportingProjection:
     """Strictly load and validate a persisted ``contextra.reporting_projection/1`` file."""
     raw, _ = _read_regular_file_bytes(Path(path), "projection", limits.max_artifact_bytes)
+    return _load_projection_bytes(raw, limits=limits)
+
+
+def _load_projection_bytes(raw: bytes, *, limits: ReportingLimits) -> ReportingProjection:
     parsed = loads_bounded_reporting_json(
         raw, stage="projection", limits=limits, max_bytes=limits.max_projection_json_bytes
     )
@@ -858,20 +862,22 @@ def write_export_bundle(
     return _publish_bundle(artifact, output_dir, limits=DEFAULT_LIMITS)
 
 
-def _read_dir_member_bounded(dir_fd: int, name: str, *, max_bytes: int) -> bytes:
-    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+def _read_dir_member_bounded(
+    dir_fd: int, name: str, *, max_bytes: int, stage: str = "bundle"
+) -> bytes:
+    flags = os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW
     try:
         fd = os.open(name, flags, dir_fd=dir_fd)
     except OSError:
-        raise ReportingError("bundle: cannot safely open bundle member") from None
+        raise ReportingError(f"{stage}: cannot safely open bundle member") from None
     try:
         st = os.fstat(fd)
         if not stat.S_ISREG(st.st_mode):
-            raise ReportingError("bundle: member must be a regular file")
+            raise ReportingError(f"{stage}: member must be a regular file")
         if st.st_nlink != 1:
-            raise ReportingError("bundle: hardlink alias detected in bundle")
+            raise ReportingError(f"{stage}: hardlink alias detected in bundle")
         if st.st_size > max_bytes:
-            raise ReportingError("bundle: member exceeds byte limit")
+            raise ReportingError(f"{stage}: member exceeds byte limit")
         chunks: list[bytes] = []
         total = 0
         while True:
@@ -880,7 +886,7 @@ def _read_dir_member_bounded(dir_fd: int, name: str, *, max_bytes: int) -> bytes
                 break
             total += len(chunk)
             if total > max_bytes:
-                raise ReportingError("bundle: member stream exceeds byte limit")
+                raise ReportingError(f"{stage}: member stream exceeds byte limit")
             chunks.append(chunk)
         return b"".join(chunks)
     finally:

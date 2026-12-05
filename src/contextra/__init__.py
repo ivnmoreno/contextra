@@ -31,9 +31,19 @@ from .jsonio import (
     ReportingError,
     ScenarioError,
 )
+from .language_report import (
+    LanguageReport,
+    derive_language_report,
+    verify_language_report,
+    write_language_report,
+)
 from .pricing import PricingModel, load_pricing
 from .providers import AuthorizationError
-from .reference_profile import ReferenceProfile, load_reference_profile
+from .reference_profile import (
+    ReferenceProfile,
+    load_builtin_reference_profile,
+    load_reference_profile,
+)
 from .replay import EvaluationArtifact, evaluate_result, load_evaluation, write_evaluation
 from .report import render_economics_report, render_evaluation_report, render_report
 from .reporting import (
@@ -89,6 +99,11 @@ __all__ = [
     "ConfigError",
     "ContextraError",
     "Dataset",
+    "load_builtin_reference_profile",
+    "write_language_report",
+    "verify_language_report",
+    "derive_language_report",
+    "LanguageReport",
     "DatasetError",
     "DimensionConstraint",
     "EconomicsArtifact",

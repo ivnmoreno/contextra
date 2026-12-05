@@ -111,3 +111,32 @@ Generated answers and explicitly retained context have the existing retention
 behavior. Prefix digests can correlate runs and must be treated as linkage data,
 like other portable digests. Native transport doubles are labeled separately
 from endpoint observations. [Native contract](prompt-caching.md#native-anthropic-contract)
+
+## Multilingual companions
+
+Publish the language JSON and Markdown separately alongside a generic verified
+export. Keep the generic bundle inventory intact. Run `contextra verify` on
+the bundle, then use its `report.json` as `language-report --projection` when
+deriving or source-verifying the companion. The projection cross-check binds
+the source digest, dataset identity, profile, evaluator and safe row linkage.
+
+The companion contains safe aliases, declared language tags, population and
+metric facts. Original corpora, gold text, questions, vectors, endpoints and
+review notes stay in their respective source artifacts. Digests link artifacts
+and establish consistency with supplied inputs. They provide no signature or
+anonymity guarantee. For original-source verification, retain access to the
+original result, dataset and profile. Structural bundle verification,
+original-source consistency and independent human linguistic review establish
+different properties.
+
+Dataset loaders read manifests and records as bounded regular files. They use
+nonblocking opens and validate each opened file before reading it. Dataset
+members stay inside the opened dataset directory. Legacy datasets can use
+links to contained regular files. Schema 3 requires direct manifest and
+record files.
+
+Language companions expose generation cache provenance only for result/4.
+Offline generation with a nonfixture embedding configuration is classified
+as mixed or unknown. An Ollama-shaped record can come from an injected
+implementation. Establishing an endpoint invocation or real-model measurements
+requires evidence from that execution.
