@@ -178,11 +178,14 @@ def _declaration(strategy: str, config: dict[str, Json]) -> dict[str, Json]:
     if strategy == "lexical_rag":
         return expected | {"tokenizer": "lexical-v1", "scoring": _BM25}
     embedding = as_object(config["embedding"])
-    return expected | {
+    result = expected | {
         "scoring": DENSE_METHOD,
         "document_prefix": embedding["document_prefix"],
         "query_prefix": embedding["query_prefix"],
     }
+    if embedding.get("kind") in ("openrouter", "perplexity"):
+        result["embedding_mode"] = embedding["mode"]
+    return result
 
 
 def _replay_contract(

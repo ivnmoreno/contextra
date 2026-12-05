@@ -632,6 +632,15 @@ def render_projection_markdown_payload(
         f"- **Dataset kind**: `{esc(prov['dataset_kind'])}`",
         f"- **Evaluator**: `{esc(prov['evaluation_method'])}` (`{esc(prov['evaluation_source'])}`)",
         f"- **Provider kind**: `{esc(prov['provider_kind'])}` (`{esc(prov['execution_mode'])}`)",
+        *(
+            [
+                f"- **Embedding**: kind=`{esc(prov['embedding_kind'])}`, "
+                f"mode=`{esc(prov['embedding_mode'])}`, "
+                f"simulated=`{prov['embedding_simulated']}`"
+            ]
+            if "embedding_mode" in prov
+            else []
+        ),
         f"- **Model alias**: `{esc(aliases['generation_model'])}`",
         f"- **Run status**: `{esc(wl['run_status'])}`",
         f"- **Configured questions**: `{wl['configured_question_count']}`",
@@ -1020,7 +1029,15 @@ def render_projection_html_payload(
         f"<td><code>{esc(src_b['result_sha256'])}</code></td></tr>"
         f'<tr><th scope="row">Evaluation Method</th><td>{ev_txt}</td></tr>'
         f'<tr><th scope="row">Provider / Model Alias</th><td>{pm_txt}</td></tr>'
-        f'<tr><th scope="row">Run Status / Questions</th>'
+        + (
+            f'<tr><th scope="row">Embedding Mode</th>'
+            f"<td><code>{esc(prov['embedding_kind'])}</code> / "
+            f"<code>{esc(prov['embedding_mode'])}</code> "
+            f"(simulated={prov['embedding_simulated']})</td></tr>"
+            if "embedding_mode" in prov
+            else ""
+        )
+        + f'<tr><th scope="row">Run Status / Questions</th>'
         f"<td>{esc(wl['run_status'])} / {wl['configured_question_count']} configured</td></tr>"
         + (
             (

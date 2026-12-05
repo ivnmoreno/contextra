@@ -18,7 +18,7 @@ For contributor tooling (`pytest`, `pytest-cov`, `ruff`, `mypy`, `hypothesis`):
 python -m pip install -e '.[dev]'
 ```
 
-All offline commands work without network access, API keys, or external services. Real-model endpoints (OpenAI-compatible APIs or local Ollama embeddings) remain **strictly opt-in**.
+All offline commands work without network access, API keys, or external services. Real-model endpoints (OpenAI-compatible APIs, local Ollama embeddings, Perplexity `/v1/embeddings`, or OpenRouter `/api/v1/embeddings`) remain **strictly opt-in**.
 
 ## 2. Offline End-to-End Walkthrough (M1 -> M5)
 
@@ -128,6 +128,7 @@ python examples/hybrid_offline_demo.py
 python examples/economics_offline_demo.py
 python examples/reporting_offline_demo.py
 python examples/scenario_framework_offline_demo.py
+python examples/contextual_offline_demo.py
 ```
 
 Note that standalone `reporting_offline_demo.py` imports `contextra` cleanly when installed outside checkout, while referencing `examples/` relative to the repository root if run directly from checkout; `scenario_framework_offline_demo.py` uses built-in datasets and suites cleanly everywhere.
@@ -158,7 +159,114 @@ Two pinned historical result fixtures ship under `tests/fixtures/results/`:
 
 ## 5. Opt-In Real Models
 
-Starter TOML configs exist in `examples/real-model/config.toml` and `examples/dense-ollama/config.toml`. Both keep `authorize_external_requests = false` and `authorize_loopback_http = false` by default. Copy a config locally, supply your credential via environment variable (never hardcoded in TOML), set explicit authorization flags, and understand that external model results may be nondeterministic and billed by your provider.
+Starter TOML configs exist in `examples/real-model/config.toml`, `examples/dense-ollama/config.toml`, `examples/remote-perplexity-contextual/config.toml`, and `examples/remote-openrouter/config.toml`. All templates keep `authorize_external_requests = false` (and `authorize_loopback_http = false`) by default. Copy a config locally, supply your credential via environment variable (`CONTEXTRA_API_KEY`, `PERPLEXITY_API_KEY`, `OPENROUTER_API_KEY`, never hardcoded in TOML), set explicit authorization flags, and understand that external model results may be nondeterministic, transmit corpus text externally, and incur provider charges. Remote Perplexity/OpenRouter execution has been verified over offline synthetic transport doubles only; live remote endpoints remain unexecuted in offline verification.
+
+### Minimal Unexecuted Live Remote-Embedding Smoke Procedure
+
+To verify live Perplexity or OpenRouter embeddings once authorized (unexecuted in offline verification — see [Embedding Capability Matrix](python-api.md#embedding-capability-matrix) for exact model/limit details and [Security, Privacy & Portable Exports](security-privacy-and-exports.md#7-remote-embedding-privacy-and-bounded-metadata-checks) for transmission and privacy boundaries):
+
+1. Generate a tiny synthetic REF-009 workload (`document_count=4`, `distractor_per_question=1`) so corpus and query traffic stays bounded and avoids sensitive data:
+   ```bash
+   contextra scenarios generate ref-009-distractor-heavy --split validation --seed 1 --dimension document_count=4 --dimension distractor_per_question=1 --output-dir /tmp/smoke-ref009
+   ```
+2. Create an authorized local smoke config (do **not** modify tracked templates directly). When starting from `examples/remote-perplexity-contextual/config.toml` or `examples/remote-openrouter/config.toml`:
+   - **Replace the entire `[dataset]` section**: replace `builtin = "semantic-v1"` with `path = "/tmp/smoke-ref009"` (Contextra forbids specifying both `builtin` and `path`).
+   - **Remove the complete `[provider.openai_compatible]` section** when switching `[provider] kind = "offline"` (so only embedding makes an external request; leaving `[provider.openai_compatible]` fails closed with `ConfigError`). Keep `[provider] kind = "openai_compatible"` only if configuring an authorized live generation endpoint.
+   - Set `strategies.enabled = ["dense_rag"]` and `authorize_external_requests = true` under `[embedding.perplexity]` or `[embedding.openrouter]`.
+
+   Copyable Perplexity contextual smoke configuration (`/tmp/smoke-perplexity.toml`):
+
+   ```toml
+   schema_version = 1
+
+   [dataset]
+   path = "/tmp/smoke-ref009"
+
+   [strategies]
+   enabled = ["dense_rag"]
+
+   [rag]
+   top_k = 3
+
+   [generation]
+   temperature = 0.0
+   max_output_tokens = 256
+   seed = 7
+
+   [budget]
+   context_window_tokens = 16384
+
+   [provider]
+   kind = "offline"
+
+   [embedding]
+   kind = "perplexity"
+   mode = "contextual"
+   document_prefix = ""
+   query_prefix = ""
+   batch_size = 16
+
+   [embedding.perplexity]
+   model = "pplx-embed-v2-context-0.6b"
+   dimensions = 1024
+   encoding_format = "base64_int8"
+   api_key_env = "PERPLEXITY_API_KEY"
+   timeout_seconds = 60
+   authorize_external_requests = true
+
+   [output]
+   retain_delivered_context = false
+   ```
+
+   Copyable OpenRouter smoke configuration (`/tmp/smoke-openrouter.toml`; keep `mode = "independent"` by default or set `mode = "contextual"` with explicit upstream pinning under `[embedding.openrouter.provider]` when testing the unverified contextual shape):
+
+   ```toml
+   schema_version = 1
+
+   [dataset]
+   path = "/tmp/smoke-ref009"
+
+   [strategies]
+   enabled = ["dense_rag"]
+
+   [rag]
+   top_k = 3
+
+   [generation]
+   temperature = 0.0
+   max_output_tokens = 256
+   seed = 7
+
+   [budget]
+   context_window_tokens = 16384
+
+   [provider]
+   kind = "offline"
+
+   [embedding]
+   kind = "openrouter"
+   mode = "independent"
+   document_prefix = ""
+   query_prefix = ""
+   batch_size = 16
+
+   [embedding.openrouter]
+   model = "perplexity/pplx-embed-v2-context-0.6b"
+   dimensions = 1024
+   encoding_format = "float"
+   api_key_env = "OPENROUTER_API_KEY"
+   timeout_seconds = 60
+   authorize_external_requests = true
+
+   [embedding.openrouter.provider]
+   only = ["perplexity"]
+   allow_fallbacks = false
+
+   [output]
+   retain_delivered_context = false
+   ```
+
+3. Export `PERPLEXITY_API_KEY` or `OPENROUTER_API_KEY`, run `contextra run /tmp/smoke-perplexity.toml --output-dir /tmp/smoke-out` (or `/tmp/smoke-openrouter.toml`), and inspect `result.json` (`embedding.simulated == false`, `embedding.execution_source == "endpoint"`, and verify OpenRouter contextual shape if exercising `mode = "contextual"`).
 
 Next reading:
 - [CLI Reference](cli-reference.md)

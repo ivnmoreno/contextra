@@ -76,11 +76,11 @@ contextra export tests/fixtures/results/m2-offline-v2.json --output-dir out/m2-r
 
 ## 7. Real-Model Network Authorization Error (Exit Code `3`)
 
-**Symptom:** Running a config modeled on `examples/real-model/config.toml` or `examples/dense-ollama/config.toml` exits with code `3` (`AuthorizationError`).
+**Symptom:** Running a config modeled on `examples/real-model/config.toml`, `examples/dense-ollama/config.toml`, `examples/remote-perplexity-contextual/config.toml`, or `examples/remote-openrouter/config.toml` exits with code `3` (`AuthorizationError`).
 
 **Cause:** Contextra disables external requests and loopback HTTP by default and never reads credentials unless authorized and set in environment variables.
 
-**Resolution:** Copy the starter config, export the configured `api_key_env` environment variable, and explicitly set `authorize_external_requests = true` (plus `authorize_loopback_http = true` for loopback HTTP Ollama).
+**Resolution:** Copy the starter config, export the configured `api_key_env` environment variable (`PERPLEXITY_API_KEY`, `OPENROUTER_API_KEY`, or `CONTEXTRA_API_KEY`), and explicitly set `authorize_external_requests = true` (plus `authorize_loopback_http = true` for loopback HTTP Ollama).
 
 ---
 
@@ -95,3 +95,17 @@ contextra export tests/fixtures/results/m2-offline-v2.json --output-dir out/m2-r
 - Like `export`, `scenarios generate` and `suite run` require a fresh non-existing `--output-dir`.
 
 **Resolution:** Supply intrinsic dimensions only (or pass an uncreated `--output-dir`), match dataset schema/evidence capabilities to the target scenario (e.g., `--builtin semantic-v1` for `ref-005`), and reserve ExperimentConfig TOML for treatment parameters.
+
+---
+
+## 9. Remote Contextual Mode Gate, Bound Rejection, or Upstream Drift (`ConfigError` / `input_too_long` / `malformed_response`)
+
+**Symptom:** Setting `embedding.mode = "contextual"` fails validation, rejects with `input_too_long` before network I/O, or reports `malformed_response` on unpinned OpenRouter runs.
+
+**Cause:**
+- Contextual mode, allowed models, encoding formats, and prefix rules are governed by the [Embedding Capability Matrix](python-api.md#embedding-capability-matrix) (requiring explicit `contextual`-capable models and empty literal prefixes `document_prefix = ""`, `query_prefix = ""`; standard non-contextual models run with `mode = "independent"`).
+- Whole-document contextual batching never splits a single document across requests; if one document's passages exceed `max_chunks_per_request`, `max_group_bytes`, or `max_request_bytes`, Contextra rejects the batch prior to network I/O with `input_too_long` rather than silently truncating or detaching document passages.
+- Switching templates to `[dataset] path = ...` requires replacing `builtin`, and switching `[provider] kind = "offline"` requires deleting the entire `[provider.openai_compatible]` table (see [Getting Started](getting-started.md#minimal-unexecuted-live-remote-embedding-smoke-procedure)); leftover keys fail closed with `ConfigError`.
+- If `[embedding.openrouter.provider]` does not pin a single upstream (`only = [...]`) and OpenRouter routes corpus batches and queries to different upstream backends mid-run, `ResolvedIdentity.merged` raises `malformed_response` to prevent mixing embeddings from inconsistent backends within one run.
+
+**Resolution:** Verify `mode`, model IDs, dimensions, and prefixes match the [Embedding Capability Matrix](python-api.md#embedding-capability-matrix), stay within documented request/group limits, clean up unused `[dataset]`/`[provider.*]` tables when adapting templates, and pin `[embedding.openrouter.provider]` (`only = [...]`, `allow_fallbacks = false`) when routing invariance is required.

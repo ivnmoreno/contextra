@@ -10,7 +10,14 @@ from .economics import (
     load_economics,
     write_economics,
 )
-from .embeddings import EmbeddingError, EmbeddingProvider
+from .embeddings import (
+    EmbeddingError,
+    EmbeddingProvider,
+    GroupedEmbeddingProvider,
+    GroupedEmbeddingRequest,
+    GroupedEmbeddingResponse,
+    ProviderCostObservation,
+)
 from .generators import (
     GeneratedWorkload,
     generate_scenario_dataset,
@@ -88,6 +95,10 @@ __all__ = [
     "EconomicsError",
     "EmbeddingError",
     "EmbeddingProvider",
+    "GroupedEmbeddingProvider",
+    "GroupedEmbeddingRequest",
+    "GroupedEmbeddingResponse",
+    "ProviderCostObservation",
     "EvaluationArtifact",
     "EvaluationError",
     "ExperimentConfig",

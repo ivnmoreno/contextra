@@ -41,7 +41,8 @@ No production infrastructure or advanced verification tool is required before sp
 | M3 | Hybrid knowledge delivery | M1; M2 for dense-based comparisons | Complete (accepted; offline verification) |
 | M4 | Expanded evaluation and economics | M1–M3 | Complete (accepted; `eval-v2`, `economics`) |
 | M5 | Reporting and usability | M1, M4 | Complete (accepted; `inspect`, `compare`, `export`, `verify`) |
-| M6 | Reusable scenario and dataset framework | M1–M5 | Implemented (offline verification pending maintainer acceptance; Feature 007) |
+| M6 | Reusable scenario and dataset framework | M1–M5 | Complete (accepted; Feature 007, main `46d7e04`, CI `47496201846`) |
+| Feature 008 | Remote and contextual embeddings (targeted M2/M9 dense extension) | M2, M4–M6 | Offline verification & review complete (pending maintainer acceptance & live validation) |
 | M7 | Multilingual workloads | M2, M6 | Planned |
 | M8 | Code workloads | M2, M6 | Planned |
 | M9 | Retrieval configuration experiments | M2, M4, M6 | Planned |

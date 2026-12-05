@@ -230,10 +230,12 @@ model.
 
 ### Dense RAG
 
-Dense RAG supports native local Ollama embeddings and a deterministic offline
-embedding fixture. It ranks all passages by exact cosine similarity and
-reuses corpus embeddings within one run. Both RAG strategies share
-paragraph-v1 segmentation, passage IDs, rendering and top-k.
+Dense RAG supports a deterministic offline embedding fixture, native local Ollama
+embeddings, and opt-in direct Perplexity v2 (`/v1/embeddings`) and OpenRouter
+(`/api/v1/embeddings`) remote embeddings across `independent` (default) and
+`contextual` (whole-document grouped) modes. It ranks all passages by exact
+cosine similarity and reuses corpus embeddings within one run. Both RAG
+strategies share paragraph-v1 segmentation, passage IDs, rendering and top-k.
 
 ### Hybrid Delivery
 
@@ -446,7 +448,8 @@ bundle/
 See [docs/schemas-and-metrics.md](docs/schemas-and-metrics.md) and
 [docs/security-privacy-and-exports.md](docs/security-privacy-and-exports.md)
 for evidence tiers (`recorded_inspection` vs `verified_join`), comparison
-compatibility rules, default canary/identifier isolation, and bundle verification
+compatibility rules, default export aliasing and heuristic canary filtering (not
+comprehensive DLP or anonymization), and bundle verification
 scope (`manifest_consistency_only_not_source_authenticity`).
 
 To render a report from a saved result:
@@ -825,7 +828,7 @@ The configuration specifies:
 | `budget` | Context-window constraints |
 | `hybrid` | Optional routing cap for `hybrid` |
 | `provider` | Generation-provider configuration |
-| `embedding` | Required with `dense_rag`. Select `offline` or `ollama` and set the document and query prefixes, batch size and limits. |
+| `embedding` | Required with `dense_rag`. Select `offline`, `ollama`, `perplexity`, or `openrouter`; set `mode` (`independent` or `contextual`), prefixes/roles, batch size, dimensions, and limits. |
 | `embedding_pricing` | Optional pricing ID, currency and `embedding_per_million_tokens` for embedding input |
 | `pricing` | Optional supplied generation pricing |
 | `output` | Result retention behavior |
@@ -839,8 +842,10 @@ unsupported configuration values are rejected.
 The default remains Full Context and BM25 on the configured dataset.
 To enable Dense RAG, include `dense_rag` in `strategies.enabled` and use
 an explicit `embedding` table. See the
-[offline](examples/dense-offline/config.toml) and
-[Ollama](examples/dense-ollama/config.toml) configurations. The Python API
+[offline](examples/dense-offline/config.toml),
+[Ollama](examples/dense-ollama/config.toml),
+[Perplexity contextual](examples/remote-perplexity-contextual/config.toml), and
+[OpenRouter](examples/remote-openrouter/config.toml) configurations. The Python API
 can independently inject an embedding provider through `embedding_provider=`;
 its identity must match the effective configuration, and custom providers
 require explicit injection authorization.
@@ -1551,11 +1556,19 @@ flowchart LR
 | Together AI | OpenAI-compatible generation | Empirically exercised |
 | Other compatible endpoints | Generation through the existing adapter | Compatibility-dependent |
 | Ollama native embeddings | Local semantic embeddings | Implemented, live validation pending |
+| Perplexity v2 embeddings (`independent` / `contextual`) | Direct remote embeddings (`base64_int8`, role contract, whole-document grouping, non-invoice `usage.cost`) | Implemented, offline synthetic verification; live validation pending |
+| OpenRouter embeddings (`independent` / gated `contextual`) | Remote `float` embeddings (`provider` routing allowlist; contextual gated to `perplexity/pplx-embed-v2-context-*`) | Implemented, offline synthetic verification; live validation & OpenAPI alignment pending |
 | Deterministic offline embedding fixture | Hashed token counts for retrieval tests | Implemented |
 
 Compatibility with an API format does not guarantee that every endpoint
 implements all supported fields, usage reporting, or context behavior
-identically.
+identically. See the canonical
+[Embedding Capability Matrix](docs/python-api.md#embedding-capability-matrix)
+for exact supported model IDs, dimensions, encoding and role contracts,
+grouped wire shapes, configurable request bounds, official provider documentation
+links (checked 2026-12-05), and live-validation limitations (`document_index`
+plus contiguous global `index` contextual mapping on OpenRouter remains gated to
+`perplexity/pplx-embed-v2-context-*` pending live verification).
 
 ### Offline Provider
 
@@ -1584,8 +1597,16 @@ Create a local configuration copy and configure:
 - Explicit authorization for external requests.
 
 For Dense RAG, use a local copy of
-[examples/dense-ollama/config.toml](examples/dense-ollama/config.toml).
-Start Ollama and pull the reference model:
+[examples/dense-ollama/config.toml](examples/dense-ollama/config.toml),
+[examples/remote-perplexity-contextual/config.toml](examples/remote-perplexity-contextual/config.toml),
+or [examples/remote-openrouter/config.toml](examples/remote-openrouter/config.toml),
+or run the credential-free offline paired simulation:
+
+```bash
+python examples/contextual_offline_demo.py
+```
+
+For local Ollama, start Ollama and pull the reference model:
 
 ```bash
 ollama pull nomic-embed-text:latest
@@ -1593,23 +1614,28 @@ ollama pull nomic-embed-text:latest
 
 Configure an explicit loopback IP such as `127.0.0.1` or `[::1]` and
 authorize embedding and generation independently. Loopback HTTP requires
-its own opt-in and HTTPS requires a valid certificate. The public template
-ships with authorization disabled. Set credentials through the configured
-environment variables. Results record effective formatting, the requested
-and resolved embedding model, and available digest/version metadata.
-
-Execute the authorized configuration:
-
-```bash
-contextra run path/to/authorized-config.toml --output-dir out
-```
+its own opt-in and HTTPS requires a valid certificate. For Perplexity or
+OpenRouter, copy the template, set `PERPLEXITY_API_KEY` or `OPENROUTER_API_KEY`
+in the environment, and explicitly enable `authorize_external_requests = true`
+only on an authorized local copy. For an initial bounded live smoke test, see
+[docs/getting-started.md](docs/getting-started.md#minimal-unexecuted-live-remote-embedding-smoke-procedure)
+(`--split validation` tiny synthetic workload, `strategies.enabled = ["dense_rag"]`,
+`[provider] kind = "offline"` without `[provider.openai_compatible]`, unexecuted
+offline). Results record effective formatting, `mode`
+(`independent` vs `contextual`), `simulated` / `execution_source` provenance,
+and requested vs. resolved metadata. All public templates ship with
+authorization disabled (`false`).
 
 > [!CAUTION]
-> Real-model execution may transmit corpus content and benchmark questions
-> to the configured endpoint and may incur provider charges.
->
-> Review dataset sensitivity, endpoint authorization, credentials, and
-> applicable provider terms before execution.
+> Real-model and remote-embedding execution transmits authorized corpus passages
+> and benchmark questions over TLS to the configured endpoint (`api.perplexity.ai`
+> or `openrouter.ai`), may traverse OpenRouter upstream providers unless
+> restricted with `[embedding.openrouter.provider]`, and may incur provider
+> charges. Contextra omits attribution headers (`HTTP-Referer`, `X-Title`) and
+> user/session identifiers, disables redirects and proxy environment handlers,
+> and applies bounded metadata checks alongside heuristic, run-scoped canary
+> detection (these safeguards are not comprehensive DLP or anonymization);
+> review dataset sensitivity and provider terms before executing live requests.
 
 ---
 
@@ -1839,7 +1865,8 @@ Generation cost estimates do not necessarily include:
 - Evaluation.
 - Provider-specific billing adjustments.
 
-Ollama embedding tokens use provider-reported batch totals when available.
+Ollama and remote embedding tokens use provider-reported batch totals when
+available (annotated with `"endpoint"` or `"simulated_transport"` source).
 Otherwise each submitted formatted input is estimated as
 `ceil(UTF-8 bytes / 4)`. Corpus usage is counted once in preparation.
 Query totals sum attempted Dense queries. Timing measures segmentation,
@@ -1847,10 +1874,13 @@ corpus embedding, query embedding, similarity search and generation
 separately. End-to-end latency includes query execution and excludes run
 preparation and evaluation.
 
-Embedding cost is applicable input tokens multiplied by the supplied
-per-million-token rate and divided by 1,000,000. Unknown price or usage is
-explicitly unavailable, known partial totals disclose missing components,
-and offline estimates are illustrative. Generation cost remains separate.
+Supplied-price embedding cost is applicable input tokens multiplied by the
+supplied per-million-token rate and divided by 1,000,000. Unknown price or
+usage is explicitly unavailable, known partial totals disclose missing
+components, and offline or simulated-transport estimates are marked illustrative.
+Direct Perplexity `usage.cost` is persisted separately under
+`provider_reported_cost` with `non_invoice = true` and is never merged with
+supplied-price generation or modeled costs. Generation cost remains separate.
 
 ---
 
@@ -1880,7 +1910,8 @@ bundle/
 See [docs/schemas-and-metrics.md](docs/schemas-and-metrics.md) and
 [docs/security-privacy-and-exports.md](docs/security-privacy-and-exports.md)
 for evidence tiers (`recorded_inspection` vs `verified_join`), comparison
-compatibility rules, default canary/identifier isolation, and bundle verification
+compatibility rules, default export aliasing and heuristic canary filtering (not
+comprehensive DLP or anonymization), and bundle verification
 scope (`manifest_consistency_only_not_source_authenticity`).
 
 ### JSON Result
@@ -1927,16 +1958,16 @@ V2 adds these fields when applicable:
 | Section | Meaning |
 |:---|:---|
 | `dataset.question_ids` | Declared workload order used to validate all question/strategy pairs |
-| `embedding` | Provider, requested/resolved model, digest/version, tokenizer, dimension, fixture flag, formatting and retrieval settings |
-| `embedding_preparation` and `embedding_preparation_timings` | Corpus attempt and completion counts, status, usage, cost, corpus vector fingerprint, and separate segmentation and embedding times |
-| Dense observation `embedding`, `timings`, `trace` | Query attempt and completion flags, usage, cost, query fingerprint, query embedding and similarity search times, complete ranked passage IDs/scores and top-k selection |
+| `embedding` | Provider, requested/resolved model, digest/version, tokenizer, dimension, fixture/simulated/execution-source flags, formatting, `mode`/`role_contract`/`encoding_format`/`batch_unit`, and retrieval settings |
+| `embedding_preparation` and `embedding_preparation_timings` | Corpus attempt and completion counts (`batches_*`, `items_*`, and `groups_*` in contextual mode), status, usage, supplied-price cost, non-invoice `provider_reported_cost`, corpus vector fingerprint, and separate segmentation and embedding times |
+| Dense observation `embedding`, `timings`, `trace` | Query attempt and completion flags, usage, cost, query fingerprint, query embedding and similarity search times, `embedding_mode`, complete ranked passage IDs/scores and top-k selection |
 | `evaluation` | Evaluator-only category and passage links for schema-2 datasets, plus document and passage coverage |
 | `aggregates` | Per-strategy failure breakdowns and applicable embedding resource and coverage totals or means |
 | `retention.embedding_vectors` | Always false |
 
 Results mark unavailable identity, rankings and measurements with reasons.
-The offline embedding fixture records its `lexical-v1` tokenizer. Ollama
-tokenizer identity is unavailable unless the response reports it. The
+The offline embedding fixture records its `lexical-v1` tokenizer. Ollama and
+remote tokenizer identity is unavailable unless the response reports it. The
 UTF-8 token estimator is recorded separately from tokenizer identity.
 Embedding failures identify `corpus_embedding` or `query_embedding` in
 `failure_stage`. Generation attempt flags and existing span and generation
@@ -2174,6 +2205,11 @@ contextra/
 │   │   └── config.toml
 │   ├── real-model/
 │   │   └── config.toml
+│   ├── remote-openrouter/
+│   │   └── config.toml
+│   ├── remote-perplexity-contextual/
+│   │   └── config.toml
+│   ├── contextual_offline_demo.py
 │   ├── dense_offline_demo.py
 │   ├── economics_offline_demo.py
 │   ├── hybrid_offline_demo.py
@@ -2207,6 +2243,7 @@ contextra/
 │       ├── pricing.py
 │       ├── providers.py
 │       ├── reference_profile.py
+│       ├── remote_embeddings.py
 │       ├── replay.py
 │       ├── replay_source.py
 │       ├── report.py
@@ -2494,14 +2531,14 @@ The completed M1 baseline has several intentionally disclosed limitations:
   There is no persistent cache or vector database.
 - Hybrid has deterministic offline acceptance evidence. Broader workloads
   and live Hybrid measurements remain outside that evidence.
-- `eval-v2` compositional evaluation (`contextra evaluate`), retrospective
-  workload economics (`contextra economics`), and M5 projection,
-  compatibility comparison, and portable 5-file bundle exports
-  (`inspect`, `compare`, `export`, `verify`) are implemented offline;
-  reusable scenario definitions/generators/suites and `contextra.evaluation/2`
-  DNF sufficiency (`scenarios`, `suite`, `M6`) have local offline verification
-  pending maintainer acceptance; statistical significance (`M10`) and
-  remaining workloads (`M7+`) remain planned for subsequent milestones.
+- Remote Perplexity v2 and OpenRouter embedding adapters (`independent`
+  and whole-document `contextual` modes, OpenRouter `document_index` + global
+  `index` contract gated to explicit `perplexity/pplx-embed-v2-context-*` IDs)
+  have been exercised strictly offline over synthetic transport doubles; live
+  remote execution and empirical quality comparisons require explicit owner
+  authorization and remain unverified live.
+- M6 (`scenarios`, `suite`, `contextra.evaluation/2` DNF sufficiency) is complete
+  and accepted on `main`; M7+ empirical and domain tracks remain roadmap items.
 
 These limitations are part of the project's documented experimental
 boundary rather than hidden assumptions.

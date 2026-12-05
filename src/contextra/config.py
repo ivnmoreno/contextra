@@ -6,7 +6,13 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from .dataset import BUILTIN_DATASETS
-from .embeddings import EmbeddingIdentity, EmbeddingProvider, OfflineEmbeddingProvider
+from .embeddings import (
+    EMBEDDING_MODES,
+    EmbeddingIdentity,
+    EmbeddingProvider,
+    OfflineEmbeddingProvider,
+    capability_for,
+)
 from .jsonio import (
     ContextraError,
     Json,
@@ -29,6 +35,14 @@ from .providers import (
     Provider,
     ProviderIdentity,
     validate_endpoint,
+)
+from .remote_embeddings import (
+    OPENROUTER_EMBEDDINGS_URL,
+    PERPLEXITY_EMBEDDINGS_URL,
+    OpenRouterEmbeddingProvider,
+    PerplexityEmbeddingProvider,
+    authorize_remote_embedding,
+    validate_openrouter_routing,
 )
 from .strategies import HYBRID_POLICY, DenseRAG, FullContext, HybridRAG, LexicalRAG, Strategy
 
@@ -75,12 +89,17 @@ def hybrid_settings(raw: dict[str, Json], window: int) -> dict[str, Json]:
     return settings
 
 
-def _embedding_config(raw: dict[str, Json]) -> dict[str, Json]:
-    embedding = as_object(raw["embedding"]) if "embedding" in raw else {}
+_EMBEDDING_KINDS = frozenset({"offline", "ollama", "openrouter", "perplexity"})
+
+
+def validate_embedding_config(raw_embedding: dict[str, Json]) -> dict[str, Json]:
+    """Validate and normalize ``embedding`` configuration with backward-compatible defaults."""
+    embedding = as_object(raw_embedding)
     fields(
         embedding,
         {"kind"},
         {
+            "mode",
             "document_prefix",
             "query_prefix",
             "batch_size",
@@ -88,68 +107,179 @@ def _embedding_config(raw: dict[str, Json]) -> dict[str, Json]:
             "authorize_injected_provider",
             "offline",
             "ollama",
+            "openrouter",
+            "perplexity",
         },
     )
     kind = as_string(embedding["kind"])
-    if kind not in ("offline", "ollama"):
+    if kind not in _EMBEDDING_KINDS:
         raise ValueError("unknown embedding.kind")
-    inactive = "ollama" if kind == "offline" else "offline"
-    if inactive in embedding:
-        raise ValueError("embedding options do not match embedding.kind")
-    defaults: dict[str, Json] = {
-        "document_prefix": "search_document: ",
-        "query_prefix": "search_query: ",
+    for other_kind in _EMBEDDING_KINDS - {kind}:
+        if other_kind in embedding:
+            raise ValueError("embedding options do not match embedding.kind")
+
+    if kind in ("offline", "ollama"):
+        if "mode" in embedding:
+            if embedding["mode"] != "independent":
+                raise ValueError(f"embedding.{kind} supports only mode='independent'")
+            embedding = {k: v for k, v in embedding.items() if k != "mode"}
+        defaults: dict[str, Json] = {
+            "document_prefix": "search_document: ",
+            "query_prefix": "search_query: ",
+            "batch_size": 16,
+            "max_input_bytes": 1048576,
+            "authorize_injected_provider": False,
+        }
+        embedding = defaults | embedding
+        for key in ("document_prefix", "query_prefix"):
+            as_string(embedding[key])
+        _bool(embedding["authorize_injected_provider"], "embedding.authorize_injected_provider")
+        for key, maximum in (("batch_size", 64), ("max_input_bytes", 16777216)):
+            if _integer(embedding[key], f"embedding.{key}") > maximum:
+                raise ValueError(f"embedding.{key} must be <= {maximum}")
+        settings = as_object(embedding.get(kind, {}))
+        if kind == "offline":
+            fields(settings, set(), {"model"})
+            if settings.get("model", "hash-bow-v1") != "hash-bow-v1":
+                raise ValueError("offline embedding model must be hash-bow-v1")
+            settings = {"model": "hash-bow-v1"}
+        else:
+            fields(
+                settings,
+                {"model", "base_url"},
+                {
+                    "timeout_seconds",
+                    "max_response_bytes",
+                    "api_key_env",
+                    "authorize_external_requests",
+                    "authorize_loopback_http",
+                },
+            )
+            settings = {
+                "timeout_seconds": 60.0,
+                "max_response_bytes": 8388608,
+                "authorize_external_requests": False,
+                "authorize_loopback_http": False,
+                "api_key_env": None,
+            } | settings
+            nonempty(settings["model"])
+            validate_ollama_endpoint(nonempty(settings["base_url"]))
+            if settings["api_key_env"] is not None:
+                nonempty(settings["api_key_env"])
+            if as_number(settings["timeout_seconds"]) <= 0:
+                raise ValueError("embedding.ollama.timeout_seconds must be positive")
+            if (
+                _integer(
+                    settings["max_response_bytes"], "embedding.ollama.max_response_bytes", 1048576
+                )
+                > 67108864
+            ):
+                raise ValueError("embedding.ollama.max_response_bytes must be <= 67108864")
+            for key in ("authorize_external_requests", "authorize_loopback_http"):
+                _bool(settings[key], f"embedding.ollama.{key}")
+        embedding[kind] = settings
+        return embedding
+
+    settings = as_object(embedding.get(kind, {}))
+    optional_subkeys = {
+        "dimensions",
+        "encoding_format",
+        "api_key_env",
+        "timeout_seconds",
+        "max_response_bytes",
+        "max_request_bytes",
+        "max_group_bytes",
+        "max_chunks_per_request",
+        "authorize_external_requests",
+    }
+    if kind == "openrouter":
+        optional_subkeys.add("provider")
+    fields(settings, {"model"}, optional_subkeys)
+    model = nonempty(settings["model"])
+    cap = capability_for(kind, model)
+
+    remote_defaults: dict[str, Json] = {
+        "mode": "independent",
+        "document_prefix": "",
+        "query_prefix": "",
         "batch_size": 16,
         "max_input_bytes": 1048576,
         "authorize_injected_provider": False,
     }
-    embedding = defaults | embedding
+    embedding = remote_defaults | embedding
+    mode = as_string(embedding["mode"])
+    if mode not in EMBEDDING_MODES or mode not in cap.modes:
+        raise ValueError(f"unsupported embedding.mode '{mode}' for {kind}:{model}")
     for key in ("document_prefix", "query_prefix"):
-        as_string(embedding[key])
+        val = as_string(embedding[key])
+        if not cap.allow_nonempty_prefixes and val != "":
+            raise ValueError(f"role-aware model {model} forbids non-empty embedding.{key}")
     _bool(embedding["authorize_injected_provider"], "embedding.authorize_injected_provider")
-    for key, maximum in (("batch_size", 64), ("max_input_bytes", 16777216)):
-        if _integer(embedding[key], f"embedding.{key}") > maximum:
-            raise ValueError(f"embedding.{key} must be <= {maximum}")
-    settings = as_object(embedding.get(kind, {}))
-    if kind == "offline":
-        fields(settings, set(), {"model"})
-        if settings.get("model", "hash-bow-v1") != "hash-bow-v1":
-            raise ValueError("offline embedding model must be hash-bow-v1")
-        settings = {"model": "hash-bow-v1"}
-    else:
-        fields(
-            settings,
-            {"model", "base_url"},
-            {
-                "timeout_seconds",
-                "max_response_bytes",
-                "api_key_env",
-                "authorize_external_requests",
-                "authorize_loopback_http",
-            },
+    if _integer(embedding["batch_size"], "embedding.batch_size") > 512:
+        raise ValueError("embedding.batch_size must be <= 512")
+    if _integer(embedding["max_input_bytes"], "embedding.max_input_bytes") > 16777216:
+        raise ValueError("embedding.max_input_bytes must be <= 16777216")
+
+    sub_defaults: dict[str, Json] = {
+        "dimensions": cap.default_dimensions,
+        "encoding_format": cap.encoding_format,
+        "api_key_env": "PERPLEXITY_API_KEY" if kind == "perplexity" else "OPENROUTER_API_KEY",
+        "timeout_seconds": 60.0,
+        "max_response_bytes": 8388608,
+        "max_request_bytes": 4194304,
+        "max_group_bytes": 1048576,
+        "max_chunks_per_request": 16000,
+        "authorize_external_requests": False,
+    }
+    if kind == "openrouter":
+        sub_defaults["provider"] = None
+    settings = sub_defaults | settings
+    dims = settings["dimensions"]
+    if cap.dimensions is not None:
+        if type(dims) is not int or dims not in cap.dimensions:
+            raise ValueError(
+                f"embedding.{kind}.dimensions must be one of {cap.dimensions} for {model}"
+            )
+    elif dims is not None:
+        _integer(dims, f"embedding.{kind}.dimensions")
+    if as_string(settings["encoding_format"]) != cap.encoding_format:
+        raise ValueError(
+            f"embedding.{kind}.encoding_format must be '{cap.encoding_format}' for {model}"
         )
-        settings = {
-            "timeout_seconds": 60.0,
-            "max_response_bytes": 8388608,
-            "authorize_external_requests": False,
-            "authorize_loopback_http": False,
-            "api_key_env": None,
-        } | settings
-        nonempty(settings["model"])
-        validate_ollama_endpoint(nonempty(settings["base_url"]))
-        if settings["api_key_env"] is not None:
-            nonempty(settings["api_key_env"])
-        if as_number(settings["timeout_seconds"]) <= 0:
-            raise ValueError("embedding.ollama.timeout_seconds must be positive")
-        if (
-            _integer(settings["max_response_bytes"], "embedding.ollama.max_response_bytes", 1048576)
-            > 67108864
-        ):
-            raise ValueError("embedding.ollama.max_response_bytes must be <= 67108864")
-        for key in ("authorize_external_requests", "authorize_loopback_http"):
-            _bool(settings[key], f"embedding.ollama.{key}")
+    env_name = nonempty(settings["api_key_env"])
+    if any(ch.isspace() or ord(ch) < 33 or ord(ch) >= 127 for ch in env_name):
+        raise ValueError(f"invalid embedding.{kind}.api_key_env")
+    if as_number(settings["timeout_seconds"]) <= 0:
+        raise ValueError(f"embedding.{kind}.timeout_seconds must be positive")
+    if (
+        _integer(settings["max_response_bytes"], f"embedding.{kind}.max_response_bytes", 1048576)
+        > 67108864
+    ):
+        raise ValueError(f"embedding.{kind}.max_response_bytes must be <= 67108864")
+    if (
+        _integer(settings["max_request_bytes"], f"embedding.{kind}.max_request_bytes", 1024)
+        > 16777216
+    ):
+        raise ValueError(f"embedding.{kind}.max_request_bytes must be <= 16777216")
+    if _integer(settings["max_group_bytes"], f"embedding.{kind}.max_group_bytes") > 16777216:
+        raise ValueError(f"embedding.{kind}.max_group_bytes must be <= 16777216")
+    if (
+        _integer(settings["max_chunks_per_request"], f"embedding.{kind}.max_chunks_per_request")
+        > cap.max_chunks_per_request
+    ):
+        raise ValueError(
+            f"embedding.{kind}.max_chunks_per_request must be <= {cap.max_chunks_per_request}"
+        )
+    _bool(settings["authorize_external_requests"], f"embedding.{kind}.authorize_external_requests")
+    if kind == "openrouter" and settings["provider"] is not None:
+        settings["provider"] = validate_openrouter_routing(settings["provider"])
     embedding[kind] = settings
     return embedding
+
+
+def _embedding_config(raw: dict[str, Json]) -> dict[str, Json]:
+    embedding = as_object(raw["embedding"]) if "embedding" in raw else {}
+    return validate_embedding_config(embedding)
 
 
 @dataclass(frozen=True)
@@ -377,7 +507,15 @@ class ExperimentConfig:
         kind = as_string(table["kind"])
         nested = as_object(table[kind])
         settings = {k: v for k, v in table.items() if k not in ("kind", kind)} | nested
-        endpoint = as_string(nested["base_url"]) if kind == "ollama" else None
+        endpoint = (
+            as_string(nested["base_url"])
+            if kind == "ollama"
+            else (
+                PERPLEXITY_EMBEDDINGS_URL
+                if kind == "perplexity"
+                else (OPENROUTER_EMBEDDINGS_URL if kind == "openrouter" else None)
+            )
+        )
         return EmbeddingIdentity(
             kind, kind, as_string(nested["model"]), canonical(settings), endpoint
         )
@@ -445,22 +583,44 @@ def resolve_embedding(
             raise ConfigError("embedding_provider requires the dense_rag strategy")
         return None, None
     expected = config.embedding_identity
-    secret = authorize_embedding(expected) if expected.kind == "ollama" else None
+    if expected.kind == "ollama":
+        secret: str | None = authorize_embedding(expected)
+    elif expected.kind in ("openrouter", "perplexity"):
+        secret = authorize_remote_embedding(expected)
+    else:
+        secret = None
     if provider is None:
-        provider = (
-            OfflineEmbeddingProvider(expected)
-            if expected.kind == "offline"
-            else OllamaEmbeddingProvider(expected, generation_credential)
+        if expected.kind == "offline":
+            provider = OfflineEmbeddingProvider(expected)
+        elif expected.kind == "ollama":
+            provider = OllamaEmbeddingProvider(expected, generation_credential)
+        elif expected.kind == "perplexity":
+            provider = PerplexityEmbeddingProvider(expected, generation_credential)
+        else:
+            provider = OpenRouterEmbeddingProvider(expected, generation_credential)
+    builtin_types = (
+        OfflineEmbeddingProvider,
+        OllamaEmbeddingProvider,
+        OpenRouterEmbeddingProvider,
+        PerplexityEmbeddingProvider,
+    )
+    if (
+        type(provider) not in builtin_types
+        or (
+            isinstance(provider, (OpenRouterEmbeddingProvider, PerplexityEmbeddingProvider))
+            and provider.is_simulated
         )
-    if type(provider) not in (OfflineEmbeddingProvider, OllamaEmbeddingProvider) and (
-        config.table("embedding")["authorize_injected_provider"] is not True
-    ):
+    ) and config.table("embedding")["authorize_injected_provider"] is not True:
         raise AuthorizationError(
             "embedding.authorize_injected_provider must be true for injected providers"
         )
     actual = provider.identity
     if not isinstance(actual, EmbeddingIdentity) or actual != expected:
         raise ConfigError("actual embedding identity/settings do not match effective configuration")
+    if expected.settings.get("mode") == "contextual" and not callable(
+        getattr(provider, "embed_grouped", None)
+    ):
+        raise ConfigError("contextual mode requires a grouped-capable embedding provider")
     return provider, secret
 
 

@@ -90,7 +90,9 @@ PROVIDER_KINDS: Final[frozenset[str]] = frozenset(
 DATASET_KINDS: Final[frozenset[str]] = frozenset(
     {"unverified_recorded", "builtin", "local_dataset"}
 )
-EMBEDDING_KINDS: Final[frozenset[str]] = frozenset({"none", "offline", "ollama"})
+EMBEDDING_KINDS: Final[frozenset[str]] = frozenset(
+    {"none", "offline", "ollama", "openrouter", "perplexity"}
+)
 EVALUATION_SOURCES: Final[frozenset[str]] = frozenset(
     {"recorded_eval_v1", "recomputed_eval_v1", "validated_eval_v2"}
 )
@@ -769,23 +771,55 @@ def _provider_kind(raw_kind: object) -> str:
 def _execution_mode(
     raw_provider: Mapping[str, Json],
     raw_observations: Sequence[Mapping[str, Json]],
+    raw_embed: object = None,
+    raw_embed_prep: object = None,
 ) -> str:
     kind = raw_provider.get("kind")
-    if kind == "offline":
-        return "offline_fixture"
+    emb_obj = raw_embed if isinstance(raw_embed, Mapping) else None
+    emb_kind = emb_obj.get("kind") if emb_obj is not None else None
+    emb_remote = emb_kind in {"openrouter", "perplexity"}
+    emb_simulated = (
+        emb_obj is not None and emb_obj.get("simulated") is True
+        if emb_remote
+        else emb_kind == "offline"
+    )
+    emb_live = emb_remote and emb_obj is not None and emb_obj.get("simulated") is False
+
     sources: set[str] = set()
+    emb_sources: set[str] = set()
+    if isinstance(raw_embed_prep, Mapping):
+        prep_tok = raw_embed_prep.get("tokens")
+        if isinstance(prep_tok, Mapping):
+            prep_src = prep_tok.get("source")
+            if isinstance(prep_src, str):
+                emb_sources.add(prep_src)
     for row in raw_observations:
         tokens = row.get("tokens")
-        if not isinstance(tokens, Mapping):
-            continue
-        for comp in ("prompt", "completion"):
-            tok = tokens.get(comp)
-            if isinstance(tok, Mapping):
-                src = tok.get("source")
-                if isinstance(src, str):
-                    sources.add(src)
-    if sources == {"offline_fixture"}:
+        if isinstance(tokens, Mapping):
+            for comp in ("prompt", "completion"):
+                tok = tokens.get(comp)
+                if isinstance(tok, Mapping):
+                    src = tok.get("source")
+                    if isinstance(src, str):
+                        sources.add(src)
+        row_emb = row.get("embedding")
+        if isinstance(row_emb, Mapping):
+            etok = row_emb.get("tokens")
+            if isinstance(etok, Mapping):
+                emb_src = etok.get("source")
+                if isinstance(emb_src, str):
+                    emb_sources.add(emb_src)
+
+    if kind == "offline":
+        if emb_live or (emb_remote and "endpoint" in emb_sources):
+            return "mixed_or_unknown"
         return "offline_fixture"
+    if "simulated_transport" in emb_sources or (emb_remote and emb_simulated):
+        return "mixed_or_unknown"
+    if emb_kind == "offline" or "offline_fixture" in sources or "offline_fixture" in emb_sources:
+        if sources == {"offline_fixture"} and not emb_live:
+            return "offline_fixture"
+        return "mixed_or_unknown"
     if kind == "openai_compatible" or "endpoint" in sources:
         return "live_endpoint"
     return "mixed_or_unknown"
@@ -842,7 +876,9 @@ def _extract_token_cell(raw_tok: object, default_na_reason: str) -> dict[str, Js
         if type(val) is not int or val < 0:
             raise ReportingError("source: invalid token integer value")
         src_val = raw_tok.get("source")
-        safe_src = src_val if src_val in {"offline_fixture", "endpoint"} else None
+        safe_src = (
+            src_val if src_val in {"offline_fixture", "simulated_transport", "endpoint"} else None
+        )
         meth = "utf8-bytes-div4-v1" if raw_tok.get("method") == "utf8-bytes-div4-v1" else None
         return {
             "method": meth,
@@ -917,7 +953,7 @@ def _ordered_question_ids(result_data: Mapping[str, Json]) -> list[str]:
 
 def _runtime_config_digest(effective_config: Mapping[str, Json]) -> str:
     raw_emb = effective_config.get("embedding")
-    emb_rt: Json = None
+    emb_rt: dict[str, Json] | None = None
     if isinstance(raw_emb, Mapping):
         emb_rt = {
             "batch_size": raw_emb.get("batch_size"),
@@ -926,6 +962,18 @@ def _runtime_config_digest(effective_config: Mapping[str, Json]) -> str:
             "max_input_bytes": raw_emb.get("max_input_bytes"),
             "query_prefix": raw_emb.get("query_prefix"),
         }
+        kind = raw_emb.get("kind")
+        if kind in {"openrouter", "perplexity"}:
+            sub = raw_emb.get(kind)
+            sub_map = sub if isinstance(sub, Mapping) else {}
+            emb_rt["mode"] = raw_emb.get("mode")
+            emb_rt["dimensions"] = sub_map.get("dimensions")
+            emb_rt["encoding_format"] = sub_map.get("encoding_format")
+            emb_rt["max_group_bytes"] = sub_map.get("max_group_bytes")
+            emb_rt["max_request_bytes"] = sub_map.get("max_request_bytes")
+            emb_rt["max_chunks_per_request"] = sub_map.get("max_chunks_per_request")
+            if kind == "openrouter":
+                emb_rt["provider"] = sub_map.get("provider")
     payload = {
         "budget": effective_config.get("budget"),
         "embedding": emb_rt,
@@ -2895,9 +2943,17 @@ def build_projection_payload(
             "contextra_version_token": normalize_version_token(run_obj["contextra_version"]),
             "dataset_kind": dataset_kind,
             "embedding_kind": embed_kind,
+            **(
+                {
+                    "embedding_mode": as_string(as_object(raw_embed)["mode"]),
+                    "embedding_simulated": bool(as_object(raw_embed)["simulated"]),
+                }
+                if embed_kind in {"openrouter", "perplexity"} and isinstance(raw_embed, Mapping)
+                else {}
+            ),
             "evaluation_method": eval_method,
             "evaluation_source": eval_source,
-            "execution_mode": _execution_mode(provider_obj, raw_obs),
+            "execution_mode": _execution_mode(provider_obj, raw_obs, raw_embed, raw_emb_prep),
             "optional_artifacts": {
                 "dataset": "verified" if evidence_tier == "verified_join" else "absent_unverified",
                 "economics": "verified" if economics_data is not None else "absent",
@@ -3335,6 +3391,7 @@ def _validate_projection_provenance(
             "result_schema",
             "runtime_conditions_known",
         },
+        {"embedding_mode", "embedding_simulated"},
     )
     ver_tok = _require_cell_str(prov["contextra_version_token"], "projection.provenance", limits)
     if ver_tok != "version_redacted" and not _SEMVER_TOKEN_RE.fullmatch(ver_tok):
@@ -3343,6 +3400,13 @@ def _validate_projection_provenance(
         raise ReportingError("projection: invalid dataset_kind")
     if prov["embedding_kind"] not in EMBEDDING_KINDS:
         raise ReportingError("projection: invalid embedding_kind")
+    if prov["embedding_kind"] in {"openrouter", "perplexity"}:
+        if prov.get("embedding_mode") not in {"independent", "contextual"} or (
+            type(prov.get("embedding_simulated")) is not bool
+        ):
+            raise ReportingError("projection: invalid remote embedding provenance fields")
+    elif "embedding_mode" in prov or "embedding_simulated" in prov:
+        raise ReportingError("projection: unexpected remote embedding provenance fields")
     if prov["evaluation_method"] not in {"eval-v1", "eval-v2"}:
         raise ReportingError("projection: invalid evaluation_method")
     if prov["evaluation_source"] not in EVALUATION_SOURCES:
@@ -3355,6 +3419,16 @@ def _validate_projection_provenance(
         raise ReportingError("projection: runtime_conditions_known must be boolean")
     if prov["execution_mode"] not in EXECUTION_MODES:
         raise ReportingError("projection: invalid execution_mode")
+    if prov["execution_mode"] == "live_endpoint" and (
+        prov.get("embedding_simulated") is True
+        or (
+            prov["provider_kind"] == "offline"
+            and prov["embedding_kind"] in {"openrouter", "perplexity"}
+        )
+    ):
+        raise ReportingError(
+            "projection: live_endpoint execution_mode invalid for offline/simulated remote runs"
+        )
     if prov["pricing_scope"] is not None:
         _validate_pricing_scope(as_object(prov["pricing_scope"]), limits)
     opt_art = as_object(prov["optional_artifacts"])
@@ -3727,7 +3801,7 @@ def _validate_projection_observation(
             raise ReportingError(f"projection.obs.tokens.{tk_name}: invalid unit")
         if tkc["method"] not in {None, "utf8-bytes-div4-v1"}:
             raise ReportingError(f"projection.obs.tokens.{tk_name}: invalid method")
-        if tkc["source"] not in {None, "offline_fixture", "endpoint"}:
+        if tkc["source"] not in {None, "offline_fixture", "simulated_transport", "endpoint"}:
             raise ReportingError(f"projection.obs.tokens.{tk_name}: invalid source")
 
     ret = as_object(obs["retrieval"])
@@ -4142,6 +4216,17 @@ def validate_projection_payload(
             _validate_projection_observation(
                 raw_obs, cfg_strats, q_alias_to_digest, seen_obs_pairs, limits
             )
+            toks = as_object(as_object(raw_obs)["tokens"])
+            for tk_name in ("prompt", "completion", "embedding"):
+                if as_object(toks[tk_name]).get("source") == "simulated_transport":
+                    if prov["execution_mode"] == "live_endpoint":
+                        raise ReportingError(
+                            "projection: live_endpoint conflicts with simulated_transport source"
+                        )
+                    if prov.get("embedding_simulated") is False:
+                        raise ReportingError(
+                            "projection: simulated_transport conflicts with simulated=false"
+                        )
 
         strats = as_array(obj["strategies"])
         if not strats:

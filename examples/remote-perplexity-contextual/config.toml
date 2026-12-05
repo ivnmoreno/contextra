@@ -1,0 +1,56 @@
+schema_version = 1
+
+[dataset]
+builtin = "semantic-v1"
+# To exercise multi-sentence antecedent structure, generate a REF-009 workload:
+# contextra scenarios generate ref-009-distractor-heavy --split validation --output-dir out/ref009
+
+[strategies]
+enabled = ["full_context", "lexical_rag", "dense_rag"]
+
+[rag]
+top_k = 3
+
+[generation]
+temperature = 0.0
+max_output_tokens = 256
+seed = 7
+
+[budget]
+context_window_tokens = 16384
+
+[provider]
+kind = "openai_compatible"
+
+[provider.openai_compatible]
+base_url = "https://model.example/v1"
+model = "replace-with-your-model"
+api_key_env = "CONTEXTRA_API_KEY"
+timeout_seconds = 60
+authorize_external_requests = false
+authorize_loopback_http = false
+
+[embedding]
+kind = "perplexity"
+# Toggle between "independent" and "contextual" for paired comparisons using the same corpus and settings.
+mode = "contextual"
+# Role-aware Perplexity v2 contextual models require empty prefixes (roles map to API input_type).
+document_prefix = ""
+query_prefix = ""
+batch_size = 16
+
+[embedding.perplexity]
+# Direct Perplexity v2 native contextual endpoint (https://api.perplexity.ai/v1/embeddings).
+# Set PERPLEXITY_API_KEY in the environment and change authorize_external_requests to true in a local copy.
+model = "pplx-embed-v2-context-0.6b"
+dimensions = 1024
+encoding_format = "base64_int8"
+api_key_env = "PERPLEXITY_API_KEY"
+timeout_seconds = 60
+authorize_external_requests = false
+
+[output]
+retain_delivered_context = false
+
+# Add [embedding_pricing] only when modeling supplied rates; non-invoice provider usage.cost
+# reported by Perplexity is stored separately on embedding observations and preparation.

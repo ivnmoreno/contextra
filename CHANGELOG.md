@@ -6,7 +6,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
-### Added — Feature 007 / M6 (Implemented; Pending Maintainer Acceptance): Scenario Framework & Evidence Sufficiency
+### Added — Feature 008: Opt-In Remote & Contextual Embeddings
+- **Opt-In Direct Perplexity v2 & OpenRouter Embedding Adapters (`remote_embeddings.py`, `config.py`)**:
+  - Added fixed-endpoint HTTPS embedding providers `perplexity` (`POST https://api.perplexity.ai/v1/embeddings`, `base64_int8` decoding) and `openrouter` (`POST https://openrouter.ai/api/v1/embeddings`, `float` vectors, allowlisted `[embedding.openrouter.provider]` routing constraints) with TLS verification, no redirects, `ProxyHandler({})`, bounded reads, no retries, and independent `PERPLEXITY_API_KEY`/`OPENROUTER_API_KEY` authorization.
+- **Explicit Capabilities, Role Contracts & Whole-Document Contextual Mode (`embeddings.py`, `strategies.py`)**:
+  - Added `EmbeddingCapability`, `ProviderCostObservation`, `GroupedEmbeddingRequest`, `GroupedEmbeddingResponse`, and `GroupedEmbeddingProvider` supporting explicit `mode = "independent"` (default) vs `mode = "contextual"` whole-document grouping without splitting documents, strict pre-I/O size bounds, role mapping (`input_type="document"|"query"`), and strict OpenRouter `document_index` + global `index` validation gated to explicit `perplexity/pplx-embed-v2-context-*` IDs (empirically unverified against live remote endpoints offline).
+- **Provenance, Simulated-vs-Live Accounting & Downstream Compatibility (`accounting.py`, `runner.py`, `results.py`, `economics*.py`, `reporting*.py`)**:
+  - Extended `embedding_tokens` with `"simulated_transport"` vs `"endpoint"` provenance, propagated `mode`, `role_contract`, `encoding_format`, `batch_unit`, `simulated`, `execution_source`, `groups_attempted`/`groups_completed`, `requested_routing`/`upstream_provider`, and non-invoice `provider_reported_cost` (Perplexity `usage.cost`) across results, reports, economics, projections, comparisons (`runtime_config_sha256` controlled single-factor pairing), and portable exports while keeping historical `offline`/`ollama` and `m1`/`m2` schemas strict and unchanged.
+- **Examples, Scenario Catalog & Verification**:
+  - Added `examples/contextual_offline_demo.py`, non-executing templates `examples/remote-perplexity-contextual/config.toml` and `examples/remote-openrouter/config.toml`, reconciled `REF-002`/`REF-009` scenario catalog disclosures, and updated user documentation and CI checks.
+
+### Added — Feature 007 / M6 (Complete; Accepted on `main` `46d7e04`, CI Run `47496201846`): Scenario Framework & Evidence Sufficiency
 - **Reusable Scenario Definitions & Workload Instances (`ScenarioDefinition`, `ScenarioInstance`, `MeasuredWorkload`, `scenarios.py`)**:
   - Added canonical `contextra.scenario-definition/1` and `contextra.scenario-instance/1` contracts separating reusable intrinsic scenario contracts from bound workload instances and explicitly rejecting retrieval/model/budget treatment parameters inside scenario dimensions.
   - Registered built-in scenario definitions across `REF-001`, `REF-002` (`partial`), `REF-003`, `REF-005`, `REF-008` (`partial`), `REF-009`, and `REF-011`, plus explicit `unsupported` catalogue disclosures (`REF-004`, `REF-006`, `REF-007`, `REF-010`, `REF-012`–`REF-015`).

@@ -131,13 +131,20 @@ def cost(
         if "value" not in observation:
             excluded[component] = as_string(observation["reason"])
     if known and prices is not None:
-        result["total"] = {
-            "value": as_number(math.fsum(known)),
-            "currency": prices["currency"],
-            "origin": "calculated_estimate",
-            "completeness": "partial" if absent else "complete",
-            "missing_components": list(absent),
-        }
+        try:
+            total_value = as_number(math.fsum(known))
+        except (ValueError, OverflowError):
+            result["total"] = missing(
+                "unavailable", "cost calculation exceeds finite numeric range"
+            )
+        else:
+            result["total"] = {
+                "value": total_value,
+                "currency": prices["currency"],
+                "origin": "calculated_estimate",
+                "completeness": "partial" if absent else "complete",
+                "missing_components": list(absent),
+            }
     else:
         result["total"] = missing(
             "unavailable" if attempted else "not_applicable", "no known applicable cost components"
@@ -145,15 +152,24 @@ def cost(
     return result
 
 
+_EMBEDDING_SOURCES = frozenset({"endpoint", "simulated_transport"})
+
+
 def embedding_tokens(
-    inputs: tuple[str, ...], reported: int | None, offline: bool
+    inputs: tuple[str, ...],
+    reported: int | None,
+    offline: bool,
+    *,
+    source: str = "endpoint",
 ) -> dict[str, Json]:
     """An attempted embedding batch, counted separately from generation."""
+    if source not in _EMBEDDING_SOURCES:
+        raise ValueError("invalid embedding token source")
     if reported is not None and not offline:
         return {
             "value": reported,
             "origin": "provider_reported",
-            "source": "endpoint",
+            "source": source,
             "unit": "tokens",
         }
     return {
@@ -166,6 +182,7 @@ def embedding_tokens(
 
 def sum_embedding_measurements(parts: list[dict[str, Json]]) -> dict[str, Json]:
     origins: dict[str, int] = {}
+    reported_sources: set[str] = set()
     unavailable = 0
     for part in parts:
         origin = as_string(part["origin"])
@@ -174,6 +191,11 @@ def sum_embedding_measurements(parts: list[dict[str, Json]]) -> dict[str, Json]:
         if "value" not in part:
             unavailable += int(as_number(part.get("unavailable_components", 1)))
             continue
+        if "source" in part and part["source"] is not None:
+            src = as_string(part["source"])
+            if src not in _EMBEDDING_SOURCES:
+                raise ValueError("invalid embedding token source")
+            reported_sources.add(src)
         by_origin = as_object(part.get("by_origin", {origin: part["value"]}))
         for name, value in by_origin.items():
             if type(value) is not int or value < 0:
@@ -186,6 +208,8 @@ def sum_embedding_measurements(parts: list[dict[str, Json]]) -> dict[str, Json]:
                 "unavailable_components": unavailable
             }
         return missing("not_applicable", "no embedding request attempted")
+    if len(reported_sources) > 1:
+        raise ValueError("mixed simulated and endpoint embedding sources in one run")
     total: dict[str, Json] = {
         "origin": next(iter(origins)) if len(origins) == 1 else "mixed",
         "value": sum(origins.values()),
@@ -197,7 +221,7 @@ def sum_embedding_measurements(parts: list[dict[str, Json]]) -> dict[str, Json]:
     if "estimated" in origins:
         total["method"] = ESTIMATOR
     if "provider_reported" in origins:
-        total["source"] = "endpoint"
+        total["source"] = next(iter(reported_sources), "endpoint")
     return total
 
 

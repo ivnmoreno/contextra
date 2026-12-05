@@ -813,8 +813,8 @@ def _build_builtin_scenarios() -> tuple[ScenarioDefinition, ...]:
             applicability=_standard_applicability(),
             provenance=base_prov,
             limitations=(
-                "Partial REF-002 support: runs controlled offline/local semantic scales; "
-                "1M+ token scale and remote contextual embeddings are deferred.",
+                "Partial REF-002 support: runs controlled offline, local, and opt-in "
+                "remote embedding scales; 1M+ token scale remains deferred.",
             ),
             catalog_entries=(
                 CatalogEntryRef(
@@ -1024,8 +1024,9 @@ def _build_builtin_scenarios() -> tuple[ScenarioDefinition, ...]:
             applicability=_standard_applicability(),
             provenance=base_prov,
             limitations=(
-                "Context-dependent variants provide diagnostic multi-sentence antecedent "
-                "structure; native contextual remote embeddings remain unimplemented.",
+                "Context-dependent variants exercise matched independent vs. contextual "
+                "remote embedding evaluation; live provider runs require explicit opt-in "
+                "and remain outside offline validation.",
             ),
             catalog_entries=(
                 CatalogEntryRef(

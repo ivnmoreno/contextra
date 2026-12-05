@@ -40,3 +40,19 @@ def test_output_estimates_and_valid_zero_prices() -> None:
         "output_per_million_tokens": 0,
     }
     assert as_object(cost(tokens, prices, True, True)["total"])["value"] == 0
+
+
+def test_cost_total_overflow_falls_back_to_unavailable() -> None:
+    tokens = token_measurements("a", "b", "c", "d", Usage(1_000_000, 1_000_000), True, "endpoint")
+    prices: dict[str, Json] = {
+        "pricing_id": "huge",
+        "currency": "USD",
+        "input_per_million_tokens": 1e308,
+        "output_per_million_tokens": 1e308,
+    }
+    calculated = cost(tokens, prices, True, False)
+    assert as_object(calculated["input"])["value"] == 1e308
+    assert as_object(calculated["output"])["value"] == 1e308
+    total = as_object(calculated["total"])
+    assert total["origin"] == "unavailable"
+    assert "finite numeric range" in str(total["reason"])

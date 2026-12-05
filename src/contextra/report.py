@@ -36,6 +36,17 @@ def _detail(value: Json) -> str:
     return label
 
 
+def _provider_cost_detail(value: Json) -> str:
+    data = as_object(value)
+    if "total_cost" not in data:
+        return _detail(data)
+    return (
+        f"{_cell(data['total_cost'])} {_cell(data['currency'])} "
+        f"({_cell(data['origin'])}, non-invoice, {_cell(data['completeness'])}, "
+        f"{_cell(data['observed_requests'])}/{_cell(data['attempted_requests'])} requests)"
+    )
+
+
 def render_report(result: ExperimentResult) -> str:
     data = result.to_dict()
     hybrid = data["schema"] == HYBRID_SCHEMA
@@ -94,11 +105,45 @@ def render_report(result: ExperimentResult) -> str:
                 "",
             ]
         )
+        if "mode" in embedding:
+            remote_lines = [
+                f"Embedding mode: {_cell(embedding['mode'])}. "
+                f"Role contract: {_cell(embedding['role_contract'])}. "
+                f"Encoding: {_cell(embedding['encoding_format'])}. "
+                f"Execution source: {_cell(embedding['execution_source'])}. "
+                f"Simulated: {_cell(embedding['simulated'])}.",
+            ]
+            if embedding["mode"] == "contextual":
+                remote_lines.append(
+                    f"Contextual document groups: {_cell(preparation['groups_completed'])}/"
+                    f"{_cell(preparation['groups_attempted'])} completed/attempted."
+                )
+            if embedding["kind"] == "openrouter":
+                remote_lines.append(
+                    "OpenRouter routing (requested): "
+                    f"{_cell(canonical(embedding['requested_routing']))}; "
+                    f"resolved upstream provider: {_detail(embedding['upstream_provider'])}."
+                )
+            if "provider_reported_cost" in preparation:
+                remote_lines.append(
+                    "Provider-reported corpus cost (non-invoice): "
+                    + _provider_cost_detail(preparation["provider_reported_cost"])
+                    + "."
+                )
+            lines = lines[:-4] + remote_lines + lines[-4:]
         if embedding["fixture"]:
             lines.extend(
                 [
                     "**Deterministic offline embedding fixture. Similarities exercise the software "
                     "and do not measure semantic quality.**",
+                    "",
+                ]
+            )
+        elif embedding.get("simulated") is True:
+            lines.extend(
+                [
+                    "**Simulated remote embedding transport. Similarities, tokens, and costs "
+                    "exercise the software and are not live remote model results.**",
                     "",
                 ]
             )
@@ -558,11 +603,17 @@ def render_economics_report(artifact: "EconomicsArtifact") -> str:
         else len({row["question_id"] for row in map(as_object, as_array(data["rows"]))})
     )
     gen_exec_source = "offline_fixture" if provider["simulated"] is True else "endpoint"
-    emb_exec_source = (
-        ("offline_fixture" if embedding["simulated"] is True else "endpoint")
-        if embedding is not None
-        else None
-    )
+    emb_exec_source: str | None = None
+    if embedding is not None:
+        raw_emb_source = embedding.get("execution_source")
+        if isinstance(raw_emb_source, str):
+            emb_exec_source = raw_emb_source
+        elif embedding["kind"] in {"openrouter", "perplexity"}:
+            emb_exec_source = (
+                "simulated_transport" if embedding["simulated"] is True else "endpoint"
+            )
+        else:
+            emb_exec_source = "offline_fixture" if embedding["simulated"] is True else "endpoint"
 
     lines = [
         "# Contextra offline workload economics",
@@ -638,8 +689,14 @@ def render_economics_report(artifact: "EconomicsArtifact") -> str:
         f"generation_execution_source={_label(gen_exec_source)}.",
     ]
     if embedding is not None:
+        mode_part = (
+            f"mode={_opt_label(embedding.get('mode'))}, "
+            if embedding.get("mode") is not None
+            else ""
+        )
         lines.append(
             f"- Embedding: kind={_label(embedding['kind'])}, "
+            f"{mode_part}"
             f"requested={_label(embedding['requested_model'])}, "
             f"resolved={_opt_label(embedding['resolved_model'])}, "
             f"fixture={embedding['fixture']}, simulated={embedding['simulated']}, "
