@@ -466,6 +466,7 @@ python examples/dense_offline_demo.py
 python examples/hybrid_offline_demo.py
 python examples/economics_offline_demo.py
 python examples/reporting_offline_demo.py
+python examples/scenario_framework_offline_demo.py
 ```
 
 ### 8. Inspect, compare, export and verify portable bundles (M5)
@@ -740,6 +741,8 @@ Contextra intentionally maintains a small command surface.
 | `contextra compare` | Compare 2–16 runs or projections with metric-level compatibility checks |
 | `contextra export` | Atomically write an exact 5-file portable bundle offline |
 | `contextra verify` | Offline verification of portable bundle inventory, SHA-256 digests, and schemas |
+| `contextra scenarios` | List, inspect, validate, and generate reusable scenario workloads |
+| `contextra suite` | List and run offline `smoke` and `core` benchmark suites |
 
 General help:
 
@@ -763,6 +766,10 @@ contextra compare --help
 contextra export --help
 
 contextra verify --help
+
+contextra scenarios --help
+
+contextra suite --help
 ```
 
 See [docs/cli-reference.md](docs/cli-reference.md) for all flags and exit codes (`0`, `1`, `2`, `3`, `130`).
@@ -2171,7 +2178,8 @@ contextra/
 │   ├── economics_offline_demo.py
 │   ├── hybrid_offline_demo.py
 │   ├── offline_demo.py
-│   └── reporting_offline_demo.py
+│   ├── reporting_offline_demo.py
+│   └── scenario_framework_offline_demo.py
 │
 ├── specs/
 │   └── benchmark-scenarios.md
@@ -2208,6 +2216,9 @@ contextra/
 │       ├── results.py
 │       ├── retrieval.py
 │       ├── runner.py
+│       ├── scenarios.py
+│       ├── generators.py
+│       ├── suites.py
 │       ├── strategies.py
 │       └── py.typed
 │
@@ -2366,15 +2377,18 @@ flowchart LR
     M3["M3<br/>Hybrid Delivery"]
     M4["M4<br/>Evaluation and Economics"]
     M5["M5<br/>Reporting and Exports"]
-    M6["M6–M13<br/>Capability Expansion"]
+    M6["M6<br/>Scenarios & Sufficiency"]
+    M7["M7–M13<br/>Capability Expansion"]
 
-    M0 --> M1 --> M2 --> M3 --> M4 --> M5 --> M6
+    M0 --> M1 --> M2 --> M3 --> M4 --> M5 --> M6 --> M7
 
     classDef complete fill:#0F766E,color:#FFFFFF,stroke:#2DD4BF
+    classDef implemented fill:#1D4ED8,color:#FFFFFF,stroke:#93C5FD
     classDef planned fill:#334155,color:#E2E8F0,stroke:#94A3B8
 
     class M0,M1,M2,M3,M4,M5 complete
-    class M6 planned
+    class M6 implemented
+    class M7 planned
 ```
 
 | Milestone | Focus | Status |
@@ -2385,7 +2399,7 @@ flowchart LR
 | M3 | Hybrid knowledge delivery | Complete (offline verification) |
 | M4 | Expanded evaluation and economics | Complete (offline verification; `eval-v2`, `workload-economics-v1`) |
 | M5 | Reporting and usability | Complete (offline verification; `inspect`, `compare`, `export`, `verify`) |
-| M6 | Reusable scenario and dataset framework | Planned |
+| M6 | Reusable scenario and dataset framework | Implemented (offline verification pending acceptance; `scenarios`, `generators`, `suites`, `evaluation/2`) |
 | M7 | Multilingual workloads | Planned |
 | M8 | Code workloads | Planned |
 | M9 | Retrieval configuration experiments | Planned |
@@ -2484,8 +2498,10 @@ The completed M1 baseline has several intentionally disclosed limitations:
   workload economics (`contextra economics`), and M5 projection,
   compatibility comparison, and portable 5-file bundle exports
   (`inspect`, `compare`, `export`, `verify`) are implemented offline;
-  statistical significance (`M10`) and broad benchmark suites (`M6+`)
-  remain planned for subsequent milestones.
+  reusable scenario definitions/generators/suites and `contextra.evaluation/2`
+  DNF sufficiency (`scenarios`, `suite`, `M6`) have local offline verification
+  pending maintainer acceptance; statistical significance (`M10`) and
+  remaining workloads (`M7+`) remain planned for subsequent milestones.
 
 These limitations are part of the project's documented experimental
 boundary rather than hidden assumptions.

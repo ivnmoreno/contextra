@@ -6,6 +6,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added — Feature 007 / M6 (Implemented; Pending Maintainer Acceptance): Scenario Framework & Evidence Sufficiency
+- **Reusable Scenario Definitions & Workload Instances (`ScenarioDefinition`, `ScenarioInstance`, `MeasuredWorkload`, `scenarios.py`)**:
+  - Added canonical `contextra.scenario-definition/1` and `contextra.scenario-instance/1` contracts separating reusable intrinsic scenario contracts from bound workload instances and explicitly rejecting retrieval/model/budget treatment parameters inside scenario dimensions.
+  - Registered built-in scenario definitions across `REF-001`, `REF-002` (`partial`), `REF-003`, `REF-005`, `REF-008` (`partial`), `REF-009`, and `REF-011`, plus explicit `unsupported` catalogue disclosures (`REF-004`, `REF-006`, `REF-007`, `REF-010`, `REF-012`–`REF-015`).
+- **Deterministic Offline Generators & Split Isolation (`generate_scenario_dataset`, `write_generated_dataset`, `generators.py`)**:
+  - Added seeded bounded generators (`REF-001`, `REF-002`, `REF-003`, `REF-005`, `REF-008`, `REF-009`, `REF-011`) with disjoint entity, code, and identifier pools across splits (`dev`, `tuning`, `validation`, `evaluation`) and disclosed shared-template limitations, `contextra.reference-profile/2` generation, exclusive `O_NOFOLLOW`/`O_EXCL` publication, and runnable relative `config.toml` materialization.
+- **Disjunctive/Conjunctive Evidence Sufficiency Evaluation (`contextra.reference-profile/2`, `contextra.evaluation/2`)**:
+  - Extended `eval-v2` to accept evaluator-only DNF `sufficient_routes` (OR routes -> AND groups -> OR character-span atoms), compute deduplicated contiguous interval unions, measure `best_route_group_coverage`, `sufficient`, `sufficiency_rate`, 4 joint sufficiency-vs-correctness counts (`correct_sufficient`, `correct_insufficient`, `incorrect_sufficient`, `incorrect_insufficient`), and conditional accuracy rates (`unavailable` on zero denominator) while leaving `reference-profile/1` and `evaluation/1` outputs unchanged.
+- **Offline Suites & CLI (`run_suite`, `contextra scenarios`, `contextra suite`, `examples/scenario_framework_offline_demo.py`)**:
+  - Added `smoke` and bounded `core` offline benchmark suites producing `contextra.suite-summary/1` and `suite_report.md` (including explicit `full_context` `incompatible` budget-overflow demonstrations without silent truncation), plus thin CLI commands `scenarios list|inspect|generate` and `suite list|run` and synchronized docs/CI checks.
+
 ### Added — Feature 006 / M5: Reporting, Comparison and Portable Exports
 - **Unified Single-Run Projection (`project_run`, `load_projection`, `contextra inspect`)**:
   - Added canonical `contextra.reporting_projection/1` schema separating explicit `"recorded_inspection"` tier (from saved `result/1|2|3` bytes alone) and `"verified_join"` tier (source-bound dataset with optional `eval-v2` and `contextra.economics/1` verification) without silent downgrade or duplicate computation.

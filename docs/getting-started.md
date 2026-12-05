@@ -127,9 +127,27 @@ python examples/dense_offline_demo.py
 python examples/hybrid_offline_demo.py
 python examples/economics_offline_demo.py
 python examples/reporting_offline_demo.py
+python examples/scenario_framework_offline_demo.py
 ```
 
-Note that standalone `reporting_offline_demo.py` imports `contextra` cleanly when installed outside checkout, while referencing `examples/` relative to the repository root if run directly from checkout.
+Note that standalone `reporting_offline_demo.py` imports `contextra` cleanly when installed outside checkout, while referencing `examples/` relative to the repository root if run directly from checkout; `scenario_framework_offline_demo.py` uses built-in datasets and suites cleanly everywhere.
+
+### Step 6 — Discover Scenarios, Generate Split Workloads & Run Suites (M6)
+
+```bash
+# List reusable benchmark scenarios and explicit support status
+contextra scenarios list --format summary
+
+# Inspect REF-005 compatibility against shipped semantic-v1
+contextra scenarios inspect ref-005-multi-doc-evidence --builtin semantic-v1 --format json
+
+# Generate a seeded synthetic REF-005 workload with evaluator reference-profile/2 into a new directory
+contextra scenarios generate ref-005-multi-doc-evidence \
+  --seed 7 --split validation --output-dir "$work/gen-ref005"
+
+# Execute and evaluate the built-in offline smoke suite (or bounded core suite)
+contextra suite run smoke --evaluate --output-dir "$work/smoke-suite"
+```
 
 ## 4. Historical Pinned Results vs Verified Joins
 

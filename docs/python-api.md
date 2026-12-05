@@ -24,6 +24,7 @@ All domain errors inherit from `ContextraError` (which subclasses `ValueError`):
   - `EvaluationError`: invalid reference profile, dataset/source mismatch, or invalid `eval-v2` artifact.
   - `EconomicsError`: invalid pricing model, admission mismatch, or corrupted `contextra.economics/1` artifact.
   - `ReportingError`: invalid reporting/comparison input, size/count bound exceeded, incompatible join arguments, bundle tamper, or publication/verification failure.
+  - `ScenarioError`: invalid scenario definition/instance, treatment key inside scenario dimensions, suitability failure, generator bound error, or existing suite/generator destination.
 
 ---
 
@@ -212,3 +213,60 @@ verify_bundle(bundle_dir: str | Path) -> BundleVerification
 - Markdown and HTML renderers neutralize markup and produce static CSP offline HTML5 with zero external URLs or scripts.
 - `write_export_bundle` atomically publishes `report.json`, `report.csv`, `report.md`, `report.html`, and `manifest.json` only into a brand-new `output_dir`, raising `ReportingError` if staging cleanup fails and running `verify_bundle(dest)` before returning.
 - `verify_bundle` refuses symlinks, hardlinks, extra/missing files, path traversals, size/SHA-256 mismatches, and metadata tampering.
+
+---
+
+## Scenario Framework, Generators & Offline Suites (M6)
+
+```python
+list_scenarios(*, family: str | None = None, status: str | None = None) -> tuple[ScenarioDefinition, ...]
+get_scenario(scenario_id: str) -> ScenarioDefinition
+measure_dataset_characteristics(dataset: Dataset) -> MeasuredWorkload
+check_dataset_suitability(
+    definition: ScenarioDefinition,
+    dataset: Dataset,
+    *,
+    dimensions: Mapping[str, Json] | None = None,
+) -> MeasuredWorkload
+instantiate_scenario(
+    definition_or_id: ScenarioDefinition | str,
+    dataset: Dataset,
+    *,
+    instance_id: str | None = None,
+    dimensions: Mapping[str, Json] | None = None,
+    reference_profile: ReferenceProfile | None = None,
+    generator_provenance: Mapping[str, Json] | None = None,
+    compatibility: Mapping[str, str] | None = None,
+) -> ScenarioInstance
+load_scenario_definition(path: str | Path) -> ScenarioDefinition
+load_scenario_instance(path: str | Path) -> ScenarioInstance
+
+list_generators() -> tuple[str, ...]
+generate_scenario_dataset(
+    scenario_id: str,
+    *,
+    seed: int = 0,
+    split: str = "evaluation",
+    dimensions: Mapping[str, Json] | None = None,
+    dataset_id: str | None = None,
+) -> GeneratedWorkload
+write_generated_dataset(
+    workload: GeneratedWorkload,
+    output_dir: str | Path,
+    *,
+    context_window_tokens: int = 8192,
+) -> Path
+
+list_suites() -> tuple[BenchmarkSuite, ...]
+get_suite(suite_id: str) -> BenchmarkSuite
+run_suite(
+    suite_or_id: BenchmarkSuite | str,
+    output_dir: str | Path,
+    *,
+    evaluate: bool = False,
+) -> SuiteRunResult
+```
+
+- `ScenarioDefinition` separates intrinsic benchmark dimensions from retrieval/model/budget treatment parameters (`ScenarioError` on forbidden treatment keys).
+- `generate_scenario_dataset` deterministically builds Schema-2 synthetic workloads paired with `contextra.reference-profile/2` (`sufficient_routes`) and disjoint entity, code, and identifier pools across `"dev"`, `"tuning"`, `"validation"`, and `"evaluation"` (preserving distinct documents/questions/answers across splits while sharing underlying prose templates and filler framing, explicitly disclosed via `"shared_prose_templates_across_splits"`).
+- `evaluate_result(..., evaluator="eval-v2")` and `load_evaluation(...)` seamlessly handle both `contextra.reference-profile/1` (`-> contextra.evaluation/1`) and `contextra.reference-profile/2` (`-> contextra.evaluation/2`).

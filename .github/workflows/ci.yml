@@ -14,9 +14,9 @@ jobs:
         with:
           python-version: '${{ matrix.python }}'
       - run: python -m pip install -e '.[dev]'
-      - run: ruff format --check src tests examples/offline_demo.py examples/dense_offline_demo.py examples/hybrid_offline_demo.py examples/economics_offline_demo.py examples/reporting_offline_demo.py
-      - run: ruff check src tests examples/offline_demo.py examples/dense_offline_demo.py examples/hybrid_offline_demo.py examples/economics_offline_demo.py examples/reporting_offline_demo.py
-      - run: mypy --strict src tests examples/offline_demo.py examples/dense_offline_demo.py examples/hybrid_offline_demo.py examples/economics_offline_demo.py examples/reporting_offline_demo.py
+      - run: ruff format --check src tests examples/offline_demo.py examples/dense_offline_demo.py examples/hybrid_offline_demo.py examples/economics_offline_demo.py examples/reporting_offline_demo.py examples/scenario_framework_offline_demo.py
+      - run: ruff check src tests examples/offline_demo.py examples/dense_offline_demo.py examples/hybrid_offline_demo.py examples/economics_offline_demo.py examples/reporting_offline_demo.py examples/scenario_framework_offline_demo.py
+      - run: mypy --strict src tests examples/offline_demo.py examples/dense_offline_demo.py examples/hybrid_offline_demo.py examples/economics_offline_demo.py examples/reporting_offline_demo.py examples/scenario_framework_offline_demo.py
       - run: pytest --cov=contextra --cov-branch --cov-fail-under=85
   installed-demo:
     runs-on: ubuntu-latest
@@ -34,7 +34,7 @@ jobs:
           mkdir -p /tmp/contextra-smoke
           cp -r examples/offline-demo examples/dense-offline examples/hybrid-offline examples/evaluation-demo examples/economics-demo /tmp/contextra-smoke/
           cp tests/fixtures/results/m1-offline-v1.json /tmp/contextra-smoke/
-          cp examples/offline_demo.py examples/dense_offline_demo.py examples/hybrid_offline_demo.py examples/economics_offline_demo.py examples/reporting_offline_demo.py /tmp/contextra-smoke/
+          cp examples/offline_demo.py examples/dense_offline_demo.py examples/hybrid_offline_demo.py examples/economics_offline_demo.py examples/reporting_offline_demo.py examples/scenario_framework_offline_demo.py /tmp/contextra-smoke/
           cd /tmp/contextra-smoke
           /tmp/contextra-installed/bin/contextra validate-dataset --builtin reference-v1
           /tmp/contextra-installed/bin/contextra validate-dataset --builtin semantic-v1
@@ -43,6 +43,12 @@ jobs:
           /tmp/contextra-installed/bin/python hybrid_offline_demo.py
           /tmp/contextra-installed/bin/python economics_offline_demo.py
           /tmp/contextra-installed/bin/python reporting_offline_demo.py
+          /tmp/contextra-installed/bin/python scenario_framework_offline_demo.py
+          /tmp/contextra-installed/bin/contextra scenarios list --format json
+          /tmp/contextra-installed/bin/contextra scenarios inspect ref-005-multi-doc-evidence --builtin semantic-v1 --format summary
+          /tmp/contextra-installed/bin/contextra scenarios generate ref-008-needle-in-haystack --output-dir gen-nih --seed 3 --split validation --format summary
+          /tmp/contextra-installed/bin/contextra suite list --format summary
+          /tmp/contextra-installed/bin/contextra suite run smoke --output-dir suite-smoke --evaluate --format json
           /tmp/contextra-installed/bin/contextra run evaluation-demo/config.toml --output-dir evaluation-runs
           set -- evaluation-runs/*/result.json
           /tmp/contextra-installed/bin/contextra evaluate "$1" --evaluator eval-v2 --reference-profile evaluation-demo/profile.json --dataset evaluation-demo/dataset --output-dir evaluation-new
@@ -61,3 +67,5 @@ jobs:
           test -s economics-historical/economics.json && test -s economics-historical/economics.md
           test -s bundle-proj/manifest.json && test -s bundle-proj/report.html
           test -s bundle-cmp/manifest.json && test -s bundle-cmp/report.html
+          test -s gen-nih/reference_profile.json && test -s gen-nih/scenario_instance.json
+          test -s suite-smoke/suite_summary.json && test -s suite-smoke/suite_report.md
