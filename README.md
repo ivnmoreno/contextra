@@ -1159,7 +1159,7 @@ Ranking uses BM25 with the following parameters:
 The inverse document frequency is calculated as:
 
 $$
-\operatorname{IDF}(t)=
+\mathrm{IDF}(t)=
 \ln\left(1+\frac{N-df(t)+0.5}{df(t)+0.5}\right)
 $$
 
