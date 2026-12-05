@@ -1166,11 +1166,11 @@ $$
 The BM25 score is calculated as:
 
 $$
-\operatorname{BM25}(q,d)=
+\mathrm{BM25}(q,d)=
 \sum_{t\in q}
-\operatorname{IDF}(t)
+\mathrm{IDF}(t)
 \frac{f(t,d)(k_1+1)}
-{f(t,d)+k_1\left(1-b+b\frac{|d|}{\operatorname{avgdl}}\right)}
+{f(t,d)+k_1\left(1-b+b\frac{|d|}{\mathrm{avgdl}}\right)}
 $$
 
 Only passages with positive qualifying scores are selected, up to the
@@ -1227,7 +1227,7 @@ flowchart LR
 Cosine similarity is defined as:
 
 $$
-\operatorname{cosine}(q,d)=
+\mathrm{cosine}(q,d)=
 \frac{q\cdot d}
 {\lVert q\rVert_2\lVert d\rVert_2}
 $$
@@ -1269,9 +1269,9 @@ Contextra validates rendered requests against a configured context budget.
 The current estimator uses:
 
 $$
-\operatorname{estimate}(text)=
+\mathrm{estimate}(text)=
 \left\lceil
-\frac{\operatorname{UTF8Bytes}(text)}{4}
+\frac{\mathrm{UTF8Bytes}(text)}{4}
 \right\rceil
 $$
 
@@ -1356,7 +1356,7 @@ Evidence coverage measures whether the annotated source evidence was
 actually present in the delivered context.
 
 $$
-\operatorname{EvidenceCoverage}=
+\text{EvidenceCoverage}=
 \frac{\text{Delivered Gold Evidence Spans}}
 {\text{All Required Gold Evidence Spans}}
 $$
