@@ -353,7 +353,7 @@ def _label(value: Json) -> str:
 def _exclusion_label(measure: dict[str, Json]) -> str:
     return ", ".join(
         f"{item['state']}/{item['reason']}={item['count']}"
-        for item in map(as_object, as_array(measure["exclusions"]))
+        for item in map(as_object, as_array(measure.get("exclusions", [])))
     )
 
 
@@ -439,6 +439,28 @@ def render_evaluation_report(artifact: "EvaluationArtifact") -> str:
             lines.append(line + (f" Excluded {excluded}." if excluded else ""))
         else:
             lines.append(_summary_line("retrieval-to-delivery", comparison))
+        if "sufficiency" in summary:
+            suf = as_object(summary["sufficiency"])
+            lines.append(_summary_line("evidence sufficiency rate", suf["sufficiency_rate"]))
+            lines.append(
+                _summary_line("best-route group coverage", suf["best_route_group_coverage_mean"])
+            )
+            joint = as_object(suf["joint_outcomes"])
+            j_counts = as_object(joint["counts"])
+            lines.append(
+                "- Joint outcomes (correct/incorrect vs sufficient/insufficient, "
+                f"n={joint['denominator']}/{joint['population']}): "
+                f"correct_sufficient={j_counts['correct_sufficient']}, "
+                f"correct_insufficient={j_counts['correct_insufficient']}, "
+                f"incorrect_sufficient={j_counts['incorrect_sufficient']}, "
+                f"incorrect_insufficient={j_counts['incorrect_insufficient']}"
+            )
+            lines.append(
+                _summary_line("correctness | sufficient", joint["correctness_given_sufficient"])
+            )
+            lines.append(
+                _summary_line("correctness | insufficient", joint["correctness_given_insufficient"])
+            )
         lines.append("")
     lines += [
         "## Observation keys",

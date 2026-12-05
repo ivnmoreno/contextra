@@ -25,8 +25,10 @@ from .jsonio import (
     loads,
     nonempty,
 )
+from .passages import Passage, segment
 
 PROFILE_SCHEMA = "contextra.reference-profile/1"
+PROFILE_SCHEMA_V2 = "contextra.reference-profile/2"
 
 
 @dataclass(frozen=True, slots=True)
@@ -58,9 +60,32 @@ class RequiredComponent:
 
 
 @dataclass(frozen=True, slots=True)
+class EvidenceAtom:
+    atom_id: str
+    document_id: str
+    char_start: int
+    char_end: int
+    passage_id: str | None = None
+    quote: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class EvidenceGroup:
+    group_id: str
+    atoms: tuple[EvidenceAtom, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class SufficientRoute:
+    route_id: str
+    groups: tuple[EvidenceGroup, ...]
+
+
+@dataclass(frozen=True, slots=True)
 class QuestionReference:
     question_id: str
     components: tuple[RequiredComponent, ...]
+    sufficient_routes: tuple[SufficientRoute, ...] | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -115,11 +140,114 @@ def _components(raw: Json, gold_count: int) -> tuple[RequiredComponent, ...]:
     return tuple(components)
 
 
+def _parse_sufficient_routes(
+    raw: Json,
+    answerable: bool,
+    documents: dict[str, str],
+    passages: dict[str, Passage],
+) -> tuple[SufficientRoute, ...] | None:
+    if raw is None:
+        return None
+    if not answerable:
+        raise ValueError("unanswerable question cannot define sufficient_routes")
+    route_items = as_array(raw)
+    if not route_items:
+        raise ValueError("sufficient_routes cannot be empty when present")
+    routes: list[SufficientRoute] = []
+    seen_route_ids: set[str] = set()
+    seen_route_sigs: set[frozenset[frozenset[tuple[str, int, int]]]] = set()
+    for raw_route in route_items:
+        route_obj = as_object(raw_route)
+        fields(route_obj, {"route_id", "groups"})
+        route_id = nonempty(route_obj["route_id"])
+        if route_id in seen_route_ids:
+            raise ValueError("duplicate route_id")
+        seen_route_ids.add(route_id)
+        group_items = as_array(route_obj["groups"])
+        if not group_items:
+            raise ValueError("route groups cannot be empty")
+        groups: list[EvidenceGroup] = []
+        seen_group_ids: set[str] = set()
+        seen_group_sigs: set[frozenset[tuple[str, int, int]]] = set()
+        for raw_group in group_items:
+            group_obj = as_object(raw_group)
+            fields(group_obj, {"group_id", "atoms"})
+            group_id = nonempty(group_obj["group_id"])
+            if group_id in seen_group_ids:
+                raise ValueError("duplicate group_id")
+            seen_group_ids.add(group_id)
+            atom_items = as_array(group_obj["atoms"])
+            if not atom_items:
+                raise ValueError("group atoms cannot be empty")
+            atoms: list[EvidenceAtom] = []
+            seen_atom_ids: set[str] = set()
+            seen_spans: set[tuple[str, int, int]] = set()
+            for raw_atom in atom_items:
+                atom_obj = as_object(raw_atom)
+                fields(
+                    atom_obj,
+                    {"atom_id", "document_id", "char_start", "char_end"},
+                    {"passage_id", "quote"},
+                )
+                atom_id = nonempty(atom_obj["atom_id"])
+                if atom_id in seen_atom_ids:
+                    raise ValueError("duplicate atom_id")
+                seen_atom_ids.add(atom_id)
+                doc_id = nonempty(atom_obj["document_id"])
+                doc_text = documents.get(doc_id)
+                if doc_text is None:
+                    raise ValueError("unknown document_id in evidence atom")
+                start = atom_obj["char_start"]
+                end = atom_obj["char_end"]
+                if (
+                    type(start) is not int
+                    or type(end) is not int
+                    or not (0 <= start < end <= len(doc_text))
+                ):
+                    raise ValueError("invalid character span coordinates")
+                excerpt = doc_text[start:end]
+                if not excerpt.strip():
+                    raise ValueError("empty whitespace span in evidence atom")
+                passage_id = (
+                    nonempty(atom_obj["passage_id"])
+                    if atom_obj.get("passage_id") is not None
+                    else None
+                )
+                if passage_id is not None:
+                    passage = passages.get(passage_id)
+                    if (
+                        passage is None
+                        or passage.document_id != doc_id
+                        or not (passage.char_start <= start < end <= passage.char_end)
+                    ):
+                        raise ValueError("evidence atom span escapes declared passage")
+                quote = nonempty(atom_obj["quote"]) if atom_obj.get("quote") is not None else None
+                if quote is not None and " ".join(quote.split()) != " ".join(excerpt.split()):
+                    raise ValueError("evidence atom quote contradicts document span")
+                span = (doc_id, start, end)
+                if span in seen_spans:
+                    raise ValueError("duplicate evidence atom span in group")
+                seen_spans.add(span)
+                atoms.append(EvidenceAtom(atom_id, doc_id, start, end, passage_id, quote))
+            group_sig = frozenset(seen_spans)
+            if group_sig in seen_group_sigs:
+                raise ValueError("duplicate evidence group in route")
+            seen_group_sigs.add(group_sig)
+            groups.append(EvidenceGroup(group_id, tuple(atoms)))
+        route_sig = frozenset(seen_group_sigs)
+        if route_sig in seen_route_sigs:
+            raise ValueError("duplicate sufficient route in question")
+        seen_route_sigs.add(route_sig)
+        routes.append(SufficientRoute(route_id, tuple(groups)))
+    return tuple(routes)
+
+
 def _parse_profile(raw: Json, dataset: Dataset) -> ReferenceProfile:
     data = as_object(raw)
     fields(data, {"schema", "profile_id", "revision", "dataset", "provenance", "questions"})
     identity = DatasetIdentity.from_dataset(dataset)
-    if data["schema"] != PROFILE_SCHEMA or data["dataset"] != identity.to_dict():
+    schema = data["schema"]
+    if schema not in (PROFILE_SCHEMA, PROFILE_SCHEMA_V2) or data["dataset"] != identity.to_dict():
         raise ValueError("unsupported schema or dataset identity")
     provenance = as_object(data["provenance"])
     fields(provenance, {"author", "basis"}, {"reviewed_by", "reviewed_on"})
@@ -129,10 +257,17 @@ def _parse_profile(raw: Json, dataset: Dataset) -> ReferenceProfile:
         if date.fromisoformat(reviewed).isoformat() != reviewed:
             raise ValueError("invalid review date")
     annotations = {a.question_id: a for a in dataset.annotations}
+    documents = {d.id: d.text for d in dataset.corpus}
+    passages = (
+        {p.passage_id: p for p in segment(dataset.corpus)} if schema == PROFILE_SCHEMA_V2 else {}
+    )
     questions: list[QuestionReference] = []
     for item in as_array(data["questions"]):
         entry = as_object(item)
-        fields(entry, {"question_id", "components"})
+        if schema == PROFILE_SCHEMA:
+            fields(entry, {"question_id", "components"})
+        else:
+            fields(entry, {"question_id", "components"}, {"sufficient_routes"})
         key = nonempty(entry["question_id"])
         annotation = annotations.pop(key, None)
         if annotation is None:
@@ -140,11 +275,18 @@ def _parse_profile(raw: Json, dataset: Dataset) -> ReferenceProfile:
         components = _components(entry["components"], len(annotation.evidence))
         if bool(components) != annotation.answerable:
             raise ValueError("invalid component population")
-        questions.append(QuestionReference(key, components))
+        routes = (
+            _parse_sufficient_routes(
+                entry.get("sufficient_routes"), annotation.answerable, documents, passages
+            )
+            if schema == PROFILE_SCHEMA_V2
+            else None
+        )
+        questions.append(QuestionReference(key, components, routes))
     if annotations:
         raise ValueError("incomplete question population")
     return ReferenceProfile(
-        PROFILE_SCHEMA,
+        str(schema),
         nonempty(data["profile_id"]),
         _positive(data["revision"]),
         identity,
@@ -200,8 +342,14 @@ def _load_bounded_reference_profile(
             raise EconomicsError("profile: invalid input")
         total_components = 0
         for item in questions_arr:
-            comps = as_array(as_object(item)["components"])
+            q_obj = as_object(item)
+            comps = as_array(q_obj["components"])
             total_components += len(comps)
+            raw_routes = q_obj.get("sufficient_routes")
+            if raw_routes is not None:
+                for raw_route in as_array(raw_routes):
+                    for raw_group in as_array(as_object(raw_route)["groups"]):
+                        total_components += len(as_array(as_object(raw_group)["atoms"]))
             if total_components > max_components:
                 raise EconomicsError("profile: invalid input")
         dataset.validate()
@@ -234,7 +382,11 @@ def _validate_economics_profile(
         raise EconomicsError("profile: invalid input") from None
     if len(profile.questions) > max_questions:
         raise EconomicsError("profile: invalid input")
-    if sum(len(q.components) for q in profile.questions) > max_components:
+    total_items = sum(
+        len(q.components) + sum(len(g.atoms) for r in (q.sufficient_routes or ()) for g in r.groups)
+        for q in profile.questions
+    )
+    if total_items > max_components:
         raise EconomicsError("profile: invalid input")
     _check_economic_id(profile.profile_id, "profile", max_chars=max_id_chars)
     snap_bytes = profile._snapshot.encode("utf-8")

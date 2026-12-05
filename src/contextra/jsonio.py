@@ -5,9 +5,13 @@ import json
 import math
 from collections.abc import Mapping, Set
 from pathlib import Path
+from types import MappingProxyType
 from typing import TypeAlias, cast
 
 Json: TypeAlias = None | bool | int | float | str | list["Json"] | dict[str, "Json"]
+FrozenJson: TypeAlias = (
+    None | bool | int | float | str | tuple["FrozenJson", ...] | Mapping[str, "FrozenJson"]
+)
 
 
 class ContextraError(ValueError):
@@ -51,6 +55,37 @@ def canonical(value: object) -> str:
 
 def fingerprint(value: object) -> str:
     return hashlib.sha256(canonical(value).encode("utf-8")).hexdigest()
+
+
+def freeze_json(value: object) -> FrozenJson:
+    """Recursively freeze a JSON-like value into immutable tuples and MappingProxyTypes."""
+    if value is None or isinstance(value, (bool, int, float, str)):
+        if isinstance(value, float) and not math.isfinite(value):
+            raise ValueError("non-finite float in frozen JSON value")
+        return value
+    if isinstance(value, (list, tuple)):
+        return tuple(freeze_json(item) for item in value)
+    if isinstance(value, Mapping):
+        frozen: dict[str, FrozenJson] = {}
+        for k, v in sorted(value.items(), key=lambda kv: str(kv[0])):
+            if not isinstance(k, str):
+                raise ValueError("mapping keys must be strings")
+            frozen[k] = freeze_json(v)
+        return MappingProxyType(frozen)
+    raise TypeError(f"unsupported value type for frozen JSON: {type(value).__name__}")
+
+
+def thaw_json(value: object) -> Json:
+    """Return a completely detached mutable JSON copy from frozen or mutable JSON structures."""
+    if value is None or isinstance(value, (bool, int, float, str)):
+        if isinstance(value, float) and not math.isfinite(value):
+            raise ValueError("non-finite float in JSON value")
+        return value
+    if isinstance(value, (list, tuple)):
+        return [thaw_json(item) for item in value]
+    if isinstance(value, Mapping):
+        return {str(k): thaw_json(v) for k, v in value.items()}
+    raise TypeError(f"unsupported value type for JSON export: {type(value).__name__}")
 
 
 def as_object(value: object) -> dict[str, Json]:
@@ -279,6 +314,17 @@ def _check_utf8_bytes_budget(
 
 class ReportingError(ContextraError):
     """Invalid input, projection, comparison, bundle manifest or publication state."""
+
+
+class ScenarioError(ContextraError):
+    """Invalid scenario definition, instance, generator, suitability or suite input."""
+
+
+MAX_SCENARIO_BYTES = 1_048_576
+MAX_SUITE_BYTES = 4_194_304
+MAX_GENERATED_DOCS = 2_000
+MAX_GENERATED_QUESTIONS = 500
+MAX_GENERATED_CORPUS_BYTES = 4_194_304
 
 
 MAX_REPORTING_SOURCE_BYTES = 536_870_912

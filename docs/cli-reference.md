@@ -19,6 +19,8 @@ contextra [--version] [--help] <command> ...
 | `compare` | Compare 2–16 runs/projections with 7-family compatibility | `INPUTS...` (`>= 2`) | Yes |
 | `export` | Atomically write a portable 5-file export bundle | `RESULT` / `--from-*`, `--output-dir` | Yes |
 | `verify` | Verify bundle directory inventory, SHA-256 digests, and schemas | `BUNDLE_DIR` | Yes |
+| `scenarios` | List, inspect, validate, and generate reusable scenario datasets | `list` / `inspect` / `generate` | Yes |
+| `suite` | List and execute reproducible offline benchmark suites (`smoke`, `core`) | `list` / `run` | Yes |
 
 ## Exit Codes
 
@@ -69,7 +71,7 @@ contextra evaluate RESULT \
   --output-dir DIR
 ```
 
-Evaluates an existing saved result offline under `eval-v2` using a complete, dataset-bound `contextra.reference-profile/1` file, writing `evaluation.json` and `evaluation.md` into `DIR`.
+Evaluates an existing saved result offline under `eval-v2` using a complete, dataset-bound `contextra.reference-profile/1` (emitting `contextra.evaluation/1`) or `contextra.reference-profile/2` with evaluator-only `sufficient_routes` (emitting `contextra.evaluation/2`), writing `evaluation.json` and `evaluation.md` into `DIR`.
 
 ### `contextra economics`
 
@@ -96,8 +98,8 @@ When omitted (`dataset` absent), projection operates in `"recorded_inspection"` 
 
 - `--dataset PATH` / `--builtin NAME`: mutually exclusive source dataset binding.
 - `--evaluator {eval-v1,eval-v2}`: optional explicit evaluator (`eval-v2` requires `--reference-profile`; `--evaluation` requires `--evaluator eval-v2` and `--reference-profile`).
-- `--reference-profile PATH`: validated `contextra.reference-profile/1` file (allowed only with `--evaluator eval-v2`).
-- `--evaluation PATH`: validated `contextra.evaluation/1` artifact (requires `--evaluator eval-v2` and `--reference-profile`).
+- `--reference-profile PATH`: validated `contextra.reference-profile/1` or `/2` file (allowed only with `--evaluator eval-v2`).
+- `--evaluation PATH`: validated `contextra.evaluation/1` or `/2` artifact (requires `--evaluator eval-v2` and `--reference-profile`).
 - `--pricing PATH`: validated `contextra.pricing/1` file (requires `--dataset`/`--builtin`).
 - `--economics PATH`: validated `contextra.economics/1` file (requires `--pricing` and `--dataset`/`--builtin`).
 
@@ -151,3 +153,55 @@ contextra verify BUNDLE_DIR [--format {summary,json}]
 
 - Inspects `BUNDLE_DIR` safely (`O_NOFOLLOW`, rejecting symlinks, hardlink aliases, extra/missing files, path traversal, size/digest mismatches, and schema/metadata mismatches against `report.json`).
 - Outputs verification metadata including explicit `integrity_scope=manifest_consistency_only_not_source_authenticity`.
+
+---
+
+## Scenario Framework & Offline Suite Commands (M6)
+
+### `contextra scenarios list`
+
+```bash
+contextra scenarios list [--family FAMILY] [--status {supported,partial,planned,unsupported}] [--format {summary,json}]
+```
+
+Lists built-in `ScenarioDefinition` entries and explicit support coverage labels across `REF-001`–`REF-015`.
+
+### `contextra scenarios inspect`
+
+```bash
+contextra scenarios inspect SCENARIO_ID \
+  [(--dataset DIR | --builtin NAME)] \
+  [--dimension KEY=VALUE ...] \
+  [--format {summary,json}]
+```
+
+Displays a `ScenarioDefinition` contract (`contextra.scenario-definition/1`). When `--dataset` or `--builtin` is provided, checks dataset suitability, measures workload characteristics, validates `--dimension` values (rejecting treatment keys such as `top_k` or `model`), and outputs `ScenarioInstance` (`instance_fingerprint`).
+
+### `contextra scenarios generate`
+
+```bash
+contextra scenarios generate SCENARIO_ID \
+  --output-dir DIR \
+  [--seed INT] \
+  [--split {dev,tuning,validation,evaluation}] \
+  [--dimension KEY=VALUE ...] \
+  [--format {summary,json}]
+```
+
+Deterministically materializes a bounded synthetic workload (`manifest.json`, `documents.jsonl`, `questions.jsonl`, `annotations.jsonl`), `reference_profile.json` (`contextra.reference-profile/2`), `scenario_instance.json` (`contextra.scenario-instance/1`), and runnable `config.toml` into a brand-new non-existing `DIR` using disjoint split entity/code pools (with shared sentence templates disclosed in provenance).
+
+### `contextra suite list`
+
+```bash
+contextra suite list [--format {summary,json}]
+```
+
+Lists reproducible offline benchmark suites (`smoke` and `core`).
+
+### `contextra suite run`
+
+```bash
+contextra suite run SUITE_ID --output-dir DIR [--evaluate] [--format {summary,json}]
+```
+
+Executes each suite entry offline through `run_experiment` (and `evaluate_result` when `--evaluate` is supplied for generated entries), refusing existing directories and publishing `suite_summary.json` (`contextra.suite-summary/1`) and `suite_report.md`.

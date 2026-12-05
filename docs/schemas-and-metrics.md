@@ -10,12 +10,17 @@ Contextra separates persisted execution results from evaluation, economics, proj
 | M2 embedding-aware result | `contextra.result/2` | `run` without Hybrid (pinned in `m2-offline-v2.json`) |
 | M3 Hybrid routing result | `contextra.result/3` | `run` with Hybrid enabled |
 | Compositional reference profile | `contextra.reference-profile/1` | User-authored for `eval-v2` |
-| Offline `eval-v2` evaluation | `contextra.evaluation/1` | `evaluate` / `evaluate_result` |
+| DNF sufficiency reference profile | `contextra.reference-profile/2` | User-authored or generator for M6 `eval-v2` |
+| Offline `eval-v2` evaluation | `contextra.evaluation/1` | `evaluate` / `evaluate_result` (with profile v1) |
+| Offline `eval-v2` sufficiency evaluation | `contextra.evaluation/2` | `evaluate` / `evaluate_result` (with profile v2) |
 | Versioned pricing schedule | `contextra.pricing/1` | User-authored (`examples/economics-demo/pricing.json`) |
 | Retrospective workload economics | `contextra.economics/1` | `economics` / `derive_economics` |
 | Single-run normalized projection | `contextra.reporting_projection/1` | `inspect` / `export` / `project_run` |
 | Multi-run compatibility comparison | `contextra.comparison/1` | `compare` / `compare_runs` |
 | Portable 5-file export manifest | `contextra.export_bundle/1` | `export` / `compare --output-dir` / `write_export_bundle` |
+| Reusable scenario definition | `contextra.scenario-definition/1` | `scenarios` / `ScenarioDefinition` |
+| Bound scenario workload instance | `contextra.scenario-instance/1` | `scenarios inspect\|generate` / `instantiate_scenario` (separates intrinsic `instance_fingerprint` from `content_sha256` artifact integrity covering derived `measured_workload` and `compatibility`) |
+| Offline suite execution summary | `contextra.suite-summary/1` | `suite run` / `run_suite` |
 
 ## 2. Evidence Tiers (No Silent Upgrade or Downgrade)
 
@@ -95,3 +100,21 @@ Whenever a prerequisite for meaningful comparison is violated, `delta_permitted`
 - `unavailable_or_not_applicable_metric` / `multi_factor_exploratory`
 
 No cross-evaluator CPS deltas, mismatched-profile `eval-v2` quality/CPS deltas, mixed-currency cost deltas, or mismatched pricing-basis (`uniform_hypothetical` vs `provider_model_bound`, differing categories, triggers, or assumptions) cost/CPS deltas are ever computed. All persisted projections and comparisons enforce strict recursive schema allowlists, trusted internal limitation definitions, closed token sets, identity uniqueness, provenance/tier mutual consistency, comparison classification/treatment/population-alignment/denominator coherence, suppressed-comparison delta invariants (suppressed rows cannot claim `controlled` or numeric `delta.value`), and exact arithmetic delta verification.
+
+---
+
+## 6. M6 Disjunctive/Conjunctive Evidence Sufficiency (`contextra.reference-profile/2` -> `contextra.evaluation/2`)
+
+When `evaluate_result` receives a `contextra.reference-profile/2` profile:
+
+- **Evaluator-only DNF structure**: Each answerable question may declare optional `sufficient_routes` as an OR-of-AND-of-OR tree:
+  - A question has at least one `SufficientRoute` (disjunctive: satisfying any route makes `sufficient = true`).
+  - A route contains conjunctive `EvidenceGroup` entries (ALL groups must be satisfied for the route to be satisfied).
+  - A group contains alternative `EvidenceAtom` character spans (`[char_start, char_end)` in a verified corpus document, optionally checked against a containing `passage_id` and whitespace-normalized `quote`).
+  - Unanswerable questions forbid `sufficient_routes` (`state="not_applicable"`, `reason="unanswerable"`). Answerable questions omitting `sufficient_routes` emit `state="unavailable"`, `reason="no_sufficiency_annotation"`.
+- **Contiguous Span Merging**: Delivered segments per document are deduplicated and merged when overlapping or directly contiguous (`end == next_start`); an `EvidenceAtom` is satisfied iff a merged interval covers `[char_start, char_end)`.
+- **Row & Summary Measurements**:
+  - Row level: `sufficient` (`bool`), `best_route_id`, `best_route_group_coverage`, `satisfied_group_count`, `required_group_count`, `routes[]`. Non-attempted incompatible rows emit `not_applicable` (`incompatible`); non-attempted skipped/interrupted rows emit `not_evaluated`.
+  - Summary level: `sufficiency_rate`, `best_route_group_coverage_mean`, and `joint_outcomes` reporting explicit denominators/exclusions alongside the four joint counts (`correct_sufficient`, `correct_insufficient`, `incorrect_sufficient`, `incorrect_insufficient`) plus conditional accuracies (`correctness_given_sufficient`, `correctness_given_insufficient`, emitting `unavailable` on zero denominator).
+  - Limitations explicitly disclose `sufficiency_is_annotated_evidence_not_causality` and `sufficiency_does_not_guarantee_answerability`.
+- **Backward Compatibility**: Profiles with schema `contextra.reference-profile/1` continue emitting `contextra.evaluation/1` identically with zero sufficiency keys added.

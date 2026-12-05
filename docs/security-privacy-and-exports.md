@@ -72,5 +72,16 @@ Portable outputs substitute deterministic, report-local ordinal aliases (`run-00
 | `MAX_BUNDLE_FILES` | 5 |
 | `MAX_CELL_TEXT_CHARS` | 4,096 |
 | `MAX_PATH_COMPONENT_CHARS` | 255 |
+| `MAX_SCENARIO_BYTES` | 1,048,576 (1 MiB) |
+| `MAX_SUITE_BYTES` | 4,194,304 (4 MiB) |
+| `MAX_GENERATED_DOCS` | 2,000 |
+| `MAX_GENERATED_QUESTIONS` | 500 |
+| `MAX_GENERATED_CORPUS_BYTES` | 4,194,304 (4 MiB) |
 
-All reporting JSON parsers use strict UTF-8 decoding, reject duplicate JSON keys, reject non-finite numbers (`NaN`, `Infinity`), and reject surrogates. `inspect`, `compare`, `export`, and `verify` never open sockets, load credentials from environment variables, or invoke generation/embedding providers.
+All reporting JSON parsers use strict UTF-8 decoding, reject duplicate JSON keys, reject non-finite numbers (`NaN`, `Infinity`), and reject surrogates. `inspect`, `compare`, `export`, `verify`, `scenarios list|inspect|generate`, and offline `suite run` never open sockets, load credentials from environment variables, or contact external endpoints.
+
+## 6. M6 Scenario Split Isolation, Ground-Truth Isolation & Exclusive Publication
+
+- **Ground-Truth `sufficient_routes` Isolation**: DNF `sufficient_routes` spans exist strictly inside evaluator-only `contextra.reference-profile/2` artifacts. Execution configs, corpus manifests (`manifest.json`), retrieval indexes, prompts, and `result.json` outputs never receive or leak `sufficient_routes`.
+- **Disjoint Split Entity & Code Pools (with Shared Templates)**: `generate_scenario_dataset(..., split=...)` partitions document/question identifiers, split prefixes, code numeric ranges, facility bays, equipment items, marker labels, and supervisor entities across `"dev"`, `"tuning"`, `"validation"`, and `"evaluation"`, guaranteeing distinct full documents, questions, and expected answer entities/codes across splits even at identical seeds. However, underlying sentence templates, question framing, function words, and shared administrative filler sentences remain intentionally shared across splits, so token-level lexical overlap across splits is non-zero (`shared_prose_templates_across_splits`); synthetic splits do not isolate structural template phrasing.
+- **Exclusive Materialization**: `write_generated_dataset` and `run_suite` reserve non-existing target directories (`exist_ok=False`) and publish files via `O_CREAT | O_EXCL | O_NOFOLLOW`, rejecting symlink destinations or existing directories.

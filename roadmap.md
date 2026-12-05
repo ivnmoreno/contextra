@@ -35,13 +35,13 @@ No production infrastructure or advanced verification tool is required before sp
 
 | ID | Product increment | Principal dependencies | Planned status |
 |---|---|---|---|
-| M0 | Minimal foundation | Preparation | Proposed; included in M1 by default |
-| M1 | First Full Context versus RAG comparison | M0, approved applicable scientific requirements | First implementation priority |
-| M2 | Provider and dense retrieval extensions | M1 | Planned |
-| M3 | Hybrid knowledge delivery | M1; M2 for dense-based comparisons | Planned |
-| M4 | Expanded evaluation and economics | M1–M3 | Complete (offline verification; `eval-v2`, `economics`) |
-| M5 | Reporting and usability | M1, M4 | Complete (offline verification; `inspect`, `compare`, `export`, `verify`) |
-| M6 | Reusable scenario and dataset framework | M1–M5 | Planned |
+| M0 | Minimal foundation | Preparation | Complete (accepted) |
+| M1 | First Full Context versus RAG comparison | M0, approved applicable scientific requirements | Complete (accepted) |
+| M2 | Provider and dense retrieval extensions | M1 | Complete (accepted) |
+| M3 | Hybrid knowledge delivery | M1; M2 for dense-based comparisons | Complete (accepted; offline verification) |
+| M4 | Expanded evaluation and economics | M1–M3 | Complete (accepted; `eval-v2`, `economics`) |
+| M5 | Reporting and usability | M1, M4 | Complete (accepted; `inspect`, `compare`, `export`, `verify`) |
+| M6 | Reusable scenario and dataset framework | M1–M5 | Implemented (offline verification pending maintainer acceptance; Feature 007) |
 | M7 | Multilingual workloads | M2, M6 | Planned |
 | M8 | Code workloads | M2, M6 | Planned |
 | M9 | Retrieval configuration experiments | M2, M4, M6 | Planned |

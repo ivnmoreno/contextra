@@ -5,7 +5,12 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from .dataset import Dataset
-from .expanded_metrics import component_measure, retrieval_and_delivery, summarize
+from .expanded_metrics import (
+    component_measure,
+    retrieval_and_delivery,
+    sufficiency_measure,
+    summarize,
+)
 from .jsonio import (
     MAX_ECONOMIC_ID_CHARS,
     MAX_EVALUATION_BYTES,
@@ -23,7 +28,12 @@ from .jsonio import (
     fingerprint,
     loads,
 )
-from .reference_profile import DatasetIdentity, ReferenceProfile, validate_profile
+from .reference_profile import (
+    PROFILE_SCHEMA_V2,
+    DatasetIdentity,
+    ReferenceProfile,
+    validate_profile,
+)
 from .replay_source import ReplaySource, read_replay_source
 
 
@@ -59,6 +69,8 @@ def _answer_rows(replay: ReplaySource, profile: ReferenceProfile) -> list[dict[s
 
 
 _SCHEMA = "contextra.evaluation/1"
+_SCHEMA_V2 = "contextra.evaluation/2"
+_SUPPORTED_SCHEMAS = (_SCHEMA, _SCHEMA_V2)
 _METHODS: dict[str, Json] = {
     "evaluator": "eval-v2",
     "normalization": "norm-v1",
@@ -67,6 +79,10 @@ _METHODS: dict[str, Json] = {
     "evidence": "legacy-delivered-evidence-v1",
     "aggregation": "evaluation-populations-v1",
 }
+_METHODS_V2: dict[str, Json] = {
+    **_METHODS,
+    "sufficiency": "delivered-span-sufficiency-v1",
+}
 _LIMITATIONS = (
     "lexical_presence_only",
     "annotated_relevance_only",
@@ -74,6 +90,11 @@ _LIMITATIONS = (
     "attempt_is_local",
     "attribution_unsupported",
     "scope_limited_to_source_workload",
+)
+_LIMITATIONS_V2 = (
+    *_LIMITATIONS,
+    "sufficiency_is_annotated_evidence_not_causality",
+    "sufficiency_does_not_guarantee_answerability",
 )
 
 
@@ -112,10 +133,14 @@ def _evaluate_replay(
         raise EvaluationError("source: invalid or inconsistent result")
     rows = _answer_rows(replay, profile)
     documents = {doc.id: doc.text for doc in dataset.corpus}
+    is_v2 = profile.schema == PROFILE_SCHEMA_V2
+    routes_by_q = {q.question_id: q.sufficient_routes for q in profile.questions} if is_v2 else {}
     for row, obs in zip(rows, replay.observations, strict=True):
         row.update(retrieval_and_delivery(obs, documents, replay.passages))
+        if is_v2:
+            row["sufficiency"] = sufficiency_measure(obs, routes_by_q.get(obs.key[0]))
     payload: dict[str, Json] = {
-        "schema": _SCHEMA,
+        "schema": _SCHEMA_V2 if is_v2 else _SCHEMA,
         "source": replay.identity.to_dict(),
         "dataset": replay.dataset.to_dict(),
         "profile": {
@@ -124,12 +149,15 @@ def _evaluate_replay(
             "schema": profile.schema,
             "fingerprint": profile.fingerprint,
         },
-        "methods": _METHODS,
+        "methods": _METHODS_V2 if is_v2 else _METHODS,
         "rows": list[Json](rows),
         "summaries": summarize(
-            rows, replay.strategies, {a.question_id for a in dataset.annotations if a.answerable}
+            rows,
+            replay.strategies,
+            {a.question_id for a in dataset.annotations if a.answerable},
+            include_sufficiency=is_v2,
         ),
-        "limitations": list[Json](_LIMITATIONS),
+        "limitations": list[Json](_LIMITATIONS_V2 if is_v2 else _LIMITATIONS),
     }
     payload["content_sha256"] = fingerprint(payload)
     artifact = object.__new__(EvaluationArtifact)
@@ -144,7 +172,7 @@ def _validate_evaluation_payload(
     profile: ReferenceProfile,
     evaluator: str,
 ) -> EvaluationArtifact:
-    if not isinstance(candidate, dict) or candidate.get("schema") != _SCHEMA:
+    if not isinstance(candidate, dict) or candidate.get("schema") not in _SUPPORTED_SCHEMAS:
         raise EvaluationError("artifact: unsupported schema or invalid input")
     digest = candidate.get("content_sha256")
     if digest != fingerprint({k: v for k, v in candidate.items() if k != "content_sha256"}):
@@ -175,7 +203,7 @@ def _validate_bounded_evaluation_artifact(
             raw, "evaluation", max_depth=max_depth, max_array_len=max_rows
         )
     )
-    if data.get("schema") != _SCHEMA:
+    if data.get("schema") not in _SUPPORTED_SCHEMAS:
         raise EconomicsError("evaluation: invalid input")
     try:
         rows = as_array(data["rows"])
@@ -218,7 +246,7 @@ def load_evaluation(
 ) -> EvaluationArtifact:
     """Read an artifact only after independent, complete source-bound recomputation."""
     candidate = evaluation_json(path, "artifact")
-    if not isinstance(candidate, dict) or candidate.get("schema") != _SCHEMA:
+    if not isinstance(candidate, dict) or candidate.get("schema") not in _SUPPORTED_SCHEMAS:
         raise EvaluationError("artifact: unsupported schema or invalid input")
     digest = candidate.get("content_sha256")
     if digest != fingerprint({k: v for k, v in candidate.items() if k != "content_sha256"}):

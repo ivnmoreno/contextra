@@ -81,3 +81,17 @@ contextra export tests/fixtures/results/m2-offline-v2.json --output-dir out/m2-r
 **Cause:** Contextra disables external requests and loopback HTTP by default and never reads credentials unless authorized and set in environment variables.
 
 **Resolution:** Copy the starter config, export the configured `api_key_env` environment variable, and explicitly set `authorize_external_requests = true` (plus `authorize_loopback_http = true` for loopback HTTP Ollama).
+
+---
+
+## 8. Scenario Suitability, Treatment Keys, and Generator Destination Errors (`ScenarioError`)
+
+**Symptom:** `contextra scenarios inspect|generate` or `contextra suite run` exits with code `2` reporting a treatment key violation, unsupported scenario, suitability mismatch, or pre-existing destination directory.
+
+**Cause:**
+- Scenario dimensions describe intrinsic corpus/task properties (`document_count`, `target_doc_chars`, `needle_depth`, `split`, etc.) — treatment settings (`top_k`, `strategies`, `model`, `context_window_tokens`, etc.) belong in experiment configuration, not scenario dimensions.
+- Unsupported M7–M13 catalogue entries (`ref-004-multilingual`, `ref-006-multi-hop-reasoning`, etc.) are declared for accurate catalogue discovery and reject generation/suitability execution cleanly.
+- `ref-005-multi-doc-evidence` requires schema-2 multi-document evidence (satisfied by `semantic-v1`, rejected on single-document `reference-v1`).
+- Like `export`, `scenarios generate` and `suite run` require a fresh non-existing `--output-dir`.
+
+**Resolution:** Supply intrinsic dimensions only (or pass an uncreated `--output-dir`), match dataset schema/evidence capabilities to the target scenario (e.g., `--builtin semantic-v1` for `ref-005`), and reserve ExperimentConfig TOML for treatment parameters.

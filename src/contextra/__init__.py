@@ -11,7 +11,19 @@ from .economics import (
     write_economics,
 )
 from .embeddings import EmbeddingError, EmbeddingProvider
-from .jsonio import ContextraError, EconomicsError, EvaluationError, ReportingError
+from .generators import (
+    GeneratedWorkload,
+    generate_scenario_dataset,
+    list_generators,
+    write_generated_dataset,
+)
+from .jsonio import (
+    ContextraError,
+    EconomicsError,
+    EvaluationError,
+    ReportingError,
+    ScenarioError,
+)
 from .pricing import PricingModel, load_pricing
 from .providers import AuthorizationError
 from .reference_profile import ReferenceProfile, load_reference_profile
@@ -36,15 +48,42 @@ from .reporting import (
 )
 from .results import ExperimentResult, OutputError, ResultError, load_result, write_result
 from .runner import run_experiment
+from .scenarios import (
+    CatalogEntryRef,
+    DimensionConstraint,
+    MeasuredWorkload,
+    ScenarioDefinition,
+    ScenarioInstance,
+    SuitabilityCriteria,
+    check_dataset_suitability,
+    get_scenario,
+    instantiate_scenario,
+    list_scenarios,
+    load_scenario_definition,
+    load_scenario_instance,
+    measure_dataset_characteristics,
+)
+from .suites import (
+    BenchmarkSuite,
+    SuiteEntry,
+    SuiteEntryExecution,
+    SuiteRunResult,
+    get_suite,
+    list_suites,
+    run_suite,
+)
 
 __all__ = [
     "AuthorizationError",
+    "BenchmarkSuite",
     "BundleVerification",
+    "CatalogEntryRef",
     "ComparisonArtifact",
     "ConfigError",
     "ContextraError",
     "Dataset",
     "DatasetError",
+    "DimensionConstraint",
     "EconomicsArtifact",
     "EconomicsError",
     "EmbeddingError",
@@ -53,16 +92,33 @@ __all__ = [
     "EvaluationError",
     "ExperimentConfig",
     "ExperimentResult",
+    "GeneratedWorkload",
+    "MeasuredWorkload",
     "OutputError",
     "PricingModel",
     "ReferenceProfile",
     "ReportingError",
     "ReportingProjection",
     "ResultError",
+    "ScenarioDefinition",
+    "ScenarioError",
+    "ScenarioInstance",
+    "SuitabilityCriteria",
+    "SuiteEntry",
+    "SuiteEntryExecution",
+    "SuiteRunResult",
     "__version__",
+    "check_dataset_suitability",
     "compare_runs",
     "derive_economics",
     "evaluate_result",
+    "generate_scenario_dataset",
+    "get_scenario",
+    "get_suite",
+    "instantiate_scenario",
+    "list_generators",
+    "list_scenarios",
+    "list_suites",
     "load_builtin_dataset",
     "load_comparison",
     "load_config",
@@ -73,6 +129,9 @@ __all__ = [
     "load_projection",
     "load_reference_profile",
     "load_result",
+    "load_scenario_definition",
+    "load_scenario_instance",
+    "measure_dataset_characteristics",
     "project_run",
     "render_comparison_csv",
     "render_comparison_html",
@@ -84,9 +143,11 @@ __all__ = [
     "render_projection_markdown",
     "render_report",
     "run_experiment",
+    "run_suite",
     "verify_bundle",
     "write_economics",
     "write_evaluation",
     "write_export_bundle",
+    "write_generated_dataset",
     "write_result",
 ]

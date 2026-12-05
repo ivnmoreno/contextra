@@ -1,14 +1,16 @@
 """Deterministic component, retrieval and evidence measures."""
 
 from collections import Counter
+from collections.abc import Mapping
 from statistics import mean
 
 from .dataset import normalize
 from .evaluation import is_abstention
 from .jsonio import Json, as_number, as_object, as_string
 from .passages import Passage
-from .reference_profile import RequiredComponent
+from .reference_profile import EvidenceAtom, RequiredComponent, SufficientRoute
 from .replay_source import ReplayObservation, SavedRanking, replay_evidence
+from .strategies import Segment
 
 
 def nonnumeric(state: str, reason: str) -> dict[str, Json]:
@@ -273,6 +275,8 @@ def _view(
     route: str | None,
     rows: list[dict[str, Json]],
     answerable: set[str],
+    *,
+    include_sufficiency: bool = False,
 ) -> dict[str, Json]:
     completed = [row["status"] == "completed" for row in rows]
     eligible = [
@@ -295,7 +299,7 @@ def _view(
     }
     if strategy == "hybrid" and route is None:
         population["no_reached_route"] = sum(row["effective_route"] is None for row in rows)
-    return {
+    view: dict[str, Json] = {
         "strategy_id": strategy,
         "effective_route": route,
         "population": population,
@@ -317,20 +321,253 @@ def _view(
         },
         "delivery_comparison": _delivery_summary(rows),
     }
+    if include_sufficiency:
+        view["sufficiency"] = summarize_sufficiency(rows)
+    return view
+
+
+def merge_delivered_intervals(
+    segments: tuple[Segment, ...],
+) -> dict[str, tuple[tuple[int, int], ...]]:
+    """Merge overlapping or directly contiguous character spans per document."""
+    grouped: dict[str, list[tuple[int, int]]] = {}
+    for seg in segments:
+        if seg.char_end > seg.char_start:
+            grouped.setdefault(seg.document_id, []).append((seg.char_start, seg.char_end))
+    merged: dict[str, tuple[tuple[int, int], ...]] = {}
+    for doc_id, intervals in grouped.items():
+        intervals.sort()
+        collapsed: list[tuple[int, int]] = []
+        for start, end in intervals:
+            if not collapsed or start > collapsed[-1][1]:
+                collapsed.append((start, end))
+            elif end > collapsed[-1][1]:
+                collapsed[-1] = (collapsed[-1][0], end)
+        merged[doc_id] = tuple(collapsed)
+    return merged
+
+
+def atom_satisfied(
+    atom: EvidenceAtom, merged_intervals: Mapping[str, tuple[tuple[int, int], ...]]
+) -> bool:
+    """Return True iff the atom's full source span is covered by merged delivered spans."""
+    for start, end in merged_intervals.get(atom.document_id, ()):
+        if start <= atom.char_start and atom.char_end <= end:
+            return True
+    return False
+
+
+def sufficiency_measure(
+    obs: ReplayObservation, routes: tuple[SufficientRoute, ...] | None
+) -> dict[str, Json]:
+    """Compute annotated evidence sufficiency from verified delivered segments only."""
+    if not obs.annotation.answerable:
+        return nonnumeric("not_applicable", "unanswerable")
+    if routes is None:
+        return nonnumeric("unavailable", "no_sufficiency_annotation")
+    if obs.status == "incompatible":
+        return nonnumeric("not_applicable", "incompatible")
+    if obs.status in {"skipped", "interrupted"} and not obs.request_attempted:
+        return nonnumeric("not_evaluated", f"status_{obs.status}")
+    if not obs.request_attempted or obs.status not in {"completed", "failed"}:
+        return nonnumeric("not_evaluated", "no_eligible_request")
+    if obs.delivered_segments is None:
+        return nonnumeric("unavailable", "missing_segments")
+
+    merged = merge_delivered_intervals(obs.delivered_segments)
+    route_entries: list[Json] = []
+    best_idx = 0
+    best_cov = -1.0
+    best_sat = -1
+    for idx, route in enumerate(routes):
+        group_entries: list[Json] = []
+        sat_groups = 0
+        for group in route.groups:
+            matched_ids: list[Json] = [
+                atom.atom_id for atom in group.atoms if atom_satisfied(atom, merged)
+            ]
+            satisfied = bool(matched_ids)
+            sat_groups += int(satisfied)
+            group_entries.append(
+                {
+                    "group_id": group.group_id,
+                    "satisfied": satisfied,
+                    "matched_atom_ids": matched_ids,
+                }
+            )
+        total_groups = len(route.groups)
+        coverage = sat_groups / total_groups
+        route_entries.append(
+            {
+                "route_id": route.route_id,
+                "satisfied": sat_groups == total_groups,
+                "satisfied_groups": sat_groups,
+                "total_groups": total_groups,
+                "coverage": coverage,
+                "groups": group_entries,
+            }
+        )
+        if (coverage, sat_groups, -idx) > (best_cov, best_sat, -best_idx):
+            best_idx = idx
+            best_cov = coverage
+            best_sat = sat_groups
+
+    chosen = routes[best_idx]
+    total = len(chosen.groups)
+    return {
+        "state": "measured",
+        "sufficient": best_sat == total,
+        "best_route_id": chosen.route_id,
+        "best_route_group_coverage": best_cov,
+        "satisfied_group_count": best_sat,
+        "required_group_count": total,
+        "routes": route_entries,
+    }
+
+
+def summarize_sufficiency(rows: list[dict[str, Json]]) -> dict[str, Json]:
+    """Summarize sufficiency rate, coverage, and sufficiency-vs-correctness joint outcomes."""
+    measures = [as_object(row["sufficiency"]) for row in rows]
+    rate_inputs = [
+        (m | {"sufficient_value": 1.0 if m["sufficient"] else 0.0})
+        if m["state"] == "measured"
+        else m
+        for m in measures
+    ]
+    sufficiency_rate = metric_summary(rate_inputs, "sufficient_value")
+    coverage_mean = metric_summary(measures, "best_route_group_coverage")
+
+    counts = {
+        "correct_sufficient": 0,
+        "correct_insufficient": 0,
+        "incorrect_sufficient": 0,
+        "incorrect_insufficient": 0,
+    }
+    excluded: Counter[tuple[str, str]] = Counter()
+    eligible_outcomes = {
+        "strict_component_match",
+        "incomplete_component_match",
+        "no_component_match",
+        "unjustified_abstention",
+    }
+    for row in rows:
+        suf = as_object(row["sufficiency"])
+        outcome = as_string(row["outcome"])
+        if suf["state"] != "measured":
+            excluded[(as_string(suf["state"]), as_string(suf["reason"]))] += 1
+            continue
+        if row["status"] != "completed" or outcome not in eligible_outcomes:
+            excluded[("not_evaluated", f"outcome_{outcome}")] += 1
+            continue
+        correct = outcome == "strict_component_match"
+        sufficient = suf["sufficient"] is True
+        if correct and sufficient:
+            counts["correct_sufficient"] += 1
+        elif correct:
+            counts["correct_insufficient"] += 1
+        elif sufficient:
+            counts["incorrect_sufficient"] += 1
+        else:
+            counts["incorrect_insufficient"] += 1
+
+    joint_denom = sum(counts.values())
+    suf_denom = counts["correct_sufficient"] + counts["incorrect_sufficient"]
+    insuf_denom = counts["correct_insufficient"] + counts["incorrect_insufficient"]
+    population = len(rows)
+    joint_exclusions: list[Json] = [
+        {"state": state, "reason": reason, "count": n}
+        for (state, reason), n in sorted(excluded.items())
+    ]
+    suf_excluded = dict(excluded)
+    if insuf_denom > 0:
+        suf_excluded[("not_applicable", "insufficient_evidence")] = (
+            suf_excluded.get(("not_applicable", "insufficient_evidence"), 0) + insuf_denom
+        )
+    suf_exclusions: list[Json] = [
+        {"state": state, "reason": reason, "count": n}
+        for (state, reason), n in sorted(suf_excluded.items())
+    ]
+    cond_sufficient: dict[str, Json] = (
+        {
+            "state": "measured",
+            "value": counts["correct_sufficient"] / suf_denom,
+            "denominator": suf_denom,
+            "population": population,
+            "exclusions": suf_exclusions,
+        }
+        if suf_denom > 0
+        else {
+            "state": "unavailable",
+            "reason": "zero_sufficient_observations",
+            "denominator": 0,
+            "population": population,
+            "exclusions": suf_exclusions,
+        }
+    )
+    insuf_excluded = dict(excluded)
+    if suf_denom > 0:
+        insuf_excluded[("not_applicable", "sufficient_evidence")] = (
+            insuf_excluded.get(("not_applicable", "sufficient_evidence"), 0) + suf_denom
+        )
+    insuf_exclusions: list[Json] = [
+        {"state": state, "reason": reason, "count": n}
+        for (state, reason), n in sorted(insuf_excluded.items())
+    ]
+    cond_insufficient: dict[str, Json] = (
+        {
+            "state": "measured",
+            "value": counts["correct_insufficient"] / insuf_denom,
+            "denominator": insuf_denom,
+            "population": population,
+            "exclusions": insuf_exclusions,
+        }
+        if insuf_denom > 0
+        else {
+            "state": "unavailable",
+            "reason": "zero_insufficient_observations",
+            "denominator": 0,
+            "population": population,
+            "exclusions": insuf_exclusions,
+        }
+    )
+    return {
+        "sufficiency_rate": sufficiency_rate,
+        "best_route_group_coverage_mean": coverage_mean,
+        "joint_outcomes": {
+            "population": population,
+            "denominator": joint_denom,
+            "exclusions": joint_exclusions,
+            "counts": dict[str, Json](counts),
+            "correctness_given_sufficient": cond_sufficient,
+            "correctness_given_insufficient": cond_insufficient,
+        },
+    }
 
 
 def summarize(
     rows: list[dict[str, Json]],
     strategies: tuple[str, ...],
     answerable: set[str],
+    *,
+    include_sufficiency: bool = False,
 ) -> list[Json]:
     views: list[Json] = []
     for strategy in strategies:
         selected = [r for r in rows if r["strategy_id"] == strategy]
-        views.append(_view(strategy, None, selected, answerable))
+        views.append(
+            _view(strategy, None, selected, answerable, include_sufficiency=include_sufficiency)
+        )
         if strategy == "hybrid":
             for route in ("full_context", "lexical_rag"):
                 reached = [r for r in selected if r["effective_route"] == route]
                 if reached:
-                    views.append(_view(strategy, route, reached, answerable))
+                    views.append(
+                        _view(
+                            strategy,
+                            route,
+                            reached,
+                            answerable,
+                            include_sufficiency=include_sufficiency,
+                        )
+                    )
     return views

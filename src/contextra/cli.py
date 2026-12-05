@@ -1,10 +1,11 @@
 """Thin argparse entry point; execution and persistence belong to the Python API."""
 
 import argparse
+import math
 import sys
 from collections.abc import Sequence
 from pathlib import Path
-from typing import Never
+from typing import Any, Never
 
 from . import __version__
 from .config import load_config
@@ -24,12 +25,14 @@ from .economics import (
     _publish_economics,
     derive_economics,
 )
+from .generators import generate_scenario_dataset, write_generated_dataset
 from .jsonio import (
     ContextraError,
     EconomicsError,
     EvaluationError,
     Json,
     ReportingError,
+    ScenarioError,
     as_array,
     as_object,
     as_string,
@@ -69,6 +72,13 @@ from .reporting import _PublicationCancelled as _ReportPublicationCancelled
 from .reporting_model import BUNDLE_FILE_NAMES
 from .results import OutputError, load_result
 from .runner import run_experiment
+from .scenarios import (
+    ScenarioDefinition,
+    get_scenario,
+    instantiate_scenario,
+    list_scenarios,
+)
+from .suites import get_suite, list_suites, run_suite
 
 
 class _EvaluationParser(argparse.ArgumentParser):
@@ -589,6 +599,250 @@ def cast_dict(val: dict[str, Json]) -> dict[str, Json]:
     return val
 
 
+class _ScenarioParser(argparse.ArgumentParser):
+    def __init__(
+        self,
+        prog: str = "",
+        description: str | None = None,
+        cmd_name: str | None = None,
+        **kwargs: Any,
+    ) -> None:
+        self._cmd_name = cmd_name or (prog.split()[1] if len(prog.split()) > 1 else "scenarios")
+        super().__init__(prog=prog, description=description, **kwargs)
+
+    def error(self, message: str) -> Never:
+        raise ScenarioError(f"{self._cmd_name}: invalid arguments")
+
+
+def _parse_dimension_args(items: Sequence[str], definition: ScenarioDefinition) -> dict[str, Json]:
+    by_name = {d.name: d for d in definition.dimensions}
+    parsed: dict[str, Json] = {}
+    for item in items:
+        if "=" not in item:
+            raise ScenarioError(f"scenario: dimension {item!r} must use KEY=VALUE format")
+        key, raw_val = item.split("=", 1)
+        key = key.strip()
+        if not key:
+            raise ScenarioError("scenario: empty dimension key")
+        if key in parsed:
+            raise ScenarioError(f"scenario: duplicate dimension {key!r}")
+        spec = by_name.get(key)
+        if spec is None:
+            parsed[key] = raw_val
+            continue
+        if spec.value_type == "int":
+            if raw_val.strip().lower() in {"true", "false"} or "." in raw_val:
+                raise ScenarioError(f"scenario: dimension {key!r} must be integer")
+            try:
+                parsed[key] = int(raw_val)
+            except ValueError:
+                raise ScenarioError(f"scenario: dimension {key!r} must be integer") from None
+        elif spec.value_type == "float":
+            try:
+                f_val = float(raw_val)
+            except ValueError:
+                raise ScenarioError(f"scenario: dimension {key!r} must be number") from None
+            if not math.isfinite(f_val):
+                raise ScenarioError(f"scenario: dimension {key!r} must be finite")
+            parsed[key] = f_val
+        elif spec.value_type == "bool":
+            low = raw_val.strip().lower()
+            if low == "true":
+                parsed[key] = True
+            elif low == "false":
+                parsed[key] = False
+            else:
+                raise ScenarioError(f"scenario: dimension {key!r} must be true or false")
+        else:
+            parsed[key] = raw_val
+    return parsed
+
+
+def _scenarios_cmd(argv: Sequence[str]) -> int:
+    parser = _ScenarioParser(
+        prog="contextra scenarios",
+        description="Discover, inspect, validate, and generate benchmark scenarios offline",
+        cmd_name="scenarios",
+    )
+    parser.add_argument("--version", action="version", version=__version__)
+    sub = parser.add_subparsers(dest="subcommand", required=True)
+
+    list_p = sub.add_parser("list", help="list registered scenarios and support statuses")
+    list_p.add_argument("--family")
+    list_p.add_argument("--status", choices=["supported", "partial", "planned", "unsupported"])
+    list_p.add_argument("--format", choices=["summary", "json"], default="summary")
+
+    insp_p = sub.add_parser("inspect", help="inspect a scenario definition and optional workload")
+    insp_p.add_argument("scenario_id")
+    ds_grp = insp_p.add_mutually_exclusive_group(required=False)
+    ds_grp.add_argument("--dataset", type=Path)
+    ds_grp.add_argument("--builtin")
+    insp_p.add_argument("--dimension", action="append", default=[])
+    insp_p.add_argument("--format", choices=["summary", "json"], default="summary")
+
+    gen_p = sub.add_parser("generate", help="generate a deterministic offline scenario workload")
+    gen_p.add_argument("scenario_id")
+    gen_p.add_argument("--output-dir", required=True, type=Path)
+    gen_p.add_argument("--seed", type=int, default=0)
+    gen_p.add_argument(
+        "--split", choices=["dev", "tuning", "validation", "evaluation"], default="evaluation"
+    )
+    gen_p.add_argument("--dimension", action="append", default=[])
+    gen_p.add_argument("--format", choices=["summary", "json"], default="summary")
+
+    try:
+        args = parser.parse_args(argv)
+        if args.subcommand == "list":
+            items = list_scenarios(family=args.family, status=args.status)
+            if args.format == "json":
+                print(canonical({"scenarios": [s.to_dict() for s in items]}))
+            else:
+                for sc in items:
+                    refs = ",".join(sc.catalogue_refs)
+                    print(
+                        f"{terminal_label(sc.scenario_id)} "
+                        f"[{terminal_label(sc.support_status)}] "
+                        f"family={terminal_label(sc.primary_family)} "
+                        f"refs={terminal_label(refs)} "
+                        f"fp={sc.fingerprint[:12]}"
+                    )
+            return 0
+
+        definition = get_scenario(args.scenario_id)
+        dims = _parse_dimension_args(args.dimension, definition)
+        if args.subcommand == "inspect":
+            instance = None
+            if args.dataset is not None or args.builtin is not None:
+                dataset = (
+                    load_builtin_dataset(args.builtin)
+                    if args.builtin is not None
+                    else load_dataset(args.dataset)
+                )
+                instance = instantiate_scenario(definition, dataset, dimensions=dims or None)
+            elif dims:
+                definition.resolve_dimensions(dims)
+            if args.format == "json":
+                payload: dict[str, Json] = {"definition": definition.to_dict()}
+                if instance is not None:
+                    payload["instance"] = instance.to_dict()
+                print(canonical(payload))
+            else:
+                print(
+                    f"scenario={terminal_label(definition.scenario_id)} "
+                    f"version={terminal_label(definition.version)} "
+                    f"status={terminal_label(definition.support_status)} "
+                    f"definition_fingerprint={definition.fingerprint}"
+                )
+                if instance is not None:
+                    mw = instance.measured_workload
+                    print(
+                        f"instance_fingerprint={instance.fingerprint} "
+                        f"dataset={terminal_label(instance.dataset.dataset_id)} "
+                        f"docs={mw.document_count} questions={mw.question_count} "
+                        f"est_tokens={mw.estimated_corpus_tokens}"
+                    )
+            return 0
+
+        workload = generate_scenario_dataset(
+            args.scenario_id,
+            seed=args.seed,
+            split=args.split,
+            dimensions=dims or None,
+        )
+        out_path = write_generated_dataset(workload, args.output_dir)
+        if args.format == "json":
+            print(
+                canonical(
+                    {
+                        "output_dir": str(out_path),
+                        "dataset_id": as_string(workload.dataset.manifest.to_dict()["dataset_id"]),
+                        "dataset_fingerprint": workload.dataset.fingerprint,
+                        "reference_profile_fingerprint": workload.reference_profile.fingerprint,
+                        "instance_fingerprint": workload.scenario_instance.fingerprint,
+                        "seed": workload.seed,
+                        "split": workload.split,
+                    }
+                )
+            )
+        else:
+            print(
+                f"generated: {terminal_label(str(out_path))}\n"
+                f"scenario={terminal_label(workload.scenario_instance.scenario_id)} "
+                f"split={terminal_label(workload.split)} seed={workload.seed}\n"
+                f"dataset_fingerprint={workload.dataset.fingerprint}\n"
+                f"profile_fingerprint={workload.reference_profile.fingerprint}\n"
+                f"instance_fingerprint={workload.scenario_instance.fingerprint}"
+            )
+        return 0
+    except AuthorizationError as error:
+        print(f"contextra: error: {terminal_label(str(error))}", file=sys.stderr)
+        return 3
+    except (ScenarioError, ContextraError) as error:
+        print(f"contextra: error: {terminal_label(str(error))}", file=sys.stderr)
+        return 2
+
+
+def _suite_cmd(argv: Sequence[str]) -> int:
+    parser = _ScenarioParser(
+        prog="contextra suite",
+        description="List and run reproducible offline benchmark suites",
+        cmd_name="suite",
+    )
+    parser.add_argument("--version", action="version", version=__version__)
+    sub = parser.add_subparsers(dest="subcommand", required=True)
+
+    list_p = sub.add_parser("list", help="list built-in offline benchmark suites")
+    list_p.add_argument("--format", choices=["summary", "json"], default="summary")
+
+    run_p = sub.add_parser("run", help="run an offline benchmark suite into a new directory")
+    run_p.add_argument("suite_id")
+    run_p.add_argument("--output-dir", required=True, type=Path)
+    run_p.add_argument("--evaluate", action="store_true")
+    run_p.add_argument("--format", choices=["summary", "json"], default="summary")
+
+    try:
+        args = parser.parse_args(argv)
+        if args.subcommand == "list":
+            suites = list_suites()
+            if args.format == "json":
+                print(canonical({"suites": [s.to_dict() for s in suites]}))
+            else:
+                for suite in suites:
+                    obs_total = sum(e.expected_observations() for e in suite.entries)
+                    print(
+                        f"{terminal_label(suite.suite_id)} tier={terminal_label(suite.tier)} "
+                        f"entries={len(suite.entries)} expected_observations={obs_total}: "
+                        f"{terminal_label(suite.description)}"
+                    )
+            return 0
+
+        suite = get_suite(args.suite_id)
+        res = run_suite(suite, args.output_dir, evaluate=bool(args.evaluate))
+        if args.format == "json":
+            print(canonical(res.to_dict()))
+        else:
+            print(
+                f"suite={terminal_label(res.suite_id)} tier={terminal_label(res.tier)} "
+                f"entries={len(res.entries)} evaluated={str(res.evaluated).lower()}\n"
+                f"summary={terminal_label(str(res.summary_path))}\n"
+                f"report={terminal_label(str(res.report_path))}"
+            )
+            for item in res.entries:
+                print(
+                    f"- {terminal_label(item.entry_id)}: "
+                    f"completed={item.completed_observations}/{item.configured_observations} "
+                    f"incompatible={item.incompatible_observations} "
+                    f"eval={terminal_label(item.evaluation_status)}"
+                )
+        return 0
+    except AuthorizationError as error:
+        print(f"contextra: error: {terminal_label(str(error))}", file=sys.stderr)
+        return 3
+    except (ScenarioError, ContextraError) as error:
+        print(f"contextra: error: {terminal_label(str(error))}", file=sys.stderr)
+        return 2
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     inputs = list(sys.argv[1:] if argv is None else argv)
     if inputs[:1] == ["evaluate"]:
@@ -603,6 +857,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _export_cmd(inputs[1:])
     if inputs[:1] == ["verify"]:
         return _verify_cmd(inputs[1:])
+    if inputs[:1] == ["scenarios"]:
+        return _scenarios_cmd(inputs[1:])
+    if inputs[:1] == ["suite"]:
+        return _suite_cmd(inputs[1:])
     parser = argparse.ArgumentParser(prog="contextra", description="Measure. Compare. Understand.")
     parser.add_argument("--version", action="version", version=__version__)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -621,6 +879,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     commands.add_parser("compare", help="compare 2+ runs with compatibility checks")
     commands.add_parser("export", help="export a 5-file portable bundle offline")
     commands.add_parser("verify", help="verify portable bundle integrity offline")
+    commands.add_parser("scenarios", help="discover, inspect, and generate scenarios offline")
+    commands.add_parser("suite", help="list and run offline benchmark suites")
     for command in (validate, run, report):
         command.add_argument("--version", action="version", version=__version__)
     args = parser.parse_args(inputs)
