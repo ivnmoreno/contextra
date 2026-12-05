@@ -3,7 +3,10 @@
 import hashlib
 import json
 import math
-from collections.abc import Mapping, Set
+import os
+import stat
+from collections.abc import Iterator, Mapping, Set
+from contextlib import contextmanager
 from pathlib import Path
 from types import MappingProxyType
 from typing import TypeAlias, cast
@@ -197,18 +200,72 @@ def evaluation_json(path: str | Path, stage: str) -> Json:
         raise EvaluationError(f"{stage}: invalid input") from None
 
 
+@contextmanager
+def _open_directory(
+    path: Path,
+    stage: str,
+    error_cls: type[ContextraError],
+    *,
+    dir_fd: int | None = None,
+) -> Iterator[int]:
+    """Open directory components relative to a stable descriptor without following links."""
+    if ".." in path.parts or (dir_fd is not None and path.anchor):
+        raise error_cls(f"{stage}: invalid directory path")
+    anchor = path.anchor
+    flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+    try:
+        fd = os.open(anchor or ".", flags, dir_fd=dir_fd)
+    except (OSError, ValueError):
+        raise error_cls(f"{stage}: directory unavailable") from None
+    try:
+        for part in path.parts[bool(anchor) :]:
+            try:
+                child = os.open(part, flags, dir_fd=fd)
+            except (OSError, ValueError):
+                raise error_cls(f"{stage}: directory unavailable or unsafe") from None
+            os.close(fd)
+            fd = child
+        yield fd
+    finally:
+        os.close(fd)
+
+
 def _read_bounded_bytes(
     path: str | Path,
     stage: str,
     max_bytes: int,
     error_cls: type[ContextraError] = EconomicsError,
+    *,
+    dir_fd: int | None = None,
 ) -> bytes:
     if type(max_bytes) is not int or max_bytes < 0:
         raise ValueError("invalid max_bytes limit")
-    resolved = Path(path)
+    source = Path(path)
+    if dir_fd is not None and (source.parts != (source.name,) or source.name == ".."):
+        raise error_cls(f"{stage}: expected a single filename")
+
+    def open_regular(name: str, flags: int) -> int:
+        # Nonblocking open prevents a FIFO substituted for a file from waiting for a writer.
+        flags |= os.O_NONBLOCK
+        if dir_fd is not None:
+            flags |= os.O_NOFOLLOW
+        fd = os.open(name, flags, dir_fd=dir_fd)
+        try:
+            info = os.fstat(fd)
+            if not stat.S_ISREG(info.st_mode):
+                raise error_cls(f"{stage}: cannot read input")
+            if info.st_size > max_bytes:
+                raise error_cls(f"{stage}: input exceeds byte limit")
+            return fd
+        except BaseException:
+            os.close(fd)
+            raise
+
     try:
-        with open(resolved, "rb") as stream:
+        with open(source, "rb", opener=open_regular) as stream:
             raw = stream.read(max_bytes + 1)
+    except ContextraError:
+        raise
     except (OSError, ValueError):
         raise error_cls(f"{stage}: cannot read input") from None
     if len(raw) > max_bytes:

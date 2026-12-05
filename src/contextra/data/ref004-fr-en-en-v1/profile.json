@@ -1,0 +1,262 @@
+{
+  "dataset": {
+    "dataset_id": "ref004-fr-en-en-v1",
+    "fingerprint": "f96fb4b853ad8b3c85a18ea270847617c1fd3800216e3e202d7862a3b3877faf",
+    "version": "1.0.0"
+  },
+  "profile_id": "ref004-fr-en-en-v1",
+  "provenance": {
+    "author": "Contextra (Codex authored)",
+    "basis": "Original aligned fixtures; independent linguistic review pending."
+  },
+  "questions": [
+    {
+      "components": [
+        {
+          "component_id": "p01",
+          "gold_refs": [
+            1
+          ],
+          "variants": [
+            "blue drawer"
+          ]
+        }
+      ],
+      "question_id": "q01",
+      "sufficient_routes": [
+        {
+          "groups": [
+            {
+              "atoms": [
+                {
+                  "atom_id": "a01",
+                  "char_end": 94,
+                  "char_start": 0,
+                  "document_id": "d01",
+                  "passage_id": "d01#1",
+                  "quote": "À l’atelier des marées, l’étiquette de contrôle de la lanterne est rangée dans le tiroir bleu."
+                }
+              ],
+              "group_id": "g01"
+            }
+          ],
+          "route_id": "r01"
+        }
+      ]
+    },
+    {
+      "components": [
+        {
+          "component_id": "p01",
+          "gold_refs": [
+            1
+          ],
+          "variants": [
+            "hemp sack",
+            "hemp bag"
+          ]
+        }
+      ],
+      "question_id": "q02",
+      "sufficient_routes": [
+        {
+          "groups": [
+            {
+              "atoms": [
+                {
+                  "atom_id": "a02",
+                  "char_end": 73,
+                  "char_start": 2,
+                  "document_id": "d02",
+                  "passage_id": "d02#1",
+                  "quote": "La station Éclat conserve l’amarre de rechange dans un sac en chanvre."
+                }
+              ],
+              "group_id": "g01"
+            }
+          ],
+          "route_id": "r01"
+        }
+      ]
+    },
+    {
+      "components": [
+        {
+          "component_id": "p01",
+          "gold_refs": [
+            1
+          ],
+          "variants": [
+            "silent mode"
+          ]
+        }
+      ],
+      "question_id": "q03",
+      "sufficient_routes": [
+        {
+          "groups": [
+            {
+              "atoms": [
+                {
+                  "atom_id": "a03",
+                  "char_end": 69,
+                  "char_start": 0,
+                  "document_id": "d03",
+                  "passage_id": "d03#1",
+                  "quote": "Pour terminer l’essai de la balise sonore, passez en mode silencieux."
+                }
+              ],
+              "group_id": "g01"
+            }
+          ],
+          "route_id": "r01"
+        }
+      ]
+    },
+    {
+      "components": [
+        {
+          "component_id": "p01",
+          "gold_refs": [
+            1
+          ],
+          "variants": [
+            "upper terrace"
+          ]
+        }
+      ],
+      "question_id": "q04",
+      "sufficient_routes": [
+        {
+          "groups": [
+            {
+              "atoms": [
+                {
+                  "atom_id": "a04",
+                  "char_end": 69,
+                  "char_start": 0,
+                  "document_id": "d04",
+                  "passage_id": "d04#1",
+                  "quote": "En cas d’évacuation, le point de rassemblement est la terrasse haute."
+                }
+              ],
+              "group_id": "g01"
+            }
+          ],
+          "route_id": "r01"
+        }
+      ]
+    },
+    {
+      "components": [
+        {
+          "component_id": "p01",
+          "gold_refs": [
+            1
+          ],
+          "variants": [
+            "basin is empty",
+            "empty basin"
+          ]
+        },
+        {
+          "component_id": "p02",
+          "gold_refs": [
+            2
+          ],
+          "variants": [
+            "yellow barrier"
+          ]
+        }
+      ],
+      "question_id": "q05",
+      "sufficient_routes": [
+        {
+          "groups": [
+            {
+              "atoms": [
+                {
+                  "atom_id": "a05",
+                  "char_end": 74,
+                  "char_start": 0,
+                  "document_id": "d05",
+                  "passage_id": "d05#1",
+                  "quote": "Avant d’ouvrir la vanne pour l’entretien, vérifiez que le bassin est vide."
+                }
+              ],
+              "group_id": "g01"
+            },
+            {
+              "atoms": [
+                {
+                  "atom_id": "a06",
+                  "char_end": 88,
+                  "char_start": 0,
+                  "document_id": "d06",
+                  "passage_id": "d06#1",
+                  "quote": "Avant d’ouvrir la vanne pour l’entretien, placez la barrière jaune en travers du chemin."
+                }
+              ],
+              "group_id": "g02"
+            }
+          ],
+          "route_id": "r01"
+        }
+      ]
+    },
+    {
+      "components": [
+        {
+          "component_id": "p01",
+          "gold_refs": [
+            1,
+            2
+          ],
+          "variants": [
+            "coastal laboratory",
+            "coastal lab"
+          ]
+        }
+      ],
+      "question_id": "q06",
+      "sufficient_routes": [
+        {
+          "groups": [
+            {
+              "atoms": [
+                {
+                  "atom_id": "a07",
+                  "char_end": 60,
+                  "char_start": 0,
+                  "document_id": "d07",
+                  "passage_id": "d07#1",
+                  "quote": "Envoyez les échantillons d’eau de mer au laboratoire côtier."
+                },
+                {
+                  "atom_id": "a08",
+                  "char_end": 100,
+                  "char_start": 0,
+                  "document_id": "d08",
+                  "passage_id": "d08#1",
+                  "quote": "La fiche de transport indique le laboratoire côtier comme destination des échantillons d’eau de mer."
+                }
+              ],
+              "group_id": "g01"
+            }
+          ],
+          "route_id": "r01"
+        }
+      ]
+    },
+    {
+      "components": [],
+      "question_id": "q07"
+    },
+    {
+      "components": [],
+      "question_id": "q08"
+    }
+  ],
+  "revision": 1,
+  "schema": "contextra.reference-profile/2"
+}

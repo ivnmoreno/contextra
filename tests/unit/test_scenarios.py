@@ -50,7 +50,7 @@ def test_discovery_labels_priority_and_unsupported_entries() -> None:
     assert ids["ref-001-small-monolingual"].support_status == "supported"
     assert ids["ref-002-semantic-search"].support_status == "partial"
     assert ids["ref-008-needle-in-haystack"].support_status == "partial"
-    assert ids["ref-004-multilingual"].support_status == "unsupported"
+    assert ids["ref-004-multilingual"].support_status == "supported"
     assert ids["ref-007-code-understanding"].support_status == "unsupported"
     assert ids["ref-014-repeated-query-caching"].support_status == "partial"
 
@@ -156,9 +156,9 @@ def test_suitability_rejects_incompatible_and_unsupported_workloads() -> None:
     )
     with pytest.raises(ScenarioError, match="multi-document evidence"):
         check_dataset_suitability(get_scenario("ref-005-multi-doc-evidence"), single_ds)
-    # Planned/unsupported scenario refuses execution.
+    # REF-004 requires identity-bound language declarations.
     sem = load_builtin_dataset("semantic-v1")
-    with pytest.raises(ScenarioError, match="not executable"):
+    with pytest.raises(ScenarioError, match=r"requires \(3,\)"):
         check_dataset_suitability(get_scenario("ref-004-multilingual"), sem)
     # REF-009 requires context-dependent variants.
     with pytest.raises(ScenarioError, match="context_dependent"):

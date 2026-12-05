@@ -6,6 +6,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added — Feature 010 Multilingual Workloads
+
+- Packaged seven aligned REF-004 conditions in English, French and Brazilian Portuguese with 168 scheduled offline observations in the `multilingual` suite.
+- Added dataset schema 3 for exact declared language, case and provenance identity. Existing result and generic export schemas remain compatible.
+- Added source-verified language companions, sufficient-route language strata and controlled paired contrasts. Offline fixtures simulate lexical behavior. Independent linguistic review is pending.
+
 ### Added — Feature 009: Cache-Augmented Generation
 
 - Added `cag` as a selectable Full Context treatment, a run-local cache simulator, and the opt-in Anthropic Messages adapter with a same-model unmarked control.

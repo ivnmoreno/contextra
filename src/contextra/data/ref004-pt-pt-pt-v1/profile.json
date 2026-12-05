@@ -1,0 +1,260 @@
+{
+  "dataset": {
+    "dataset_id": "ref004-pt-pt-pt-v1",
+    "fingerprint": "4cd35544f286fb178821550a6a1e8d99fc392c63921b2eb0b5a5416f20601f4c",
+    "version": "1.0.0"
+  },
+  "profile_id": "ref004-pt-pt-pt-v1",
+  "provenance": {
+    "author": "Contextra (Codex authored)",
+    "basis": "Original aligned fixtures; independent linguistic review pending."
+  },
+  "questions": [
+    {
+      "components": [
+        {
+          "component_id": "p01",
+          "gold_refs": [
+            1
+          ],
+          "variants": [
+            "gaveta azul"
+          ]
+        }
+      ],
+      "question_id": "q01",
+      "sufficient_routes": [
+        {
+          "groups": [
+            {
+              "atoms": [
+                {
+                  "atom_id": "a01",
+                  "char_end": 77,
+                  "char_start": 0,
+                  "document_id": "d01",
+                  "passage_id": "d01#1",
+                  "quote": "Na oficina das marés, a etiqueta de inspeção da lanterna fica na gaveta azul."
+                }
+              ],
+              "group_id": "g01"
+            }
+          ],
+          "route_id": "r01"
+        }
+      ]
+    },
+    {
+      "components": [
+        {
+          "component_id": "p01",
+          "gold_refs": [
+            1
+          ],
+          "variants": [
+            "saco de cânhamo"
+          ]
+        }
+      ],
+      "question_id": "q02",
+      "sufficient_routes": [
+        {
+          "groups": [
+            {
+              "atoms": [
+                {
+                  "atom_id": "a02",
+                  "char_end": 76,
+                  "char_start": 2,
+                  "document_id": "d02",
+                  "passage_id": "d02#1",
+                  "quote": "A estação Éclat guarda o cabo de amarração reserva em um saco de cânhamo."
+                }
+              ],
+              "group_id": "g01"
+            }
+          ],
+          "route_id": "r01"
+        }
+      ]
+    },
+    {
+      "components": [
+        {
+          "component_id": "p01",
+          "gold_refs": [
+            1
+          ],
+          "variants": [
+            "modo silencioso"
+          ]
+        }
+      ],
+      "question_id": "q03",
+      "sufficient_routes": [
+        {
+          "groups": [
+            {
+              "atoms": [
+                {
+                  "atom_id": "a03",
+                  "char_end": 65,
+                  "char_start": 0,
+                  "document_id": "d03",
+                  "passage_id": "d03#1",
+                  "quote": "Encerre o teste do sinalizador sonoro ativando o modo silencioso."
+                }
+              ],
+              "group_id": "g01"
+            }
+          ],
+          "route_id": "r01"
+        }
+      ]
+    },
+    {
+      "components": [
+        {
+          "component_id": "p01",
+          "gold_refs": [
+            1
+          ],
+          "variants": [
+            "terraço superior"
+          ]
+        }
+      ],
+      "question_id": "q04",
+      "sufficient_routes": [
+        {
+          "groups": [
+            {
+              "atoms": [
+                {
+                  "atom_id": "a04",
+                  "char_end": 63,
+                  "char_start": 0,
+                  "document_id": "d04",
+                  "passage_id": "d04#1",
+                  "quote": "Em caso de evacuação, o ponto de encontro é o terraço superior."
+                }
+              ],
+              "group_id": "g01"
+            }
+          ],
+          "route_id": "r01"
+        }
+      ]
+    },
+    {
+      "components": [
+        {
+          "component_id": "p01",
+          "gold_refs": [
+            1
+          ],
+          "variants": [
+            "bacia está vazia",
+            "bacia vazia"
+          ]
+        },
+        {
+          "component_id": "p02",
+          "gold_refs": [
+            2
+          ],
+          "variants": [
+            "barreira amarela"
+          ]
+        }
+      ],
+      "question_id": "q05",
+      "sufficient_routes": [
+        {
+          "groups": [
+            {
+              "atoms": [
+                {
+                  "atom_id": "a05",
+                  "char_end": 75,
+                  "char_start": 0,
+                  "document_id": "d05",
+                  "passage_id": "d05#1",
+                  "quote": "Antes de abrir a comporta para manutenção, verifique se a bacia está vazia."
+                }
+              ],
+              "group_id": "g01"
+            },
+            {
+              "atoms": [
+                {
+                  "atom_id": "a06",
+                  "char_end": 93,
+                  "char_start": 0,
+                  "document_id": "d06",
+                  "passage_id": "d06#1",
+                  "quote": "Antes de abrir a comporta para manutenção, coloque a barreira amarela atravessada no caminho."
+                }
+              ],
+              "group_id": "g02"
+            }
+          ],
+          "route_id": "r01"
+        }
+      ]
+    },
+    {
+      "components": [
+        {
+          "component_id": "p01",
+          "gold_refs": [
+            1,
+            2
+          ],
+          "variants": [
+            "laboratório costeiro"
+          ]
+        }
+      ],
+      "question_id": "q06",
+      "sufficient_routes": [
+        {
+          "groups": [
+            {
+              "atoms": [
+                {
+                  "atom_id": "a07",
+                  "char_end": 57,
+                  "char_start": 0,
+                  "document_id": "d07",
+                  "passage_id": "d07#1",
+                  "quote": "Envie as amostras de água do mar ao laboratório costeiro."
+                },
+                {
+                  "atom_id": "a08",
+                  "char_end": 93,
+                  "char_start": 0,
+                  "document_id": "d08",
+                  "passage_id": "d08#1",
+                  "quote": "A ficha de transporte indica o laboratório costeiro como destino das amostras de água do mar."
+                }
+              ],
+              "group_id": "g01"
+            }
+          ],
+          "route_id": "r01"
+        }
+      ]
+    },
+    {
+      "components": [],
+      "question_id": "q07"
+    },
+    {
+      "components": [],
+      "question_id": "q08"
+    }
+  ],
+  "revision": 1,
+  "schema": "contextra.reference-profile/2"
+}

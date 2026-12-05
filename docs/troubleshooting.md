@@ -90,7 +90,7 @@ contextra export tests/fixtures/results/m2-offline-v2.json --output-dir out/m2-r
 
 **Cause:**
 - Scenario dimensions describe intrinsic corpus/task properties (`document_count`, `target_doc_chars`, `needle_depth`, `split`, etc.) — treatment settings (`top_k`, `strategies`, `model`, `context_window_tokens`, etc.) belong in experiment configuration, not scenario dimensions.
-- Unsupported M7–M13 catalogue entries (`ref-004-multilingual`, `ref-006-multi-hop-reasoning`, etc.) are declared for accurate catalogue discovery and reject generation/suitability execution cleanly.
+- Unsupported M7–M13 catalogue entries (`ref-006-multi-hop-reasoning`, `ref-007-code-understanding`, etc.) are declared for accurate catalogue discovery and reject generation/suitability execution cleanly.
 - `ref-005-multi-doc-evidence` requires schema-2 multi-document evidence (satisfied by `semantic-v1`, rejected on single-document `reference-v1`).
 - Like `export`, `scenarios generate` and `suite run` require a fresh non-existing `--output-dir`.
 
@@ -123,3 +123,17 @@ contextra export tests/fixtures/results/m2-offline-v2.json --output-dir out/m2-r
   recorded request order when interpreting the result.
 - If modeled costs are partial, check the four rate categories in the pricing/2
   schedule and the observation's available usage. See [the evidence guide](prompt-caching.md#read-the-evidence).
+
+## REF-004 scenario or language report rejected
+
+Use one of the packaged schema-3 conditions for REF-004 suitability. A legacy
+manifest label such as `mul` supplies no per-document declaration. Custom
+schema-3 datasets can use `language-report` with a bound reference-profile/2
+and complete sufficient routes.
+
+A source or projection mismatch requires the exact original saved result,
+dataset and profile, plus the same projection if the companion includes one.
+Re-export with the matching eval-v2 artifact if the projection is at the
+recorded-inspection tier. Keep the JSON/Markdown companion outside the generic
+bundle. If suite analysis was omitted, run the suite with `--evaluate` in a
+new directory.

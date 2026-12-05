@@ -8,7 +8,7 @@ from pathlib import Path
 from types import MappingProxyType
 
 from .accounting import ESTIMATOR
-from .dataset import Dataset, DatasetError
+from .dataset import Dataset, DatasetError, load_builtin_dataset
 from .jsonio import (
     MAX_JSON_DEPTH,
     MAX_SCENARIO_BYTES,
@@ -29,6 +29,7 @@ from .jsonio import (
     nonempty,
     thaw_json,
 )
+from .multilingual import CONDITIONS, LANGUAGES, REF004_SCENARIO
 from .passages import segment
 from .reference_profile import DatasetIdentity, ReferenceProfile, validate_profile
 
@@ -238,7 +239,11 @@ class SuitabilityCriteria:
             for lang in self.required_languages
         )
         schemas = tuple(self.required_dataset_schemas)
-        if not langs or not schemas or any(type(s) is not int or s not in (1, 2) for s in schemas):
+        if (
+            not langs
+            or not schemas
+            or any(type(s) is not int or s not in (1, 2, 3) for s in schemas)
+        ):
             raise ScenarioError("scenario: invalid suitability languages or schema requirements")
         if (
             self.min_documents < 1
@@ -567,6 +572,7 @@ def measure_dataset_characteristics(dataset: Dataset) -> MeasuredWorkload:
         (len({e.document_id for e in a.evidence}) for a in dataset.annotations),
         default=0,
     )
+    profile = dataset.language_profile
     return MeasuredWorkload(
         document_count=len(dataset.corpus),
         question_count=len(dataset.questions),
@@ -576,9 +582,33 @@ def measure_dataset_characteristics(dataset: Dataset) -> MeasuredWorkload:
         estimated_corpus_tokens=est_tokens,
         passage_count=len(passages),
         max_gold_docs_per_question=max_evidence_docs,
-        languages=(as_string(manifest["language"]),),
+        languages=profile.corpus_languages if profile else (as_string(manifest["language"]),),
         dataset_schema_version=int(as_number(manifest["schema_version"])),
     )
+
+
+def _ref004_dimensions(
+    dataset: Dataset, dimensions: Mapping[str, Json | FrozenJson] | None
+) -> dict[str, Json]:
+    profile = dataset.language_profile
+    manifest = dataset.manifest.to_dict()
+    if profile is None:
+        raise ScenarioError("suitability: REF-004 requires a schema-3 declared language profile")
+    corpus = as_string(manifest["language"])
+    declared = (corpus, profile.query_language, profile.requested_answer_language)
+    condition = next((name for name, value in CONDITIONS.items() if value == declared), None)
+    if condition is None or (corpus == "mul" and profile.corpus_languages != LANGUAGES):
+        raise ScenarioError("suitability: declarations do not match a supported REF-004 condition")
+    required: dict[str, Json] = {
+        "condition": condition,
+        "corpus_language": corpus,
+        "query_language": profile.query_language,
+        "requested_answer_language": profile.requested_answer_language,
+    }
+    for key, value in (dimensions or {}).items():
+        if key not in required or required[key] != value:
+            raise ScenarioError("suitability: REF-004 dimensions contradict dataset declarations")
+    return required
 
 
 def check_dataset_suitability(
@@ -650,7 +680,13 @@ def check_dataset_suitability(
             f"suitability: {definition.scenario_id} requires "
             "context_dependent document metadata variants"
         )
-    if dimensions is not None:
+    if definition.scenario_id == REF004_SCENARIO:
+        derived = _ref004_dimensions(dataset, dimensions)
+        condition = as_string(derived["condition"])
+        if dataset.fingerprint != load_builtin_dataset(condition).fingerprint:
+            raise ScenarioError("suitability: REF-004 requires the exact curated condition dataset")
+        definition.resolve_dimensions(derived)
+    elif dimensions is not None:
         definition.resolve_dimensions(dimensions)
     return measured
 
@@ -669,6 +705,8 @@ def instantiate_scenario(
     definition = (
         get_scenario(definition_or_id) if isinstance(definition_or_id, str) else definition_or_id
     )
+    if definition.scenario_id == REF004_SCENARIO:
+        dimensions = _ref004_dimensions(dataset, dimensions)
     resolved_dims = definition.resolve_dimensions(dimensions)
     measured = check_dataset_suitability(definition, dataset, dimensions=resolved_dims)
     dataset_identity = DatasetIdentity.from_dataset(dataset)
@@ -1140,6 +1178,51 @@ def _build_builtin_scenarios() -> tuple[ScenarioDefinition, ...]:
                 ),
             ),
         ),
+        ScenarioDefinition(
+            schema=SCENARIO_DEFINITION_SCHEMA,
+            scenario_id=REF004_SCENARIO,
+            version="1.0.0",
+            name="Multilingual and cross-lingual reference conditions",
+            description="Seven aligned English, French and Brazilian Portuguese conditions.",
+            primary_family="I",
+            secondary_families=("A",),
+            catalogue_refs=("REF-004", "A03", "I01", "I02", "I03"),
+            support_status="supported",
+            dimensions=(
+                DimensionConstraint("condition", "enum", True, None, tuple(CONDITIONS)),
+                DimensionConstraint("corpus_language", "enum", True, None, (*LANGUAGES, "mul")),
+                DimensionConstraint("query_language", "enum", True, None, LANGUAGES),
+                DimensionConstraint("requested_answer_language", "enum", True, None, LANGUAGES),
+            ),
+            suitability=SuitabilityCriteria(
+                required_languages=LANGUAGES,
+                required_dataset_schemas=(3,),
+                min_documents=12,
+                max_documents=12,
+                min_questions=8,
+                max_questions=8,
+                require_unanswerable=True,
+                min_evidence_docs_per_question=2,
+                require_categories=True,
+            ),
+            evaluation_requirements=("eval-v2", "sufficient_routes"),
+            applicability=_standard_applicability() | {"cag": "incompatible_when_over_budget"},
+            provenance={"source": "contextra-feature-010", "author": "Contextra benchmark suite"},
+            limitations=(
+                "Primary suite treatments are Full Context, Lexical RAG and Dense RAG.",
+                "Hybrid and CAG are compatible outside the suite. Contextual Dense is separate.",
+                "Offline fixtures simulate lexical overlap. Linguistic review is pending.",
+            ),
+            catalog_entries=(
+                CatalogEntryRef(
+                    "REF-004",
+                    "Multilingual cross-lingual search",
+                    "I",
+                    "reference_profile",
+                    "supported",
+                ),
+            ),
+        ),
         # Explicitly disclosed planned/unsupported catalogue entries (M7-M13)
         *(
             ScenarioDefinition(
@@ -1171,7 +1254,6 @@ def _build_builtin_scenarios() -> tuple[ScenarioDefinition, ...]:
                 ),
             )
             for sid, ref_id, sname, fam, milestone in (
-                ("ref-004-multilingual", "REF-004", "Multilingual cross-lingual search", "I", "M7"),
                 ("ref-006-multi-hop-reasoning", "REF-006", "Multi-hop reasoning", "B", "M13"),
                 (
                     "ref-007-code-understanding",

@@ -24,6 +24,9 @@ from .jsonio import (
     nonempty,
     thaw_json,
 )
+from .language_report import LanguageReport, _derive, _write_suite_companion, write_language_report
+from .multilingual import CONDITIONS, PRIMARY_STRATEGIES, REF004_SCENARIO, language_instruction
+from .reference_profile import load_builtin_reference_profile
 from .replay import evaluate_result, write_evaluation
 from .report import render_report, terminal_label
 from .runner import run_experiment
@@ -500,6 +503,28 @@ def _build_builtin_suites() -> tuple[BenchmarkSuite, ...]:
             ),
             limitations=shared_lims + ("simulated_prefix_cache_only",),
         ),
+        BenchmarkSuite(
+            suite_id="multilingual",
+            tier="core",
+            version="1.0.0",
+            description="Seven paired offline REF-004 language conditions.",
+            entries=tuple(
+                SuiteEntry(
+                    entry_id=name,
+                    scenario_id=REF004_SCENARIO,
+                    source_kind="builtin",
+                    source_spec=name,
+                    seed=None,
+                    split="evaluation",
+                    dimensions={},
+                    strategies=PRIMARY_STRATEGIES,
+                    config_overrides={},
+                    notes="Curated Tidal Workshop condition; linguistic review pending.",
+                )
+                for name in CONDITIONS
+            ),
+            limitations=shared_lims + ("lexical_fixture_only", "linguistic_review_pending"),
+        ),
     )
 
 
@@ -545,6 +570,8 @@ def _build_entry_config(
         "budget": {"context_window_tokens": window_raw},
         "provider": {"kind": "offline"},
     }
+    if is_builtin and entry.scenario_id == REF004_SCENARIO and dataset_source in CONDITIONS:
+        raw["prompt"] = {"instructions": language_instruction(CONDITIONS[dataset_source][2])}
     if "hybrid" in entry.strategies:
         raw_fc = overrides.get("full_context_max_tokens", min(1630, window_raw))
         if type(raw_fc) is not int:
@@ -647,19 +674,25 @@ def run_suite(
         ) from None
 
     executed: list[SuiteEntryExecution] = []
+    paired = suite == get_suite("multilingual") and evaluate
+    language_reports: list[LanguageReport] = []
     for entry in suite.entries:
         entry_dir = dest / entry.entry_id
         entry_dir.mkdir(parents=False, exist_ok=False)
         definition: ScenarioDefinition = get_scenario(entry.scenario_id)
 
         workload: GeneratedWorkload | None = None
+        builtin_profile = None
         if entry.source_kind == "builtin":
             dataset = load_builtin_dataset(entry.source_spec)
+            if evaluate and entry.source_spec in CONDITIONS:
+                builtin_profile = load_builtin_reference_profile(entry.source_spec, dataset=dataset)
             instance = instantiate_scenario(
                 definition,
                 dataset,
                 instance_id=entry.entry_id,
                 dimensions=as_object(thaw_json(entry.dimensions)),
+                reference_profile=builtin_profile,
             )
             config = _build_entry_config(entry, dataset_source=entry.source_spec, is_builtin=True)
         else:
@@ -701,15 +734,26 @@ def run_suite(
         eval_path: Path | None = None
         eval_md_path: Path | None = None
         suf_measured: int | None = None
-        eval_status = "skipped"
+        eval_status = (
+            "omitted_evaluation_not_requested"
+            if entry.scenario_id == REF004_SCENARIO
+            else "skipped"
+        )
         if evaluate:
-            if workload is not None:
-                artifact = evaluate_result(
-                    result_path,
-                    dataset=dataset,
-                    profile=workload.reference_profile,
-                    evaluator="eval-v2",
-                )
+            profile = workload.reference_profile if workload is not None else builtin_profile
+            if profile is not None:
+                if builtin_profile is not None:
+                    language_report, artifact = _derive(result_path, dataset, profile)
+                    write_language_report(language_report, entry_dir / "language")
+                    if paired:
+                        language_reports.append(language_report)
+                else:
+                    artifact = evaluate_result(
+                        result_path,
+                        dataset=dataset,
+                        profile=profile,
+                        evaluator="eval-v2",
+                    )
                 eval_dir = entry_dir / "evaluation"
                 eval_path = write_evaluation(artifact, eval_dir)
                 eval_md_path = eval_dir / "evaluation.md"
@@ -746,6 +790,8 @@ def run_suite(
             )
         )
 
+    if paired:
+        _write_suite_companion(language_reports, dest / "language")
     exec_tuple = tuple(executed)
     base_payload: dict[str, Json] = {
         "schema": SUITE_SUMMARY_SCHEMA,

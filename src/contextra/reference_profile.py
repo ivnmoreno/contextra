@@ -2,9 +2,10 @@
 
 from dataclasses import dataclass
 from datetime import date
+from importlib.resources import as_file, files
 from pathlib import Path
 
-from .dataset import Dataset, DatasetError, normalize
+from .dataset import Dataset, DatasetError, load_builtin_dataset, normalize
 from .jsonio import (
     MAX_ECONOMIC_ID_CHARS,
     MAX_JSON_DEPTH,
@@ -25,6 +26,7 @@ from .jsonio import (
     loads,
     nonempty,
 )
+from .multilingual import CONDITIONS
 from .passages import Passage, segment
 
 PROFILE_SCHEMA = "contextra.reference-profile/1"
@@ -145,6 +147,8 @@ def _parse_sufficient_routes(
     answerable: bool,
     documents: dict[str, str],
     passages: dict[str, Passage],
+    *,
+    exact_quotes: bool = False,
 ) -> tuple[SufficientRoute, ...] | None:
     if raw is None:
         return None
@@ -222,8 +226,14 @@ def _parse_sufficient_routes(
                     ):
                         raise ValueError("evidence atom span escapes declared passage")
                 quote = nonempty(atom_obj["quote"]) if atom_obj.get("quote") is not None else None
-                if quote is not None and " ".join(quote.split()) != " ".join(excerpt.split()):
-                    raise ValueError("evidence atom quote contradicts document span")
+                if quote is not None:
+                    matches = (
+                        quote == excerpt
+                        if exact_quotes
+                        else " ".join(quote.split()) == " ".join(excerpt.split())
+                    )
+                    if not matches:
+                        raise ValueError("evidence atom quote contradicts document span")
                 span = (doc_id, start, end)
                 if span in seen_spans:
                     raise ValueError("duplicate evidence atom span in group")
@@ -261,6 +271,7 @@ def _parse_profile(raw: Json, dataset: Dataset) -> ReferenceProfile:
     passages = (
         {p.passage_id: p for p in segment(dataset.corpus)} if schema == PROFILE_SCHEMA_V2 else {}
     )
+    exact_quotes = dataset.manifest.to_dict()["schema_version"] == 3
     questions: list[QuestionReference] = []
     for item in as_array(data["questions"]):
         entry = as_object(item)
@@ -277,7 +288,11 @@ def _parse_profile(raw: Json, dataset: Dataset) -> ReferenceProfile:
             raise ValueError("invalid component population")
         routes = (
             _parse_sufficient_routes(
-                entry.get("sufficient_routes"), annotation.answerable, documents, passages
+                entry.get("sufficient_routes"),
+                annotation.answerable,
+                documents,
+                passages,
+                exact_quotes=exact_quotes,
             )
             if schema == PROFILE_SCHEMA_V2
             else None
@@ -306,6 +321,28 @@ def load_reference_profile(path: str | Path, *, dataset: Dataset) -> ReferencePr
         raise EvaluationError("profile: invalid input") from None
 
 
+def load_builtin_reference_profile(
+    name: str, *, dataset: Dataset | None = None
+) -> ReferenceProfile:
+    """Load a packaged REF-004 profile with exact original evidence spans."""
+    if name not in CONDITIONS:
+        raise EvaluationError("profile: no packaged profile for this builtin")
+    if dataset is None:
+        dataset = load_builtin_dataset(name)
+    with as_file(files("contextra").joinpath("data", name, "profile.json")) as path:
+        profile = _load_bounded_reference_profile(path, dataset=dataset)
+    documents = {doc.id: doc.text for doc in dataset.corpus}
+    for ref in profile.questions:
+        for route in ref.sufficient_routes or ():
+            for group in route.groups:
+                for atom in group.atoms:
+                    if atom.quote != documents[atom.document_id][atom.char_start : atom.char_end]:
+                        raise EvaluationError(
+                            "profile: packaged evidence quote must match its exact span"
+                        )
+    return profile
+
+
 def validate_profile(profile: ReferenceProfile, dataset: Dataset) -> None:
     try:
         if type(profile) is not ReferenceProfile:
@@ -329,6 +366,25 @@ def _load_bounded_reference_profile(
     max_id_chars: int = MAX_ECONOMIC_ID_CHARS,
 ) -> ReferenceProfile:
     raw = _read_bounded_bytes(path, "profile", max_bytes, error_cls=EconomicsError)
+    return _bounded_reference_profile_bytes(
+        raw,
+        dataset=dataset,
+        max_depth=max_depth,
+        max_questions=max_questions,
+        max_components=max_components,
+        max_id_chars=max_id_chars,
+    )
+
+
+def _bounded_reference_profile_bytes(
+    raw: bytes,
+    *,
+    dataset: Dataset,
+    max_depth: int = MAX_JSON_DEPTH,
+    max_questions: int = MAX_LEDGER_ENTRIES,
+    max_components: int = MAX_LEDGER_ENTRIES,
+    max_id_chars: int = MAX_ECONOMIC_ID_CHARS,
+) -> ReferenceProfile:
     parsed = _loads_bounded_economics_json(
         raw,
         "profile",

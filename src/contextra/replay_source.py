@@ -473,7 +473,7 @@ def _read_replay_with_data(
             )
         experiment = as_object(data["experiment"])
         methods = dict(METHODS)
-        if manifest["schema_version"] == 2:
+        if manifest["schema_version"] in (2, 3):
             methods["evidence_coverage"] = "doc-passage-v1"
         if "hybrid_preparation" in data:
             methods["hybrid_routing"] = HYBRID_POLICY

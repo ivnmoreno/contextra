@@ -214,7 +214,7 @@ def _execute(
     previous_generation_start: int | None = None
     document_ids = [d.id for d in dataset.corpus] if hybrid is not None or cache_aware else []
     manifest = dataset.manifest.to_dict()
-    passage_evidence = manifest["schema_version"] == 2
+    passage_evidence = manifest["schema_version"] in (2, 3)
     passages = {p.passage_id: p for p in segment(dataset.corpus)} if passage_evidence else {}
     preparation: dict[str, Json] = {}
     hybrid_preparation: dict[str, Json] = {

@@ -9,6 +9,7 @@ from .jsonio import Json, as_number, as_object, fields, fingerprint
 
 CachePolicy = Literal["not_requested", "explicit_prefix"]
 CacheSource = Literal["simulated_prefix", "simulated_transport", "endpoint"]
+CACHE_SOURCES: tuple[CacheSource, ...] = ("simulated_prefix", "simulated_transport", "endpoint")
 CACHE_SCHEMA = "contextra.result/4"
 CACHE_METHOD = "generation-prefix-v1"
 TTL_SECONDS = 300

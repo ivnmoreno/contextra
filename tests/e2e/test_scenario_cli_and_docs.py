@@ -157,6 +157,7 @@ def test_cli_scenarios_generate_run_evaluate_and_suite_flow(
         "smoke",
         "core",
         "cache",
+        "multilingual",
     ]
 
     suite_dir = tmp_path / "suite_smoke"

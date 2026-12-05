@@ -27,6 +27,7 @@ from .economics import (
 )
 from .generators import generate_scenario_dataset, write_generated_dataset
 from .jsonio import (
+    MAX_PROFILE_BYTES,
     ContextraError,
     EconomicsError,
     EvaluationError,
@@ -38,11 +39,19 @@ from .jsonio import (
     as_string,
     canonical,
 )
+from .language_report import (
+    _read_language_file,
+    derive_language_report,
+    verify_language_report,
+    write_language_report,
+)
 from .pricing import PricingModel, load_pricing
 from .providers import AuthorizationError
 from .reference_profile import (
     ReferenceProfile,
+    _bounded_reference_profile_bytes,
     _load_bounded_reference_profile,
+    load_builtin_reference_profile,
     load_reference_profile,
 )
 from .replay import (
@@ -858,6 +867,66 @@ def _suite_cmd(argv: Sequence[str]) -> int:
         return 2
 
 
+class _LanguageParser(argparse.ArgumentParser):
+    def error(self, message: str) -> Never:
+        raise ReportingError("language-report: invalid arguments; see --help")
+
+
+def _language_report_cmd(argv: Sequence[str]) -> int:
+    parser = _LanguageParser(
+        prog="contextra language-report",
+        description="Derive or verify multilingual analysis from original offline sources",
+    )
+    parser.add_argument("result", type=Path)
+    parser.add_argument("--version", action="version", version=__version__)
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument("--builtin")
+    source.add_argument("--dataset", type=Path)
+    parser.add_argument("--reference-profile", type=Path)
+    parser.add_argument("--projection", type=Path)
+    operation = parser.add_mutually_exclusive_group(required=True)
+    operation.add_argument("--output-dir", type=Path)
+    operation.add_argument("--verify", type=Path)
+    try:
+        args = parser.parse_args(argv)
+        if args.builtin is None:
+            if args.reference_profile is None:
+                raise ReportingError("language-report: --dataset requires --reference-profile")
+            dataset = _read_bounded_dataset(args.dataset, allow_directory_symlinks=False)
+        else:
+            dataset = _read_bounded_builtin_dataset(args.builtin)
+        if args.reference_profile is None:
+            profile = load_builtin_reference_profile(args.builtin, dataset=dataset)
+        else:
+            raw = _read_language_file(args.reference_profile, MAX_PROFILE_BYTES, "profile")
+            profile = _bounded_reference_profile_bytes(raw, dataset=dataset)
+        if args.verify is not None:
+            verify_language_report(
+                args.verify,
+                args.result,
+                dataset=dataset,
+                profile=profile,
+                projection=args.projection,
+            )
+            print("Language report verified against original sources.")
+        else:
+            report = derive_language_report(
+                args.result,
+                dataset=dataset,
+                profile=profile,
+                projection=args.projection,
+            )
+            write_language_report(report, args.output_dir)
+            print("Language report written.")
+    except KeyboardInterrupt:
+        return 130
+    except (ContextraError, OSError, ValueError, RecursionError, OverflowError) as error:
+        detail = str(error) if isinstance(error, ReportingError) else "invalid dataset or profile"
+        print(f"contextra: error: {terminal_label(detail)}", file=sys.stderr)
+        return 2
+    return 0
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     inputs = list(sys.argv[1:] if argv is None else argv)
     if inputs[:1] == ["evaluate"]:
@@ -874,6 +943,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _verify_cmd(inputs[1:])
     if inputs[:1] == ["scenarios"]:
         return _scenarios_cmd(inputs[1:])
+    if inputs[:1] == ["language-report"]:
+        return _language_report_cmd(inputs[1:])
     if inputs[:1] == ["suite"]:
         return _suite_cmd(inputs[1:])
     parser = argparse.ArgumentParser(prog="contextra", description="Measure. Compare. Understand.")
@@ -896,6 +967,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     commands.add_parser("verify", help="verify portable bundle integrity offline")
     commands.add_parser("scenarios", help="discover, inspect, and generate scenarios offline")
     commands.add_parser("suite", help="list and run offline benchmark suites")
+    commands.add_parser("language-report", help="derive or verify multilingual analysis offline")
     for command in (validate, run, report):
         command.add_argument("--version", action="version", version=__version__)
     args = parser.parse_args(inputs)
