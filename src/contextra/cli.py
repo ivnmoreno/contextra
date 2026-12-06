@@ -8,6 +8,14 @@ from pathlib import Path
 from typing import Any, Never
 
 from . import __version__
+from .code_report import (
+    derive_code_report,
+    load_builtin_code_profile,
+    load_code_profile,
+    verify_code_report,
+    write_code_report,
+)
+from .code_workload import CODE_DATASETS
 from .config import load_config
 from .dataset import (
     _read_bounded_builtin_dataset,
@@ -927,6 +935,78 @@ def _language_report_cmd(argv: Sequence[str]) -> int:
     return 0
 
 
+class _CodeParser(argparse.ArgumentParser):
+    def error(self, message: str) -> Never:
+        raise ReportingError("code-report: invalid arguments; see --help")
+
+
+def _code_report_cmd(argv: Sequence[str]) -> int:
+    parser = _CodeParser(
+        prog="contextra code-report",
+        description="Derive or verify REF-007 code-workload analysis from original offline sources",
+    )
+    parser.add_argument("result", type=Path)
+    parser.add_argument("--version", action="version", version=__version__)
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument("--builtin")
+    source.add_argument("--dataset", type=Path)
+    parser.add_argument("--reference-profile", type=Path)
+    parser.add_argument("--code-profile", type=Path)
+    operation = parser.add_mutually_exclusive_group(required=True)
+    operation.add_argument("--output-dir", type=Path)
+    operation.add_argument("--verify", type=Path)
+    try:
+        args = parser.parse_args(argv)
+        if args.builtin is not None:
+            if args.reference_profile is not None or args.code_profile is not None:
+                raise ReportingError(
+                    "code-report: --builtin forbids --reference-profile and --code-profile"
+                )
+            if args.builtin not in CODE_DATASETS:
+                raise ReportingError(f"code-report: unknown builtin code dataset {args.builtin!r}")
+            dataset = _read_bounded_builtin_dataset(args.builtin)
+            reference_profile = load_builtin_reference_profile(args.builtin, dataset=dataset)
+            code_profile = load_builtin_code_profile(
+                args.builtin, dataset=dataset, reference_profile=reference_profile
+            )
+        else:
+            if args.reference_profile is None or args.code_profile is None:
+                raise ReportingError(
+                    "code-report: --dataset requires both --reference-profile and --code-profile"
+                )
+            dataset = _read_bounded_dataset(args.dataset, allow_directory_symlinks=False)
+            raw_ref = _read_language_file(args.reference_profile, MAX_PROFILE_BYTES, "profile")
+            reference_profile = _bounded_reference_profile_bytes(raw_ref, dataset=dataset)
+            code_profile = load_code_profile(
+                args.code_profile, dataset=dataset, reference_profile=reference_profile
+            )
+        if args.verify is not None:
+            verify_code_report(
+                args.verify,
+                args.result,
+                dataset=dataset,
+                reference_profile=reference_profile,
+                code_profile=code_profile,
+            )
+            print("Code report verified against original sources.")
+        else:
+            report = derive_code_report(
+                args.result,
+                dataset=dataset,
+                reference_profile=reference_profile,
+                code_profile=code_profile,
+            )
+            write_code_report(report, args.output_dir)
+            print("Code report written.")
+    except KeyboardInterrupt:
+        return 130
+    except (ContextraError, OSError, ValueError, RecursionError, OverflowError) as error:
+        detail = str(error) if isinstance(error, ReportingError) else "invalid dataset or profile"
+        print(f"contextra: error: {terminal_label(detail)}", file=sys.stderr)
+        return 2
+    return 0
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     inputs = list(sys.argv[1:] if argv is None else argv)
     if inputs[:1] == ["evaluate"]:
@@ -945,6 +1025,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _scenarios_cmd(inputs[1:])
     if inputs[:1] == ["language-report"]:
         return _language_report_cmd(inputs[1:])
+    if inputs[:1] == ["code-report"]:
+        return _code_report_cmd(inputs[1:])
     if inputs[:1] == ["suite"]:
         return _suite_cmd(inputs[1:])
     parser = argparse.ArgumentParser(prog="contextra", description="Measure. Compare. Understand.")
@@ -968,6 +1050,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     commands.add_parser("scenarios", help="discover, inspect, and generate scenarios offline")
     commands.add_parser("suite", help="list and run offline benchmark suites")
     commands.add_parser("language-report", help="derive or verify multilingual analysis offline")
+    commands.add_parser("code-report", help="derive or verify code-workload analysis offline")
     for command in (validate, run, report):
         command.add_argument("--version", action="version", version=__version__)
     args = parser.parse_args(inputs)

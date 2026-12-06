@@ -51,7 +51,7 @@ def test_discovery_labels_priority_and_unsupported_entries() -> None:
     assert ids["ref-002-semantic-search"].support_status == "partial"
     assert ids["ref-008-needle-in-haystack"].support_status == "partial"
     assert ids["ref-004-multilingual"].support_status == "supported"
-    assert ids["ref-007-code-understanding"].support_status == "unsupported"
+    assert ids["ref-007-code-understanding"].support_status == "supported"
     assert ids["ref-014-repeated-query-caching"].support_status == "partial"
 
     by_fam = list_scenarios(family="E")

@@ -5,7 +5,7 @@ from __future__ import annotations
 import os
 import unicodedata
 from collections import Counter, defaultdict
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from contextlib import suppress
 from dataclasses import dataclass
 from decimal import Context, Decimal, localcontext
@@ -295,7 +295,12 @@ def _by_strategy(
     return index
 
 
-def _provenance(result: dict[str, Json], rows: list[dict[str, Json]]) -> dict[str, Json]:
+def _companion_provenance(
+    result: dict[str, Json],
+    rows: list[dict[str, Json]],
+    *,
+    provider_domain: str = "language-provider",
+) -> dict[str, Json]:
     provider = as_object(result["provider"])
     schema = result["schema"]
     # Result/1 has no embedding contract. Optional legacy extensions are opaque.
@@ -348,7 +353,7 @@ def _provenance(result: dict[str, Json], rows: list[dict[str, Json]]) -> dict[st
         "execution_mode": mode,
         "generation_cache_source": cache_source,
         "provider_identity_sha256": domain_digest(
-            "language-provider", {key: provider.get(key) for key in ("kind", "model", "name")}
+            provider_domain, {key: provider.get(key) for key in ("kind", "model", "name")}
         ),
         "generation_model": "extractive-v1" if provider["model"] == "extractive-v1" else None,
         "embedding_model": "hash-bow-v1"
@@ -363,6 +368,10 @@ def _provenance(result: dict[str, Json], rows: list[dict[str, Json]]) -> dict[st
         "replay_unicode_data_version": unicodedata.unidata_version,
         "resource_facts": "recorded_source_observations",
     }
+
+
+def _provenance(result: dict[str, Json], rows: list[dict[str, Json]]) -> dict[str, Json]:
+    return _companion_provenance(result, rows, provider_domain="language-provider")
 
 
 def _projection_binding(path: str | Path, report: dict[str, Json]) -> Json:
@@ -752,6 +761,56 @@ def _render(report: dict[str, Json]) -> str:
     return "\n".join(lines) + "\n"
 
 
+def _publish_companion(
+    payload: dict[str, Json],
+    markdown: str,
+    output_dir: str | Path,
+    stem: str,
+    *,
+    stage: str,
+    temp_name: str,
+    max_bytes: int = MAX_PROJECTION_JSON_BYTES,
+    write_fn: Callable[[int, str, bytes], tuple[int, int] | None] | None = None,
+) -> Path:
+    raw = _check_canonical_reporting_budget(payload, stage, max_bytes=max_bytes)
+    text = markdown.encode("utf-8")
+    if len(text) > MAX_MARKDOWN_BYTES:
+        raise ReportingError(f"{stage}: Markdown exceeds byte limit")
+    dest = Path(output_dir)
+    if (
+        not str(output_dir).strip()
+        or not dest.name
+        or dest.name in {".", ".."}
+        or len(dest.name) > 255
+    ):
+        raise ReportingError(f"{stage}: invalid output path")
+    markdown_name, json_name = f"{stem}.md", f"{stem}.json"
+    writer = _write_new if write_fn is None else write_fn
+    with _open_directory(dest.parent, stage, ReportingError) as parent:
+        try:
+            os.mkdir(dest.name, mode=0o700, dir_fd=parent)
+            fd = os.open(dest.name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=parent)
+        except OSError:
+            raise ReportingError(f"{stage}: cannot reserve new output directory") from None
+        try:
+            writer(fd, markdown_name, text)
+            writer(fd, temp_name, raw)
+            os.link(temp_name, json_name, src_dir_fd=fd, dst_dir_fd=fd, follow_symlinks=False)
+            os.unlink(temp_name, dir_fd=fd)
+        except (OSError, KeyboardInterrupt) as error:
+            for name in (json_name, temp_name, markdown_name):
+                with suppress(OSError):
+                    os.unlink(name, dir_fd=fd)
+            with suppress(OSError):
+                os.rmdir(dest.name, dir_fd=parent)
+            if isinstance(error, KeyboardInterrupt):
+                raise
+            raise ReportingError(f"{stage}: failed to publish companion") from None
+        finally:
+            os.close(fd)
+    return dest / json_name
+
+
 def _publish(
     payload: dict[str, Json],
     markdown: str,
@@ -760,37 +819,16 @@ def _publish(
     *,
     max_bytes: int = MAX_PROJECTION_JSON_BYTES,
 ) -> Path:
-    raw = _check_canonical_reporting_budget(payload, "language report", max_bytes=max_bytes)
-    text = markdown.encode("utf-8")
-    if len(text) > MAX_MARKDOWN_BYTES:
-        raise ReportingError("language report: Markdown exceeds byte limit")
-    dest = Path(output_dir)
-    if not dest.name or dest.name == ".." or len(dest.name) > 255:
-        raise ReportingError("language report: invalid output path")
-    markdown_name, json_name, temporary = f"{stem}.md", f"{stem}.json", ".language-report.tmp"
-    with _open_directory(dest.parent, "language report", ReportingError) as parent:
-        try:
-            os.mkdir(dest.name, mode=0o700, dir_fd=parent)
-            fd = os.open(dest.name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=parent)
-        except OSError:
-            raise ReportingError("language report: cannot reserve new output directory") from None
-        try:
-            _write_new(fd, markdown_name, text)
-            _write_new(fd, temporary, raw)
-            os.link(temporary, json_name, src_dir_fd=fd, dst_dir_fd=fd, follow_symlinks=False)
-            os.unlink(temporary, dir_fd=fd)
-        except (OSError, KeyboardInterrupt) as error:
-            for name in (json_name, temporary, markdown_name):
-                with suppress(OSError):
-                    os.unlink(name, dir_fd=fd)
-            with suppress(OSError):
-                os.rmdir(dest.name, dir_fd=parent)
-            if isinstance(error, KeyboardInterrupt):
-                raise
-            raise ReportingError("language report: failed to publish companion") from None
-        finally:
-            os.close(fd)
-    return dest / json_name
+    return _publish_companion(
+        payload,
+        markdown,
+        output_dir,
+        stem,
+        stage="language report",
+        temp_name=".language-report.tmp",
+        max_bytes=max_bytes,
+        write_fn=_write_new,
+    )
 
 
 def write_language_report(report: LanguageReport, output_dir: str | Path) -> Path:

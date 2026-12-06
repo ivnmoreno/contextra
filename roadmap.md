@@ -45,7 +45,7 @@ No production infrastructure or advanced verification tool is required before sp
 | Feature 008 | Remote and contextual embeddings (targeted M2/M9 dense extension) | M2, M4–M6 | Accepted and merged in PR #9. Live remote embedding validation remains outstanding. |
 | Feature 009 | Cache-Augmented Generation and static REF-014 (early bounded M11 slice) | M2, M4–M6, Feature 008 | Integrated through PR #12. M11 remains open. |
 | M7 | Multilingual workloads | M2, M6 | Feature 010 technically accepted for provisional integration. Engineering closure requires successful pre-merge and post-merge CI. REF-004 scientific certification pending. |
-| M8 | Code workloads | M2, M6 | Planned |
+| M8 | Code workloads | M2, M6 | Feature 011 implemented on local branch pending independent technical acceptance and CI; `REF-007` code profiles remain `provisional` pending independent human scientific review. |
 | M9 | Retrieval configuration experiments | M2, M4, M6 | Planned |
 | M10 | Statistical analysis | M4, M6, comparable repeated observations from prior milestones | Planned |
 | M11 | Operational benchmarks | M2–M6, M10 where applicable | Planned |

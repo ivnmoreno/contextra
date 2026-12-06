@@ -1,0 +1,16 @@
+{"id": "q01", "text": "In orchard-routing, which file defines the exact uppercase constant ROUTE_LANE (not RouteLane or routeLane), and what string value is assigned to it? Return JSON with keys \"path\" and \"value\"."}
+{"id": "q02", "text": "In src/contracts/limits.ts, what exact numeric literal is assigned to MAX_BATCH_WEIGHT_KG? Return JSON with key \"value\"."}
+{"id": "q03", "text": "README.md mentions a legacy-stall-ms value, whereas active TypeScript code overrides docs. In src/engine/router.ts, what exact numeric literal is assigned to ACTIVE_STALL_THRESHOLD_MS? Return JSON with key \"value\"."}
+{"id": "q04", "text": "In orchard-routing, what exact string literal is assigned to ORCHARD_KMS_ALIAS in the codebase? Return JSON with key \"value\"."}
+{"id": "q05", "text": "In orchard-routing, which module defines and exports the error class representing exhausted refrigerated crate capacity at a depot, and what is the class name? Return JSON with keys \"path\" and \"symbol\"."}
+{"id": "q06", "text": "In orchard-routing, which module and function prepend a fixed correlation prefix onto trimmed audit identifiers, and what exact prefix string is prepended? Return JSON with keys \"path\", \"symbol\", and \"prefix\"."}
+{"id": "q07", "text": "In orchard-routing, which module defines the validation helper checking positive payload weight and relative humidity within [0, 100], and what is the function name? Return JSON with keys \"path\" and \"symbol\"."}
+{"id": "q08", "text": "In orchard-routing, which module verifies federated SAML partner tokens and what signature algorithm does it require? Return JSON with keys \"path\" and \"algorithm\"."}
+{"id": "q09", "text": "In src/engine/backoff.ts, what exact integer does computeBackoffMs(3, 40, true) return? Return JSON with key \"result\"."}
+{"id": "q10", "text": "In src/engine/priority.ts, what exact string does classifyPalletLane(12, true, false) return? Return JSON with key \"lane\"."}
+{"id": "q11", "text": "In src/contracts/events.ts, what exact string does formatCrateEventKey(\"  West Valley \", 7) return? Return JSON with key \"event_key\"."}
+{"id": "q12", "text": "In src/engine/router.ts, what exact number does dispatchWithExternalTariff(\"SION-1\", callerTariffFn) return when callerTariffFn is injected from outside this repository? Return JSON with key \"result\"."}
+{"id": "q13", "text": "Using config/policy.json together with the orchard-routing contract limits and engine allocator, what exact integer does planDockCooldownSeconds(policy, 30, true) return when policy is loaded from config/policy.json? Return JSON with key \"total_seconds\"."}
+{"id": "q14", "text": "In orchard-routing, calling resolveCrateBay(\"fx\") in src/engine/allocator.ts normalizes the grade code via the validation guards module before returning a bay. What exact string does it return? Return JSON with key \"bay\"."}
+{"id": "q15", "text": "In orchard-routing, combining the overrun counter module with audit SLA classification, what exact string does evaluateSlaSeverity(1650, 1000) return? Return JSON with key \"severity\"."}
+{"id": "q16", "text": "In orchard-routing, calling estimateRouteCost(\"VALAIS-9\", remoteLookup) in src/engine/router.ts adds 50 to the value from remoteLookup, which queries an external service. What exact integer does it return? Return JSON with key \"cost\"."}

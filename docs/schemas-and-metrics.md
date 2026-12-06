@@ -238,3 +238,55 @@ instruction in the experiment. The canonical template is
 Use `French` or `Portuguese` for the other supported target tags. The
 companion recognizes the canonical wording and otherwise records prompt
 alignment as unverified. It leaves the experiment configuration as supplied.
+
+## Code Workloads (`contextra.code-profile/1` and `contextra.code-report/1`)
+
+- Packaged REF-007 fixtures use existing schema-2 datasets (`language = "en"`,
+  exact UTF-8 LF source text without BOM/NUL/CR, safe relative POSIX paths sorted
+  lexicographically without case-insensitive duplicates, closed per-file metadata
+  `repository_id`, `revision`, `programming_language`, `file_role`, `license`,
+  `source_sha256`), bound `reference-profile/2` with exact span `quote` strings,
+  and evaluator-only `contextra.code-profile/1`:
+  - `ref007-python-r1-v1` (`harbor-routing`, `r1`, 10 files, 16 questions)
+  - `ref007-python-r2-v1` (`harbor-routing`, `r2`, 10 files, 16 questions; 4 changed gold answers across categories)
+  - `ref007-typescript-r1-v1` (`orchard-routing`, `r1`, 14 files, 16 questions)
+  See [src/contextra/data/ref007-provenance.md](../src/contextra/data/ref007-provenance.md)
+  for exact authorship, `provisional` status (independent human scientific
+  review pending), and SHA-256 digests. REF-004 linguistic certification (A05)
+  remains untouched.
+- Closed categories: `exact_lookup`, `semantic_retrieval`,
+  `implementation_understanding`, and `cross_file_reasoning` (3 answerable + 1
+  unanswerable per category per snapshot; `>= 1` three-file case per repository
+  design). For answerable `cross_file_reasoning` questions, `code-profile/1`
+  enforces `>= 2` distinct files across *every* feasible sufficient route and
+  atom choice (rejecting any single-file shortcut).
+- Canonical output instruction (`CODE_SYSTEM_PROMPT`): instructs one exact
+  string-valued JSON object matching the keys named in the question (or exact
+  `INSUFFICIENT_INFORMATION` when evidence is absent or ambiguous).
+- Scoring (`code-exact-v1`): applies solely to completed attempted answers.
+  First checks `answer.strip().casefold() == "insufficient_information"`
+  (`justified_abstention` / `unjustified_abstention`). Otherwise parses strict
+  JSON within 8 KiB UTF-8 rejecting duplicate keys, `NaN`/`Infinity`, Markdown
+  fences, spliced prose, non-string values, nested values, and mismatched key
+  sets (`invalid_format` on answerable rows; `non_abstention_on_unanswerable`
+  with format diagnostic on unanswerable rows). Answerable exact match requires
+  strict equality against at least one complete alternative without case folding,
+  Unicode normalization, whitespace stripping, or substring matching.
+- Reported rates and denominators (`contextra.code-report/1`):
+  `completed_answerable_exact_accuracy` (exact matches / completed answerable),
+  `scheduled_answerable_success` (exact matches / scheduled answerable),
+  `completed_unanswerable_abstention_rate` (justified abstentions / completed unanswerable),
+  `scheduled_unanswerable_success` (justified abstentions / scheduled unanswerable),
+  `format_invalid_rate` (invalid format non-sentinel / completed non-sentinel),
+  `sufficiency_rate` (sufficient / measured sufficiency), and
+  `joint_exact_sufficient_rate` (exact matches with sufficient delivered spans /
+  completed answerable with measured sufficiency). Zero denominators report
+  `"unavailable"`. Existing `eval-v2` and retrieval ranks are retained separately
+  as normalized legacy diagnostics.
+- Disclosed limitations: `paragraph-v1` blank-line splitting, `lexical-v1`
+  normalization without an exact-case search mode, `hash-bow-v1` lexical
+  embeddings, `extractive-v1` non-JSON behavior offline, `utf8-bytes-div4-v1`
+  token estimation (distinct from real provider billing/usage), unknown training
+  contamination, and M9 deferrals (structural AST chunking, identifier splitting,
+  exact-search retrieval; Python AST used offline for QA only, zero parser
+  dependencies added).

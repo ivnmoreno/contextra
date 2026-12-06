@@ -1,0 +1,232 @@
+{
+  "schema": "contextra.code-profile/1",
+  "profile_id": "ref007-python-r2-v1",
+  "revision": 1,
+  "dataset": {
+    "dataset_id": "ref007-python-r2-v1",
+    "version": "1.0.0",
+    "fingerprint": "bbf12b194af134c10ecd71f3079828245b019c7c3424ef946e2834fd1e980c30"
+  },
+  "reference_profile": {
+    "schema": "contextra.reference-profile/2",
+    "profile_id": "ref007-python-r2-v1",
+    "revision": 1,
+    "fingerprint": "3ce9ad7ced910ba6e0ae67583f006764a28c2472d34cf71b56ff566b9cb8cf8a"
+  },
+  "repository": {
+    "repository_id": "harbor-routing",
+    "revision": "r2",
+    "snapshot_sha256": "604d907e35b41959fbcd8bffbd40ba8283ffee018e501572c4a1602ed505a800"
+  },
+  "provenance": {
+    "author": "Contextra (AI-authored synthetic benchmark fixture)",
+    "authored_on": "2026-12-06",
+    "basis": "Original Apache-2.0 source fixture with exact JSON ground truths; independent human scientific review pending.",
+    "review_status": "provisional"
+  },
+  "questions": [
+    {
+      "question_id": "q01",
+      "category": "exact_lookup",
+      "answer_keys": [
+        "path",
+        "value"
+      ],
+      "alternatives": [
+        {
+          "path": "src/harbor/aliases.py",
+          "value": "deep-water"
+        }
+      ],
+      "rationale": "Distinguishes constant BERTH_TIER in aliases.py from BerthTier and berth_tier."
+    },
+    {
+      "question_id": "q02",
+      "category": "exact_lookup",
+      "answer_keys": [
+        "value"
+      ],
+      "alternatives": [
+        {
+          "value": "90"
+        }
+      ],
+      "rationale": "Tracks revision-sensitive heartbeat threshold constant in src/harbor/metrics.py."
+    },
+    {
+      "question_id": "q03",
+      "category": "exact_lookup",
+      "answer_keys": [
+        "value"
+      ],
+      "alternatives": [
+        {
+          "value": "X-Harbor-Route-V2"
+        }
+      ],
+      "rationale": "Verifies dispatch.py ACTIVE_FALLBACK_HEADER wins over stale README.md note."
+    },
+    {
+      "question_id": "q04",
+      "category": "exact_lookup",
+      "answer_keys": [
+        "value"
+      ],
+      "alternatives": [],
+      "rationale": "HARBOR_HSM_SIGNING_PROFILE does not exist anywhere in the snapshot."
+    },
+    {
+      "question_id": "q05",
+      "category": "semantic_retrieval",
+      "answer_keys": [
+        "path",
+        "symbol"
+      ],
+      "alternatives": [
+        {
+          "path": "src/harbor/ledger.py",
+          "symbol": "record_anchorage_hold"
+        }
+      ],
+      "rationale": "Maps conceptual in-memory anchorage wait recording to record_anchorage_hold in src/harbor/ledger.py, including occupancy guard and ledger assignment."
+    },
+    {
+      "question_id": "q06",
+      "category": "semantic_retrieval",
+      "answer_keys": [
+        "path",
+        "symbol",
+        "max_retries"
+      ],
+      "alternatives": [
+        {
+          "path": "src/harbor/scheduler.py",
+          "symbol": "MAX_DISPATCH_RETRIES",
+          "max_retries": "4"
+        }
+      ],
+      "rationale": "Identifies module path, constant symbol MAX_DISPATCH_RETRIES, and configured value in scheduler.py while overriding stale README note (declaration only, no runtime enforcement)."
+    },
+    {
+      "question_id": "q07",
+      "category": "semantic_retrieval",
+      "answer_keys": [
+        "path",
+        "symbol"
+      ],
+      "alternatives": [
+        {
+          "path": "src/harbor/errors.py",
+          "symbol": "ConstrainedChannelError"
+        }
+      ],
+      "rationale": "Links narrow channel traffic capacity failure to ConstrainedChannelError in errors.py."
+    },
+    {
+      "question_id": "q08",
+      "category": "semantic_retrieval",
+      "answer_keys": [
+        "path",
+        "algorithm"
+      ],
+      "alternatives": [],
+      "rationale": "README.md notes webhook HSM verification is unimplemented; no verifier exists."
+    },
+    {
+      "question_id": "q09",
+      "category": "implementation_understanding",
+      "answer_keys": [
+        "result"
+      ],
+      "alternatives": [
+        {
+          "result": "450"
+        }
+      ],
+      "rationale": "Base fee 240 + hazmat 90 + night surcharge (240 // 2 = 120) equals 450."
+    },
+    {
+      "question_id": "q10",
+      "category": "implementation_understanding",
+      "answer_keys": [
+        "band"
+      ],
+      "alternatives": [
+        {
+          "band": "priority-annex"
+        }
+      ],
+      "rationale": "In r2, draft_m=8.2 is <= 11.5 and length_m=95 is < 180; priority=True checks 'outer-pier if length_m >= 120 else priority-annex', returning 'priority-annex'."
+    },
+    {
+      "question_id": "q11",
+      "category": "implementation_understanding",
+      "answer_keys": [
+        "code"
+      ],
+      "alternatives": [
+        {
+          "code": "VSL-HB09_ALPHA"
+        }
+      ],
+      "rationale": "Strips whitespace, uppercases, replaces spaces with underscores, drops hyphens, prefixes VSL-."
+    },
+    {
+      "question_id": "q12",
+      "category": "implementation_understanding",
+      "answer_keys": [
+        "result"
+      ],
+      "alternatives": [],
+      "rationale": "Return value depends on caller_hook implementation absent from snapshot."
+    },
+    {
+      "question_id": "q13",
+      "category": "cross_file_reasoning",
+      "answer_keys": [
+        "total_minutes"
+      ],
+      "alternatives": [
+        {
+          "total_minutes": "75"
+        }
+      ],
+      "rationale": "3-file chain: defaults.json (default_buffer_minutes=15, transit_cushion_minutes=5) + quotas.py (congestion doubles buffer to 30) + dispatch.py (40 + 30 + 5 = 75)."
+    },
+    {
+      "question_id": "q14",
+      "category": "cross_file_reasoning",
+      "answer_keys": [
+        "lane"
+      ],
+      "alternatives": [
+        {
+          "lane": "lane-alpha-express"
+        }
+      ],
+      "rationale": "2-file chain: aliases.py normalizes dw -> deep-water via _TIER_MAP; scheduler.py maps deep-water -> lane."
+    },
+    {
+      "question_id": "q15",
+      "category": "cross_file_reasoning",
+      "answer_keys": [
+        "total"
+      ],
+      "alternatives": [
+        {
+          "total": "165"
+        }
+      ],
+      "rationale": "2-file chain: ledger.py gives (20 - 10) * 4 = 40; metrics.py adds 100 + 40 + 25 = 165."
+    },
+    {
+      "question_id": "q16",
+      "category": "cross_file_reasoning",
+      "answer_keys": [
+        "tariff"
+      ],
+      "alternatives": [],
+      "rationale": "Unanswerable: get_external_hazmat_tariff is a NotImplementedError stub with no tariff table or implementation in this snapshot, so compute_full_hazmat_voyage_fee raises rather than returning a tariff."
+    }
+  ]
+}

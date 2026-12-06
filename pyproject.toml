@@ -32,6 +32,9 @@ contextra = [
     "data/ref004-*/*.json",
     "data/ref004-*/*.jsonl",
     "data/ref004-provenance.md",
+    "data/ref007-*/*.json",
+    "data/ref007-*/*.jsonl",
+    "data/ref007-provenance.md",
 ]
 
 [tool.pytest.ini_options]

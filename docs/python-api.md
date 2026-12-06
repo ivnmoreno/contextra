@@ -350,3 +350,45 @@ projection. The existing `project_run`, `compare_runs`, and `verify_bundle`
 retain their own scope and schemas. Supply the original dataset and a valid
 reference-profile/2 with routes for every answerable question for external
 schema-3 analysis.
+
+## Code Workloads REF-007
+
+```python
+from contextra import (
+    derive_code_report,
+    load_builtin_code_profile,
+    load_builtin_dataset,
+    load_builtin_reference_profile,
+    run_suite,
+    verify_code_report,
+    view_code_lines,
+    write_code_report,
+)
+
+suite = run_suite("code", "ref007-api-run", evaluate=True)
+entry = suite.entries[0]
+dataset = load_builtin_dataset(entry.entry_id)
+ref_profile = load_builtin_reference_profile(entry.entry_id, dataset=dataset)
+code_profile = load_builtin_code_profile(
+    entry.entry_id, dataset=dataset, reference_profile=ref_profile
+)
+snippet = view_code_lines(dataset, "src/harbor/quotas.py", start_line=11, end_line=23)
+report = derive_code_report(
+    entry.result_path,
+    dataset=dataset,
+    reference_profile=ref_profile,
+    code_profile=code_profile,
+)
+artifact = write_code_report(report, "ref007-api-code-report")
+verify_code_report(
+    artifact,
+    entry.result_path,
+    dataset=dataset,
+    reference_profile=ref_profile,
+    code_profile=code_profile,
+)
+```
+
+For custom schema-2 post-run analysis, use `load_code_profile(path, dataset=..., reference_profile=...)`.
+`view_code_lines` provides read-only 1-based inclusive line inspection over
+`Dataset.corpus` without materializing files or executing source code.

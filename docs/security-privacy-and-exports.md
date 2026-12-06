@@ -140,3 +140,24 @@ Offline generation with a nonfixture embedding configuration is classified
 as mixed or unknown. An Ollama-shaped record can come from an injected
 implementation. Establishing an endpoint invocation or real-model measurements
 requires evidence from that execution.
+
+## Code-workload companions and corpus safety
+
+- Code fixtures are handled exclusively as untrusted static UTF-8 data and are
+  never imported, compiled, built, written out as runnable scripts, or executed.
+  `Dataset.id` logical paths are validated against strict POSIX rules and are
+  never opened on the filesystem. `view_code_lines` renders read-only numbered
+  lines in memory.
+- Evaluator-only `contextra.code-profile/1` data (expected key names, allowed
+  answer alternatives, and rationales) is isolated from execution prompts,
+  configs, indexes, embedding calls, generation requests, and runtime traces.
+- `contextra.code-report/1` artifacts contain only report-local question aliases,
+  digests, categories, minimum required file counts, strategy/category metrics,
+  and resource summaries — omitting raw repository text, file paths, symbol
+  literals, answers, rationales, and provider endpoints/diagnostics. Generic
+  5-file export bundles remain unchanged.
+- `source_verification = "verified_original_source_join"` confirms cryptographic
+  digest equality and full recomputation against supplied result, dataset,
+  `reference-profile/2`, and `code-profile/1` inputs. Digests establish
+  input consistency and tamper evidence, not independent source authenticity or
+  human scientific certification.

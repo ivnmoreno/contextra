@@ -6,6 +6,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added — Feature 011: Code Workloads (M8, REF-007)
+
+- Packaged three immutable schema-2 repository snapshots (`ref007-python-r1-v1`, `ref007-python-r2-v1`, and `ref007-typescript-r1-v1`) covering original Apache-2.0 Python (`harbor-routing`) and TypeScript (`orchard-routing`) fixtures (48 questions total; Python revisions share paths and 16 identical questions with 4 controlled answer changes), marked `provisional` pending independent human scientific review.
+- Enabled `ref-007-code-understanding` (`Family C`, schema `contextra.scenario-definition/1`) with bounded intrinsic dimensions, `code` offline benchmark suite (`192` scheduled observations across `full_context`, `lexical_rag`, `dense_rag`, and `hybrid`), read-only `view_code_lines`, and source-verified `contextra.code-profile/1` and `contextra.code-report/1` companions using strict `code-exact-v1` scoring and `cross_file_reasoning` multi-file route necessity without executing repository source text or altering existing generic schemas/exports or REF-004 status.
+
 ### Added — Feature 010 Multilingual Workloads
 
 - Packaged seven aligned REF-004 conditions in English, French and Brazilian Portuguese with 168 scheduled offline observations in the `multilingual` suite.
