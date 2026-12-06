@@ -8,6 +8,7 @@ from pathlib import Path
 from types import MappingProxyType
 
 from .accounting import ESTIMATOR
+from .code_workload import CODE_DATASETS, REF007_SCENARIO, validate_code_dataset
 from .dataset import Dataset, DatasetError, load_builtin_dataset
 from .jsonio import (
     MAX_JSON_DEPTH,
@@ -611,6 +612,43 @@ def _ref004_dimensions(
     return required
 
 
+def _ref007_dimensions(
+    dataset: Dataset,
+    dimensions: Mapping[str, Json | FrozenJson] | None,
+    *,
+    measured: MeasuredWorkload | None = None,
+) -> dict[str, Json]:
+    try:
+        info = validate_code_dataset(dataset)
+    except ValueError as error:
+        raise ScenarioError(f"suitability: {error}") from None
+    snapshot_id = as_string(dataset.manifest.to_dict()["dataset_id"])
+    if (
+        snapshot_id not in CODE_DATASETS
+        or dataset.fingerprint != load_builtin_dataset(snapshot_id).fingerprint
+    ):
+        raise ScenarioError("suitability: REF-007 requires an exact curated code snapshot dataset")
+    if len(info.programming_languages) != 1:
+        raise ScenarioError("suitability: REF-007 snapshot must declare one programming language")
+    workload = measured or measure_dataset_characteristics(dataset)
+    size_band = "tiny" if workload.estimated_corpus_tokens <= 10_000 else "unsupported"
+    if size_band != "tiny":
+        raise ScenarioError("suitability: REF-007 curated snapshots belong to size_band 'tiny'")
+    depth_class = "three_files_plus" if workload.max_gold_docs_per_question >= 3 else "two_files"
+    required: dict[str, Json] = {
+        "snapshot": snapshot_id,
+        "repository_id": info.repository_id,
+        "revision": info.revision,
+        "programming_language": info.programming_languages[0],
+        "size_band": size_band,
+        "dependency_depth_class": depth_class,
+    }
+    for key, value in (dimensions or {}).items():
+        if key not in required or required[key] != value:
+            raise ScenarioError("suitability: REF-007 dimensions contradict dataset declarations")
+    return required
+
+
 def check_dataset_suitability(
     definition: ScenarioDefinition,
     dataset: Dataset,
@@ -686,6 +724,9 @@ def check_dataset_suitability(
         if dataset.fingerprint != load_builtin_dataset(condition).fingerprint:
             raise ScenarioError("suitability: REF-004 requires the exact curated condition dataset")
         definition.resolve_dimensions(derived)
+    elif definition.scenario_id == REF007_SCENARIO:
+        derived = _ref007_dimensions(dataset, dimensions, measured=measured)
+        definition.resolve_dimensions(derived)
     elif dimensions is not None:
         definition.resolve_dimensions(dimensions)
     return measured
@@ -707,6 +748,8 @@ def instantiate_scenario(
     )
     if definition.scenario_id == REF004_SCENARIO:
         dimensions = _ref004_dimensions(dataset, dimensions)
+    elif definition.scenario_id == REF007_SCENARIO:
+        dimensions = _ref007_dimensions(dataset, dimensions)
     resolved_dims = definition.resolve_dimensions(dimensions)
     measured = check_dataset_suitability(definition, dataset, dimensions=resolved_dims)
     dataset_identity = DatasetIdentity.from_dataset(dataset)
@@ -1223,6 +1266,76 @@ def _build_builtin_scenarios() -> tuple[ScenarioDefinition, ...]:
                 ),
             ),
         ),
+        ScenarioDefinition(
+            schema=SCENARIO_DEFINITION_SCHEMA,
+            scenario_id=REF007_SCENARIO,
+            version="1.0.0",
+            name="Code repository understanding",
+            description=(
+                "Bounded Python and TypeScript repository snapshots covering exact lookup, "
+                "semantic retrieval, implementation understanding and cross-file reasoning."
+            ),
+            primary_family="C",
+            secondary_families=("A", "B", "E", "K"),
+            catalogue_refs=("REF-007", "C01", "C02", "C03", "C04"),
+            support_status="supported",
+            dimensions=(
+                DimensionConstraint("snapshot", "enum", True, None, CODE_DATASETS),
+                DimensionConstraint(
+                    "repository_id",
+                    "enum",
+                    True,
+                    None,
+                    ("harbor-routing", "orchard-routing"),
+                ),
+                DimensionConstraint("revision", "enum", True, None, ("r1", "r2")),
+                DimensionConstraint(
+                    "programming_language",
+                    "enum",
+                    True,
+                    None,
+                    ("python", "typescript"),
+                ),
+                DimensionConstraint("size_band", "enum", True, None, ("tiny",)),
+                DimensionConstraint(
+                    "dependency_depth_class",
+                    "enum",
+                    True,
+                    None,
+                    ("two_files", "three_files_plus"),
+                ),
+            ),
+            suitability=SuitabilityCriteria(
+                required_languages=("en",),
+                required_dataset_schemas=(2,),
+                min_documents=8,
+                max_documents=18,
+                min_questions=16,
+                max_questions=16,
+                require_answerable=True,
+                require_unanswerable=True,
+                min_evidence_docs_per_question=2,
+                require_categories=True,
+            ),
+            evaluation_requirements=("code-exact-v1", "eval-v2", "sufficient_routes"),
+            applicability=_standard_applicability() | {"cag": "incompatible_when_over_budget"},
+            provenance={"source": "contextra-feature-011", "author": "Contextra benchmark suite"},
+            limitations=(
+                "Offline fixtures use paragraph-v1 chunking and lexical/hash-bow retrieval.",
+                "Offline extractive runs rarely emit structured JSON (invalid_format disclosed).",
+                "Fixtures are static text artifacts and are never compiled or executed.",
+                "Independent human scientific review is pending (provisional code profiles).",
+            ),
+            catalog_entries=(
+                CatalogEntryRef(
+                    "REF-007",
+                    "Code repository understanding",
+                    "C",
+                    "reference_profile",
+                    "supported",
+                ),
+            ),
+        ),
         # Explicitly disclosed planned/unsupported catalogue entries (M7-M13)
         *(
             ScenarioDefinition(
@@ -1255,13 +1368,6 @@ def _build_builtin_scenarios() -> tuple[ScenarioDefinition, ...]:
             )
             for sid, ref_id, sname, fam, milestone in (
                 ("ref-006-multi-hop-reasoning", "REF-006", "Multi-hop reasoning", "B", "M13"),
-                (
-                    "ref-007-code-understanding",
-                    "REF-007",
-                    "Code repository understanding",
-                    "C",
-                    "M8",
-                ),
                 (
                     "ref-010-temporal-conflict",
                     "REF-010",

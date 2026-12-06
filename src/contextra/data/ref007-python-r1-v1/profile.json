@@ -1,0 +1,567 @@
+{
+  "schema": "contextra.reference-profile/2",
+  "profile_id": "ref007-python-r1-v1",
+  "revision": 1,
+  "dataset": {
+    "dataset_id": "ref007-python-r1-v1",
+    "version": "1.0.0",
+    "fingerprint": "e6085e6a0c63e0a00637991cb3037bc906a0a59713181ce3fb9fae0eae97cf12"
+  },
+  "provenance": {
+    "author": "Contextra (AI-authored synthetic benchmark fixture)",
+    "basis": "Original Apache-2.0 source fixture with exact character offsets; independent human scientific review pending."
+  },
+  "questions": [
+    {
+      "question_id": "q01",
+      "components": [
+        {
+          "component_id": "c01",
+          "variants": [
+            "src/harbor/aliases.py"
+          ],
+          "gold_refs": [
+            1
+          ]
+        },
+        {
+          "component_id": "c02",
+          "variants": [
+            "deep-water"
+          ],
+          "gold_refs": [
+            1
+          ]
+        }
+      ],
+      "sufficient_routes": [
+        {
+          "route_id": "r01",
+          "groups": [
+            {
+              "group_id": "g01",
+              "atoms": [
+                {
+                  "atom_id": "a01",
+                  "document_id": "src/harbor/aliases.py",
+                  "char_start": 89,
+                  "char_end": 114,
+                  "quote": "BERTH_TIER = \"deep-water\"",
+                  "passage_id": "src/harbor/aliases.py#3"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "question_id": "q02",
+      "components": [
+        {
+          "component_id": "c01",
+          "variants": [
+            "45"
+          ],
+          "gold_refs": [
+            1
+          ]
+        }
+      ],
+      "sufficient_routes": [
+        {
+          "route_id": "r01",
+          "groups": [
+            {
+              "group_id": "g01",
+              "atoms": [
+                {
+                  "atom_id": "a01",
+                  "document_id": "src/harbor/metrics.py",
+                  "char_start": 103,
+                  "char_end": 131,
+                  "quote": "STALE_HEARTBEAT_SECONDS = 45",
+                  "passage_id": "src/harbor/metrics.py#3"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "question_id": "q03",
+      "components": [
+        {
+          "component_id": "c01",
+          "variants": [
+            "X-Harbor-Route-V2"
+          ],
+          "gold_refs": [
+            1
+          ]
+        }
+      ],
+      "sufficient_routes": [
+        {
+          "route_id": "r01",
+          "groups": [
+            {
+              "group_id": "g01",
+              "atoms": [
+                {
+                  "atom_id": "a01",
+                  "document_id": "src/harbor/dispatch.py",
+                  "char_start": 199,
+                  "char_end": 243,
+                  "quote": "ACTIVE_FALLBACK_HEADER = \"X-Harbor-Route-V2\"",
+                  "passage_id": "src/harbor/dispatch.py#4"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "question_id": "q04",
+      "components": []
+    },
+    {
+      "question_id": "q05",
+      "components": [
+        {
+          "component_id": "c01",
+          "variants": [
+            "src/harbor/ledger.py"
+          ],
+          "gold_refs": [
+            1
+          ]
+        },
+        {
+          "component_id": "c02",
+          "variants": [
+            "record_anchorage_hold"
+          ],
+          "gold_refs": [
+            1
+          ]
+        }
+      ],
+      "sufficient_routes": [
+        {
+          "route_id": "r01",
+          "groups": [
+            {
+              "group_id": "g01",
+              "atoms": [
+                {
+                  "atom_id": "a01",
+                  "document_id": "src/harbor/ledger.py",
+                  "char_start": 325,
+                  "char_end": 738,
+                  "quote": "def record_anchorage_hold(\n    ledger: dict[str, AnchorageHold],\n    vessel_code: str,\n    bay_code: str,\n) -> AnchorageHold:\n    \"\"\"Persist an anchorage hold record for a waiting vessel unless occupied.\"\"\"\n    if bay_code in ledger:\n        raise HarborDispatchError(f\"bay already held: {bay_code}\")\n    hold = AnchorageHold(vessel_code=vessel_code, bay_code=bay_code)\n    ledger[bay_code] = hold\n    return hold",
+                  "passage_id": "src/harbor/ledger.py#7"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "question_id": "q06",
+      "components": [
+        {
+          "component_id": "c01",
+          "variants": [
+            "src/harbor/scheduler.py"
+          ],
+          "gold_refs": [
+            1
+          ]
+        },
+        {
+          "component_id": "c02",
+          "variants": [
+            "MAX_DISPATCH_RETRIES"
+          ],
+          "gold_refs": [
+            1
+          ]
+        },
+        {
+          "component_id": "c03",
+          "variants": [
+            "3"
+          ],
+          "gold_refs": [
+            1
+          ]
+        }
+      ],
+      "sufficient_routes": [
+        {
+          "route_id": "r01",
+          "groups": [
+            {
+              "group_id": "g01",
+              "atoms": [
+                {
+                  "atom_id": "a01",
+                  "document_id": "src/harbor/scheduler.py",
+                  "char_start": 190,
+                  "char_end": 214,
+                  "quote": "MAX_DISPATCH_RETRIES = 3",
+                  "passage_id": "src/harbor/scheduler.py#4"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "question_id": "q07",
+      "components": [
+        {
+          "component_id": "c01",
+          "variants": [
+            "src/harbor/errors.py"
+          ],
+          "gold_refs": [
+            1
+          ]
+        },
+        {
+          "component_id": "c02",
+          "variants": [
+            "ConstrainedChannelError"
+          ],
+          "gold_refs": [
+            1
+          ]
+        }
+      ],
+      "sufficient_routes": [
+        {
+          "route_id": "r01",
+          "groups": [
+            {
+              "group_id": "g01",
+              "atoms": [
+                {
+                  "atom_id": "a01",
+                  "document_id": "src/harbor/errors.py",
+                  "char_start": 457,
+                  "char_end": 825,
+                  "quote": "class ConstrainedChannelError(HarborDispatchError):\n    \"\"\"Raised when a narrow channel segment reaches traffic capacity.\"\"\"\n\n    CONGESTION_STATUS_CODE = 503\n\n    def __init__(self, channel_name: str) -> None:\n        super().__init__(f\"narrow channel congested: {channel_name}\", status_code=503)\n        self.channel_name = channel_name\n        self.retryable = True"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "question_id": "q08",
+      "components": []
+    },
+    {
+      "question_id": "q09",
+      "components": [
+        {
+          "component_id": "c01",
+          "variants": [
+            "450"
+          ],
+          "gold_refs": [
+            1
+          ]
+        }
+      ],
+      "sufficient_routes": [
+        {
+          "route_id": "r01",
+          "groups": [
+            {
+              "group_id": "g01",
+              "atoms": [
+                {
+                  "atom_id": "a01",
+                  "document_id": "src/harbor/quotas.py",
+                  "char_start": 346,
+                  "char_end": 744,
+                  "quote": "def compute_pilot_fee(tonnage: int, night_shift: bool, is_hazmat: bool) -> int:\n    \"\"\"Calculate vessel pilotage charge from tonnage, cargo hazard and shift.\"\"\"\n    if tonnage <= 0:\n        raise ValueError(\"tonnage must be positive\")\n    base = 120 if tonnage <= 5000 else 240\n    total = base\n\n    if is_hazmat:\n        total += 90\n\n    if night_shift:\n        total += base // 2\n    return total"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "question_id": "q10",
+      "components": [
+        {
+          "component_id": "c01",
+          "variants": [
+            "outer-pier"
+          ],
+          "gold_refs": [
+            1
+          ]
+        }
+      ],
+      "sufficient_routes": [
+        {
+          "route_id": "r01",
+          "groups": [
+            {
+              "group_id": "g01",
+              "atoms": [
+                {
+                  "atom_id": "a01",
+                  "document_id": "src/harbor/dispatch.py",
+                  "char_start": 1044,
+                  "char_end": 1343,
+                  "quote": "def allocate_berth_band(length_m: int, draft_m: float, priority: bool) -> str:\n    \"\"\"Assign berth band from vessel length, draft and priority flag.\"\"\"\n    if draft_m > 11.5:\n        return \"rejected-overdraft\"\n    if length_m >= 180 or priority:\n        return \"outer-pier\"\n    return \"inner-basin\"",
+                  "passage_id": "src/harbor/dispatch.py#8"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "question_id": "q11",
+      "components": [
+        {
+          "component_id": "c01",
+          "variants": [
+            "VSL-HB09_ALPHA"
+          ],
+          "gold_refs": [
+            1
+          ]
+        }
+      ],
+      "sufficient_routes": [
+        {
+          "route_id": "r01",
+          "groups": [
+            {
+              "group_id": "g01",
+              "atoms": [
+                {
+                  "atom_id": "a01",
+                  "document_id": "src/harbor/aliases.py",
+                  "char_start": 760,
+                  "char_end": 1091,
+                  "quote": "def normalize_vessel_code(raw: str, *, allow_hyphen: bool = False) -> str:\n    \"\"\"Canonicalize an operator-supplied vessel identifier.\"\"\"\n    cleaned = raw.strip().upper().replace(\" \", \"_\")\n    if not allow_hyphen:\n        cleaned = cleaned.replace(\"-\", \"\")\n    return f\"VSL-{cleaned}\" if not cleaned.startswith(\"VSL\") else cleaned",
+                  "passage_id": "src/harbor/aliases.py#7"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "question_id": "q12",
+      "components": []
+    },
+    {
+      "question_id": "q13",
+      "components": [
+        {
+          "component_id": "c01",
+          "variants": [
+            "75"
+          ],
+          "gold_refs": [
+            1,
+            2,
+            3
+          ]
+        }
+      ],
+      "sufficient_routes": [
+        {
+          "route_id": "r01",
+          "groups": [
+            {
+              "group_id": "g01",
+              "atoms": [
+                {
+                  "atom_id": "a01",
+                  "document_id": "config/defaults.json",
+                  "char_start": 35,
+                  "char_end": 96,
+                  "quote": "\"default_buffer_minutes\": 15,\n  \"transit_cushion_minutes\": 5,",
+                  "passage_id": "config/defaults.json#1"
+                }
+              ]
+            },
+            {
+              "group_id": "g02",
+              "atoms": [
+                {
+                  "atom_id": "a01",
+                  "document_id": "src/harbor/quotas.py",
+                  "char_start": 90,
+                  "char_end": 343,
+                  "quote": "def effective_buffer_minutes(defaults: dict[str, Any], congestion: bool) -> int:\n    \"\"\"Scale configured default buffer minutes by active congestion state.\"\"\"\n    base = int(defaults[\"default_buffer_minutes\"])\n    return base * 2 if congestion else base",
+                  "passage_id": "src/harbor/quotas.py#3"
+                }
+              ]
+            },
+            {
+              "group_id": "g03",
+              "atoms": [
+                {
+                  "atom_id": "a01",
+                  "document_id": "src/harbor/dispatch.py",
+                  "char_start": 1346,
+                  "char_end": 1880,
+                  "quote": "def plan_docking_window(\n    transit_minutes: int,\n    congestion: bool,\n    defaults: dict[str, Any] | None = None,\n) -> int:\n    \"\"\"Compute total docking window minutes across config and quota policies.\"\"\"\n    if transit_minutes < 0:\n        raise DispatchError(\"transit_minutes must be non-negative\")\n    cfg = load_defaults() if defaults is None else defaults\n    buffer_part = effective_buffer_minutes(cfg, congestion)\n    cushion_part = int(cfg[\"transit_cushion_minutes\"])\n    return transit_minutes + buffer_part + cushion_part",
+                  "passage_id": "src/harbor/dispatch.py#9"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "question_id": "q14",
+      "components": [
+        {
+          "component_id": "c01",
+          "variants": [
+            "lane-beta"
+          ],
+          "gold_refs": [
+            1,
+            2,
+            3
+          ]
+        }
+      ],
+      "sufficient_routes": [
+        {
+          "route_id": "r01",
+          "groups": [
+            {
+              "group_id": "g01",
+              "atoms": [
+                {
+                  "atom_id": "a01",
+                  "document_id": "src/harbor/aliases.py",
+                  "char_start": 182,
+                  "char_end": 286,
+                  "quote": "_TIER_MAP = {\n    \"dw\": \"deep-water\",\n    \"coastal\": \"shallow-draft\",\n    \"anchorage\": \"holding-zone\",\n}",
+                  "passage_id": "src/harbor/aliases.py#3"
+                }
+              ]
+            },
+            {
+              "group_id": "g02",
+              "atoms": [
+                {
+                  "atom_id": "a01",
+                  "document_id": "src/harbor/aliases.py",
+                  "char_start": 456,
+                  "char_end": 757,
+                  "quote": "def normalize_tier_alias(raw_code: str) -> str:\n    \"\"\"Expand compact harbor tier alias codes into canonical tier labels.\"\"\"\n    berth_tier = raw_code.strip().lower()\n    if berth_tier not in _TIER_MAP:\n        raise ValueError(f\"unknown berth tier alias: {raw_code}\")\n    return _TIER_MAP[berth_tier]",
+                  "passage_id": "src/harbor/aliases.py#6"
+                }
+              ]
+            },
+            {
+              "group_id": "g03",
+              "atoms": [
+                {
+                  "atom_id": "a01",
+                  "document_id": "src/harbor/scheduler.py",
+                  "char_start": 217,
+                  "char_end": 556,
+                  "quote": "def dispatch_lane_for_code(raw_code: str) -> str:\n    \"\"\"Resolve compact alias code and assign active scheduling lane.\"\"\"\n    canonical_tier = normalize_tier_alias(raw_code)\n    if canonical_tier == \"deep-water\":\n        return \"lane-beta\"\n    if canonical_tier == \"shallow-draft\":\n        return \"lane-coastal\"\n    return \"lane-anchorage\"",
+                  "passage_id": "src/harbor/scheduler.py#5"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "question_id": "q15",
+      "components": [
+        {
+          "component_id": "c01",
+          "variants": [
+            "165"
+          ],
+          "gold_refs": [
+            1,
+            2,
+            3
+          ]
+        }
+      ],
+      "sufficient_routes": [
+        {
+          "route_id": "r01",
+          "groups": [
+            {
+              "group_id": "g01",
+              "atoms": [
+                {
+                  "atom_id": "a01",
+                  "document_id": "src/harbor/ledger.py",
+                  "char_start": 741,
+                  "char_end": 917,
+                  "quote": "def compute_hold_penalty(delay_minutes: int) -> int:\n    \"\"\"Compute delayed-berthing base penalty after the 10-minute grace window.\"\"\"\n    return max(0, delay_minutes - 10) * 4",
+                  "passage_id": "src/harbor/ledger.py#8"
+                }
+              ]
+            },
+            {
+              "group_id": "g02",
+              "atoms": [
+                {
+                  "atom_id": "a01",
+                  "document_id": "src/harbor/metrics.py",
+                  "char_start": 132,
+                  "char_end": 151,
+                  "quote": "SURCHARGE_FLAT = 25",
+                  "passage_id": "src/harbor/metrics.py#3"
+                }
+              ]
+            },
+            {
+              "group_id": "g03",
+              "atoms": [
+                {
+                  "atom_id": "a01",
+                  "document_id": "src/harbor/metrics.py",
+                  "char_start": 154,
+                  "char_end": 463,
+                  "quote": "def summarize_voyage_charge(delay_minutes: int, base_docking_fee: int) -> int:\n    \"\"\"Combine base docking fee with hold penalty and flat late surcharge.\"\"\"\n    penalty = compute_hold_penalty(delay_minutes)\n    surcharge = SURCHARGE_FLAT if penalty > 0 else 0\n    return base_docking_fee + penalty + surcharge",
+                  "passage_id": "src/harbor/metrics.py#4"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "question_id": "q16",
+      "components": []
+    }
+  ]
+}

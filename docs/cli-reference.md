@@ -233,3 +233,24 @@ ordinary projection directory, use `contextra verify DIR`.
 The evaluated suite saves one companion under each condition's `language/`
 directory and a paired `language/language_suite.json` and `.md` at suite level.
 An unevaluated run reports `omitted_evaluation_not_requested`.
+
+## Code workloads and `code-report` (`REF-007`)
+
+The three `ref007-*-v1` snapshots (`ref007-python-r1-v1`,
+`ref007-python-r2-v1`, `ref007-typescript-r1-v1`) are built-ins supporting
+`scenarios inspect ref-007-code-understanding --builtin NAME` and the offline
+`code` suite (`192` scheduled observations across `full_context`, `lexical_rag`,
+`dense_rag`, and `hybrid`).
+
+```text
+contextra suite run code --evaluate --output-dir NEW_DIR
+contextra code-report RESULT (--builtin NAME | --dataset DIR --reference-profile FILE --code-profile FILE)
+  (--output-dir NEW_DIR | --verify FILE)
+```
+
+`--output-dir` requires a non-existent destination under an existing parent and
+publishes `code-report.json` (`contextra.code-report/1`) and `code-report.md`
+exclusively (`O_EXCL`/`O_NOFOLLOW`). Passing `--builtin` forbids explicit
+`--reference-profile` or `--code-profile`; custom `--dataset` directories forbid
+symlinks and require both `--reference-profile` and `--code-profile`. Exit codes:
+`0` success, `2` validation/verification/CLI error, `130` interrupted.

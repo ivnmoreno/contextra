@@ -14,9 +14,9 @@ jobs:
         with:
           python-version: '${{ matrix.python }}'
       - run: python -m pip install -e '.[dev]'
-      - run: ruff format --check src tests examples/offline_demo.py examples/dense_offline_demo.py examples/hybrid_offline_demo.py examples/economics_offline_demo.py examples/reporting_offline_demo.py examples/scenario_framework_offline_demo.py examples/contextual_offline_demo.py examples/cag_offline_demo.py examples/multilingual_offline_demo.py
-      - run: ruff check src tests examples/offline_demo.py examples/dense_offline_demo.py examples/hybrid_offline_demo.py examples/economics_offline_demo.py examples/reporting_offline_demo.py examples/scenario_framework_offline_demo.py examples/contextual_offline_demo.py examples/cag_offline_demo.py examples/multilingual_offline_demo.py
-      - run: mypy --strict src tests examples/offline_demo.py examples/dense_offline_demo.py examples/hybrid_offline_demo.py examples/economics_offline_demo.py examples/reporting_offline_demo.py examples/scenario_framework_offline_demo.py examples/contextual_offline_demo.py examples/cag_offline_demo.py examples/multilingual_offline_demo.py
+      - run: ruff format --check src tests examples/offline_demo.py examples/dense_offline_demo.py examples/hybrid_offline_demo.py examples/economics_offline_demo.py examples/reporting_offline_demo.py examples/scenario_framework_offline_demo.py examples/contextual_offline_demo.py examples/cag_offline_demo.py examples/multilingual_offline_demo.py examples/code_offline_demo.py
+      - run: ruff check src tests examples/offline_demo.py examples/dense_offline_demo.py examples/hybrid_offline_demo.py examples/economics_offline_demo.py examples/reporting_offline_demo.py examples/scenario_framework_offline_demo.py examples/contextual_offline_demo.py examples/cag_offline_demo.py examples/multilingual_offline_demo.py examples/code_offline_demo.py
+      - run: mypy --strict src tests examples/offline_demo.py examples/dense_offline_demo.py examples/hybrid_offline_demo.py examples/economics_offline_demo.py examples/reporting_offline_demo.py examples/scenario_framework_offline_demo.py examples/contextual_offline_demo.py examples/cag_offline_demo.py examples/multilingual_offline_demo.py examples/code_offline_demo.py
       - run: pytest --cov=contextra --cov-branch --cov-fail-under=85
   installed-demo:
     runs-on: ubuntu-latest
@@ -32,9 +32,9 @@ jobs:
       - name: Run from outside the source checkout
         run: |
           mkdir -p /tmp/contextra-smoke
-          cp -r examples/offline-demo examples/dense-offline examples/hybrid-offline examples/evaluation-demo examples/economics-demo examples/remote-perplexity-contextual examples/remote-openrouter examples/cag examples/multilingual /tmp/contextra-smoke/
+          cp -r examples/offline-demo examples/dense-offline examples/hybrid-offline examples/evaluation-demo examples/economics-demo examples/remote-perplexity-contextual examples/remote-openrouter examples/cag examples/multilingual examples/code /tmp/contextra-smoke/
           cp tests/fixtures/results/m1-offline-v1.json /tmp/contextra-smoke/
-          cp examples/offline_demo.py examples/dense_offline_demo.py examples/hybrid_offline_demo.py examples/economics_offline_demo.py examples/reporting_offline_demo.py examples/scenario_framework_offline_demo.py examples/contextual_offline_demo.py examples/cag_offline_demo.py examples/multilingual_offline_demo.py /tmp/contextra-smoke/
+          cp examples/offline_demo.py examples/dense_offline_demo.py examples/hybrid_offline_demo.py examples/economics_offline_demo.py examples/reporting_offline_demo.py examples/scenario_framework_offline_demo.py examples/contextual_offline_demo.py examples/cag_offline_demo.py examples/multilingual_offline_demo.py examples/code_offline_demo.py /tmp/contextra-smoke/
           cd /tmp/contextra-smoke
           /tmp/contextra-installed/bin/contextra validate-dataset --builtin reference-v1
           /tmp/contextra-installed/bin/contextra validate-dataset --builtin semantic-v1
@@ -47,10 +47,13 @@ jobs:
           /tmp/contextra-installed/bin/python contextual_offline_demo.py
           /tmp/contextra-installed/bin/python cag_offline_demo.py
           /tmp/contextra-installed/bin/python multilingual_offline_demo.py
+          /tmp/contextra-installed/bin/python code_offline_demo.py
           /tmp/contextra-installed/bin/contextra scenarios inspect ref-004-multilingual --builtin ref004-mul-en-en-v1
-          /tmp/contextra-installed/bin/python -c 'from contextra import load_config; load_config("multilingual/ollama-bge-m3.toml")'
+          /tmp/contextra-installed/bin/contextra scenarios inspect ref-007-code-understanding --builtin ref007-python-r1-v1
+          /tmp/contextra-installed/bin/python -c 'from contextra import load_config; load_config("multilingual/ollama-bge-m3.toml"); load_config("code/offline.toml")'
           test -s multilingual-demo-run/suite/language/language_suite.json
           test -s multilingual-demo-run/language/language_report.json
+          test -s code-demo-run/code/code-report.json
           /tmp/contextra-installed/bin/contextra verify cag-demo-run/projection
           /tmp/contextra-installed/bin/contextra verify cag-demo-run/comparison
           /tmp/contextra-installed/bin/contextra suite run cache --output-dir suite-cache --evaluate
@@ -59,6 +62,10 @@ jobs:
           /tmp/contextra-installed/bin/contextra scenarios generate ref-008-needle-in-haystack --output-dir gen-nih --seed 3 --split validation --format summary
           /tmp/contextra-installed/bin/contextra suite list --format summary
           /tmp/contextra-installed/bin/contextra suite run smoke --output-dir suite-smoke --evaluate --format json
+          /tmp/contextra-installed/bin/contextra suite run code --output-dir suite-code --evaluate --format json
+          code_res=$(find suite-code/ref007-python-r1-v1/runs -name result.json -print)
+          /tmp/contextra-installed/bin/contextra code-report "$code_res" --builtin ref007-python-r1-v1 --output-dir code-cli-check
+          /tmp/contextra-installed/bin/contextra code-report "$code_res" --builtin ref007-python-r1-v1 --verify code-cli-check/code-report.json
           /tmp/contextra-installed/bin/contextra run evaluation-demo/config.toml --output-dir evaluation-runs
           set -- evaluation-runs/*/result.json
           /tmp/contextra-installed/bin/contextra evaluate "$1" --evaluator eval-v2 --reference-profile evaluation-demo/profile.json --dataset evaluation-demo/dataset --output-dir evaluation-new

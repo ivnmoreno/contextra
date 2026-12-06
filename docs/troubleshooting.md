@@ -90,7 +90,7 @@ contextra export tests/fixtures/results/m2-offline-v2.json --output-dir out/m2-r
 
 **Cause:**
 - Scenario dimensions describe intrinsic corpus/task properties (`document_count`, `target_doc_chars`, `needle_depth`, `split`, etc.) — treatment settings (`top_k`, `strategies`, `model`, `context_window_tokens`, etc.) belong in experiment configuration, not scenario dimensions.
-- Unsupported M7–M13 catalogue entries (`ref-006-multi-hop-reasoning`, `ref-007-code-understanding`, etc.) are declared for accurate catalogue discovery and reject generation/suitability execution cleanly.
+- Unsupported M11–M13 catalogue entries (`ref-006-multi-hop-reasoning`, `ref-010-temporal-conflict`, etc.) are declared for accurate catalogue discovery and reject generation/suitability execution cleanly.
 - `ref-005-multi-doc-evidence` requires schema-2 multi-document evidence (satisfied by `semantic-v1`, rejected on single-document `reference-v1`).
 - Like `export`, `scenarios generate` and `suite run` require a fresh non-existing `--output-dir`.
 
@@ -137,3 +137,18 @@ Re-export with the matching eval-v2 artifact if the projection is at the
 recorded-inspection tier. Keep the JSON/Markdown companion outside the generic
 bundle. If suite analysis was omitted, run the suite with `--evaluate` in a
 new directory.
+
+## REF-007 code workload or `code-report` rejected
+
+- `ref-007-code-understanding` scenario execution validates one of the three
+  curated `ref007-*-v1` snapshots and rejects mutated datasets, contradicting
+  dimensions, or non-curated custom datasets.
+- Post-run `contextra code-report` on a custom dataset requires `--dataset`
+  together with both `--reference-profile` (`contextra.reference-profile/2`
+  including exact `quote` strings) and `--code-profile` (`contextra.code-profile/1`
+  satisfying lexicographical path ordering, LF UTF-8 text without BOM/NUL/CR,
+  valid `cross_file_reasoning` multi-file routes, and exact snapshot SHA-256).
+- High `invalid_format` counts under `suite run code` reflect the offline
+  `extractive-v1` baseline returning extracted text rather than JSON objects;
+  switch to a separately authorized instruction-following provider for structured
+  answer measurements.

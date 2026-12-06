@@ -7,6 +7,8 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
+from .code_report import derive_code_report, load_builtin_code_profile, write_code_report
+from .code_workload import CODE_DATASETS, CODE_STRATEGIES, CODE_SYSTEM_PROMPT, REF007_SCENARIO
 from .config import ConfigError, ExperimentConfig
 from .dataset import load_builtin_dataset
 from .generators import GeneratedWorkload, generate_scenario_dataset, write_generated_dataset
@@ -525,6 +527,41 @@ def _build_builtin_suites() -> tuple[BenchmarkSuite, ...]:
             ),
             limitations=shared_lims + ("lexical_fixture_only", "linguistic_review_pending"),
         ),
+        BenchmarkSuite(
+            suite_id="code",
+            tier="core",
+            version="1.0.0",
+            description="Three packaged REF-007 Python and TypeScript repository snapshots.",
+            entries=tuple(
+                SuiteEntry(
+                    entry_id=name,
+                    scenario_id=REF007_SCENARIO,
+                    source_kind="builtin",
+                    source_spec=name,
+                    seed=None,
+                    split="evaluation",
+                    dimensions={},
+                    strategies=CODE_STRATEGIES,
+                    config_overrides={
+                        "context_window_tokens": 8192,
+                        "full_context_max_tokens": 1630,
+                        "top_k": 3,
+                        "max_output_tokens": 256,
+                    },
+                    notes=(
+                        "Packaged REF-007 repository snapshot; scientific review provisional; "
+                        "code never executed."
+                    ),
+                )
+                for name in CODE_DATASETS
+            ),
+            limitations=shared_lims
+            + (
+                "paragraph_v1_and_lexical_v1_only",
+                "offline_extractive_json_format_limitation",
+                "provisional_human_review_pending",
+            ),
+        ),
     )
 
 
@@ -572,6 +609,8 @@ def _build_entry_config(
     }
     if is_builtin and entry.scenario_id == REF004_SCENARIO and dataset_source in CONDITIONS:
         raw["prompt"] = {"instructions": language_instruction(CONDITIONS[dataset_source][2])}
+    elif is_builtin and entry.scenario_id == REF007_SCENARIO and dataset_source in CODE_DATASETS:
+        raw["prompt"] = {"instructions": CODE_SYSTEM_PROMPT}
     if "hybrid" in entry.strategies:
         raw_fc = overrides.get("full_context_max_tokens", min(1630, window_raw))
         if type(raw_fc) is not int:
@@ -685,7 +724,7 @@ def run_suite(
         builtin_profile = None
         if entry.source_kind == "builtin":
             dataset = load_builtin_dataset(entry.source_spec)
-            if evaluate and entry.source_spec in CONDITIONS:
+            if evaluate and (entry.source_spec in CONDITIONS or entry.source_spec in CODE_DATASETS):
                 builtin_profile = load_builtin_reference_profile(entry.source_spec, dataset=dataset)
             instance = instantiate_scenario(
                 definition,
@@ -736,13 +775,13 @@ def run_suite(
         suf_measured: int | None = None
         eval_status = (
             "omitted_evaluation_not_requested"
-            if entry.scenario_id == REF004_SCENARIO
+            if entry.scenario_id in (REF004_SCENARIO, REF007_SCENARIO)
             else "skipped"
         )
         if evaluate:
             profile = workload.reference_profile if workload is not None else builtin_profile
             if profile is not None:
-                if builtin_profile is not None:
+                if builtin_profile is not None and entry.source_spec in CONDITIONS:
                     language_report, artifact = _derive(result_path, dataset, profile)
                     write_language_report(language_report, entry_dir / "language")
                     if paired:
@@ -754,6 +793,19 @@ def run_suite(
                         profile=profile,
                         evaluator="eval-v2",
                     )
+                    if entry.source_spec in CODE_DATASETS:
+                        code_profile = load_builtin_code_profile(
+                            entry.source_spec,
+                            dataset=dataset,
+                            reference_profile=profile,
+                        )
+                        code_report = derive_code_report(
+                            result_path,
+                            dataset=dataset,
+                            reference_profile=profile,
+                            code_profile=code_profile,
+                        )
+                        write_code_report(code_report, entry_dir / "code")
                 eval_dir = entry_dir / "evaluation"
                 eval_path = write_evaluation(artifact, eval_dir)
                 eval_md_path = eval_dir / "evaluation.md"

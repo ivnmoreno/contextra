@@ -5138,7 +5138,7 @@ The reference suite SHOULD ultimately provide broad representative coverage with
 | REF-004 | Multilingual cross-lingual search | Language-dependent retrieval. Feature 010 provides seven curated English, French and Brazilian Portuguese conditions. Offline fixture results and provisional reference annotations await independent linguistic review. |
 | REF-005 | Multi-document reasoning | Evidence aggregation |
 | REF-006 | Multi-hop reasoning | Dependent evidence and reasoning |
-| REF-007 | Code repository understanding | Structured technical knowledge |
+| REF-007 | Code repository understanding | Structured technical knowledge. Feature 011 provides three curated Python and TypeScript snapshots (`ref007-python-r1-v1`, `ref007-python-r2-v1`, `ref007-typescript-r1-v1`) and offline `code` suite with `code-exact-v1` scoring; `code-profile/1` annotations remain `provisional` pending independent human scientific review. |
 | REF-008 | Needle-in-a-haystack | Information localization |
 | REF-009 | Distractor-heavy corpus | Retrieval and context precision |
 | REF-010 | Contradictory and superseded documents | Conflict and temporal resolution |

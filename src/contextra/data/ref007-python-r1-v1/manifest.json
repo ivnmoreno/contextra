@@ -1,0 +1,15 @@
+{
+  "schema_version": 2,
+  "dataset_id": "ref007-python-r1-v1",
+  "version": "1.0.0",
+  "title": "harbor-routing (Python r1)",
+  "description": "Original Apache-2.0 Python repository snapshot (revision r1) with 16 REF-007 code questions.",
+  "license": "Apache-2.0",
+  "provenance": "Contextra original Apache-2.0 AI-authored fixture; human scientific review pending",
+  "language": "en",
+  "files": {
+    "documents": "documents.jsonl",
+    "questions": "questions.jsonl",
+    "annotations": "annotations.jsonl"
+  }
+}

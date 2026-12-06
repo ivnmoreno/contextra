@@ -341,3 +341,42 @@ The standard suite uses the offline `extractive-v1` generator and
 `hash-bow-v1` embedder. Its scores describe these lexical simulations. Human
 linguistic review of the original English, French and Brazilian Portuguese
 references remains pending.
+
+## Code Workloads (REF-007)
+
+Run the offline `code` suite across the three packaged schema-2 repository
+snapshots (`ref007-python-r1-v1`, `ref007-python-r2-v1`, and
+`ref007-typescript-r1-v1`: 192 scheduled observations across `full_context`,
+`lexical_rag`, `dense_rag`, and `hybrid`). All fixture source text is treated as
+static untrusted data and is never imported, built, or executed.
+
+```bash
+contextra scenarios inspect ref-007-code-understanding --builtin ref007-python-r1-v1
+contextra suite run code --evaluate --output-dir code-run
+result=$(find "code-run/ref007-python-r1-v1/runs" -name result.json -print)
+contextra code-report "$result" --builtin ref007-python-r1-v1 --output-dir code-analysis
+contextra code-report "$result" --builtin ref007-python-r1-v1 --verify code-analysis/code-report.json
+```
+
+For post-run assessment of a custom schema-2 dataset alongside external
+`reference-profile/2` and `code-profile/1` artifacts:
+
+```bash
+contextra code-report "$result" --dataset path/to/dataset \
+  --reference-profile path/to/profile.json \
+  --code-profile path/to/code-profile.json --output-dir custom-code-analysis
+```
+
+The single-snapshot starter config runs inside a checkout via:
+
+```bash
+contextra run examples/code/offline.toml --output-dir code-one
+```
+
+See [examples/code_offline_demo.py](../examples/code_offline_demo.py) for an
+installed Python demonstration (including `view_code_lines`). Offline runs use
+`extractive-v1`, `paragraph-v1` chunking, `lexical-v1` normalization (no
+exact-case search mode), and `hash-bow-v1`, so high `invalid_format` counts on
+answerable offline rows reflect `extractive-v1` not emitting JSON rather than a
+measurement of model code capability. Packaged REF-007 code profiles remain
+`provisional` pending independent human scientific review.

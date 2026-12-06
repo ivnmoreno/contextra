@@ -1,0 +1,581 @@
+{
+  "schema": "contextra.reference-profile/2",
+  "profile_id": "ref007-typescript-r1-v1",
+  "revision": 1,
+  "dataset": {
+    "dataset_id": "ref007-typescript-r1-v1",
+    "version": "1.0.0",
+    "fingerprint": "fd0bce7b93b7043c0fa6b22c49f3f46650f5ff13e2d14e032825093211124141"
+  },
+  "provenance": {
+    "author": "Contextra (AI-authored synthetic benchmark fixture)",
+    "basis": "Original Apache-2.0 source fixture with exact character offsets; independent human scientific review pending."
+  },
+  "questions": [
+    {
+      "question_id": "q01",
+      "components": [
+        {
+          "component_id": "c01",
+          "variants": [
+            "src/contracts/types.ts"
+          ],
+          "gold_refs": [
+            1
+          ]
+        },
+        {
+          "component_id": "c02",
+          "variants": [
+            "cold-chain"
+          ],
+          "gold_refs": [
+            1
+          ]
+        }
+      ],
+      "sufficient_routes": [
+        {
+          "route_id": "r01",
+          "groups": [
+            {
+              "group_id": "g01",
+              "atoms": [
+                {
+                  "atom_id": "a01",
+                  "document_id": "src/contracts/types.ts",
+                  "char_start": 68,
+                  "char_end": 107,
+                  "quote": "export const ROUTE_LANE = \"cold-chain\";",
+                  "passage_id": "src/contracts/types.ts#2"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "question_id": "q02",
+      "components": [
+        {
+          "component_id": "c01",
+          "variants": [
+            "18500"
+          ],
+          "gold_refs": [
+            1
+          ]
+        }
+      ],
+      "sufficient_routes": [
+        {
+          "route_id": "r01",
+          "groups": [
+            {
+              "group_id": "g01",
+              "atoms": [
+                {
+                  "atom_id": "a01",
+                  "document_id": "src/contracts/limits.ts",
+                  "char_start": 123,
+                  "char_end": 164,
+                  "quote": "export const MAX_BATCH_WEIGHT_KG = 18500;",
+                  "passage_id": "src/contracts/limits.ts#2"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "question_id": "q03",
+      "components": [
+        {
+          "component_id": "c01",
+          "variants": [
+            "1250"
+          ],
+          "gold_refs": [
+            1
+          ]
+        }
+      ],
+      "sufficient_routes": [
+        {
+          "route_id": "r01",
+          "groups": [
+            {
+              "group_id": "g01",
+              "atoms": [
+                {
+                  "atom_id": "a01",
+                  "document_id": "src/engine/router.ts",
+                  "char_start": 0,
+                  "char_end": 46,
+                  "quote": "export const ACTIVE_STALL_THRESHOLD_MS = 1250;",
+                  "passage_id": "src/engine/router.ts#1"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "question_id": "q04",
+      "components": []
+    },
+    {
+      "question_id": "q05",
+      "components": [
+        {
+          "component_id": "c01",
+          "variants": [
+            "src/telemetry/errors.ts"
+          ],
+          "gold_refs": [
+            1
+          ]
+        },
+        {
+          "component_id": "c02",
+          "variants": [
+            "ColdChainQuotaError"
+          ],
+          "gold_refs": [
+            1
+          ]
+        }
+      ],
+      "sufficient_routes": [
+        {
+          "route_id": "r01",
+          "groups": [
+            {
+              "group_id": "g01",
+              "atoms": [
+                {
+                  "atom_id": "a01",
+                  "document_id": "src/telemetry/errors.ts",
+                  "char_start": 134,
+                  "char_end": 387,
+                  "quote": "export class ColdChainQuotaError extends OrchardError {\n  readonly depotId: string;\n\n  constructor(depotId: string) {\n    super(`refrigerated crate quota exhausted at ${depotId}`);\n    this.name = \"ColdChainQuotaError\";\n    this.depotId = depotId;\n  }\n}"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "question_id": "q06",
+      "components": [
+        {
+          "component_id": "c01",
+          "variants": [
+            "src/telemetry/audit.ts"
+          ],
+          "gold_refs": [
+            1,
+            2
+          ]
+        },
+        {
+          "component_id": "c02",
+          "variants": [
+            "stampAuditId"
+          ],
+          "gold_refs": [
+            2
+          ]
+        },
+        {
+          "component_id": "c03",
+          "variants": [
+            "ORD-AUD-"
+          ],
+          "gold_refs": [
+            1
+          ]
+        }
+      ],
+      "sufficient_routes": [
+        {
+          "route_id": "r01",
+          "groups": [
+            {
+              "group_id": "g01",
+              "atoms": [
+                {
+                  "atom_id": "a01",
+                  "document_id": "src/telemetry/audit.ts",
+                  "char_start": 51,
+                  "char_end": 102,
+                  "quote": "export const AUDIT_CORRELATION_PREFIX = \"ORD-AUD-\";",
+                  "passage_id": "src/telemetry/audit.ts#2"
+                }
+              ]
+            },
+            {
+              "group_id": "g02",
+              "atoms": [
+                {
+                  "atom_id": "a01",
+                  "document_id": "src/telemetry/audit.ts",
+                  "char_start": 104,
+                  "char_end": 214,
+                  "quote": "export function stampAuditId(rawId: string): string {\n  return `${AUDIT_CORRELATION_PREFIX}${rawId.trim()}`;\n}",
+                  "passage_id": "src/telemetry/audit.ts#3"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "question_id": "q07",
+      "components": [
+        {
+          "component_id": "c01",
+          "variants": [
+            "src/engine/guards.ts"
+          ],
+          "gold_refs": [
+            1
+          ]
+        },
+        {
+          "component_id": "c02",
+          "variants": [
+            "assertDispatchEnvelope"
+          ],
+          "gold_refs": [
+            1
+          ]
+        }
+      ],
+      "sufficient_routes": [
+        {
+          "route_id": "r01",
+          "groups": [
+            {
+              "group_id": "g01",
+              "atoms": [
+                {
+                  "atom_id": "a01",
+                  "document_id": "src/engine/guards.ts",
+                  "char_start": 100,
+                  "char_end": 304,
+                  "quote": "export function assertDispatchEnvelope(weightKg: number, humidityPct: number): void {\n  if (weightKg <= 0 || humidityPct < 0 || humidityPct > 100) {\n    throw new Error(\"invalid dispatch envelope\");\n  }\n}",
+                  "passage_id": "src/engine/guards.ts#2"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "question_id": "q08",
+      "components": []
+    },
+    {
+      "question_id": "q09",
+      "components": [
+        {
+          "component_id": "c01",
+          "variants": [
+            "200"
+          ],
+          "gold_refs": [
+            1
+          ]
+        }
+      ],
+      "sufficient_routes": [
+        {
+          "route_id": "r01",
+          "groups": [
+            {
+              "group_id": "g01",
+              "atoms": [
+                {
+                  "atom_id": "a01",
+                  "document_id": "src/engine/backoff.ts",
+                  "char_start": 0,
+                  "char_end": 257,
+                  "quote": "export function computeBackoffMs(\n  attempt: number,\n  jitterMs: number,\n  expedited: boolean,\n): number {\n  const base = 40 * Math.pow(2, attempt);\n  let delay = base;\n\n  if (expedited) {\n    delay = Math.floor(delay / 2);\n  }\n\n  return delay + jitterMs;\n}"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "question_id": "q10",
+      "components": [
+        {
+          "component_id": "c01",
+          "variants": [
+            "gentle-chilled"
+          ],
+          "gold_refs": [
+            1
+          ]
+        }
+      ],
+      "sufficient_routes": [
+        {
+          "route_id": "r01",
+          "groups": [
+            {
+              "group_id": "g01",
+              "atoms": [
+                {
+                  "atom_id": "a01",
+                  "document_id": "src/engine/priority.ts",
+                  "char_start": 0,
+                  "char_end": 345,
+                  "quote": "export function classifyPalletLane(\n  cratedHours: number,\n  delicate: boolean,\n  express: boolean,\n): string {\n  if (cratedHours >= 48) {\n    return \"quarantine-hold\";\n  }\n  if (delicate && express) {\n    return \"priority-chilled\";\n  }\n  if (delicate) {\n    return \"gentle-chilled\";\n  }\n  return express ? \"fast-ambient\" : \"standard-ambient\";\n}",
+                  "passage_id": "src/engine/priority.ts#1"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "question_id": "q11",
+      "components": [
+        {
+          "component_id": "c01",
+          "variants": [
+            "west-valley#D007"
+          ],
+          "gold_refs": [
+            1
+          ]
+        }
+      ],
+      "sufficient_routes": [
+        {
+          "route_id": "r01",
+          "groups": [
+            {
+              "group_id": "g01",
+              "atoms": [
+                {
+                  "atom_id": "a01",
+                  "document_id": "src/contracts/events.ts",
+                  "char_start": 93,
+                  "char_end": 336,
+                  "quote": "export function formatCrateEventKey(region: string, dock: number): string {\n  const cleanRegion = region.trim().toLowerCase().replace(/\\s+/g, \"-\");\n  const paddedDock = String(dock).padStart(3, \"0\");\n  return `${cleanRegion}#D${paddedDock}`;\n}",
+                  "passage_id": "src/contracts/events.ts#2"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "question_id": "q12",
+      "components": []
+    },
+    {
+      "question_id": "q13",
+      "components": [
+        {
+          "component_id": "c01",
+          "variants": [
+            "60"
+          ],
+          "gold_refs": [
+            1,
+            2,
+            3
+          ]
+        }
+      ],
+      "sufficient_routes": [
+        {
+          "route_id": "r01",
+          "groups": [
+            {
+              "group_id": "g01",
+              "atoms": [
+                {
+                  "atom_id": "a01",
+                  "document_id": "config/policy.json",
+                  "char_start": 36,
+                  "char_end": 91,
+                  "quote": "\"base_cooldown_seconds\": 12,\n  \"safety_pad_seconds\": 6,",
+                  "passage_id": "config/policy.json#1"
+                }
+              ]
+            },
+            {
+              "group_id": "g02",
+              "atoms": [
+                {
+                  "atom_id": "a01",
+                  "document_id": "src/contracts/limits.ts",
+                  "char_start": 166,
+                  "char_end": 362,
+                  "quote": "export function effectiveCooldownSeconds(\n  policy: OrchardPolicyConfig,\n  peakSeason: boolean,\n): number {\n  return peakSeason ? policy.base_cooldown_seconds * 2 : policy.base_cooldown_seconds;\n}",
+                  "passage_id": "src/contracts/limits.ts#3"
+                }
+              ]
+            },
+            {
+              "group_id": "g03",
+              "atoms": [
+                {
+                  "atom_id": "a01",
+                  "document_id": "src/engine/allocator.ts",
+                  "char_start": 133,
+                  "char_end": 396,
+                  "quote": "export function planDockCooldownSeconds(\n  policy: OrchardPolicyConfig,\n  transitSeconds: number,\n  peakSeason: boolean,\n): number {\n  const cooldown = effectiveCooldownSeconds(policy, peakSeason);\n  return transitSeconds + cooldown + policy.safety_pad_seconds;\n}",
+                  "passage_id": "src/engine/allocator.ts#2"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "question_id": "q14",
+      "components": [
+        {
+          "component_id": "c01",
+          "variants": [
+            "bay-chill-04"
+          ],
+          "gold_refs": [
+            1,
+            2,
+            3
+          ]
+        }
+      ],
+      "sufficient_routes": [
+        {
+          "route_id": "r01",
+          "groups": [
+            {
+              "group_id": "g01",
+              "atoms": [
+                {
+                  "atom_id": "a01",
+                  "document_id": "src/engine/guards.ts",
+                  "char_start": 0,
+                  "char_end": 98,
+                  "quote": "const GRADE_ALIASES: Record<string, string> = {\n  fx: \"frost-sensitive\",\n  ah: \"ambient-hardy\",\n};",
+                  "passage_id": "src/engine/guards.ts#1"
+                }
+              ]
+            },
+            {
+              "group_id": "g02",
+              "atoms": [
+                {
+                  "atom_id": "a01",
+                  "document_id": "src/engine/guards.ts",
+                  "char_start": 306,
+                  "char_end": 543,
+                  "quote": "export function normalizeGradeCode(rawCode: string): string {\n  const key = rawCode.trim().toLowerCase();\n  const mapped = GRADE_ALIASES[key];\n  if (!mapped) {\n    throw new Error(`unknown grade code: ${rawCode}`);\n  }\n  return mapped;\n}",
+                  "passage_id": "src/engine/guards.ts#3"
+                }
+              ]
+            },
+            {
+              "group_id": "g03",
+              "atoms": [
+                {
+                  "atom_id": "a01",
+                  "document_id": "src/engine/allocator.ts",
+                  "char_start": 398,
+                  "char_end": 669,
+                  "quote": "export function resolveCrateBay(rawGradeCode: string): string {\n  const grade = normalizeGradeCode(rawGradeCode);\n  if (grade === \"frost-sensitive\") {\n    return \"bay-chill-04\";\n  }\n  if (grade === \"ambient-hardy\") {\n    return \"bay-dry-12\";\n  }\n  return \"bay-hold-99\";\n}",
+                  "passage_id": "src/engine/allocator.ts#3"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "question_id": "q15",
+      "components": [
+        {
+          "component_id": "c01",
+          "variants": [
+            "critical-overrun"
+          ],
+          "gold_refs": [
+            1,
+            2,
+            3
+          ]
+        }
+      ],
+      "sufficient_routes": [
+        {
+          "route_id": "r01",
+          "groups": [
+            {
+              "group_id": "g01",
+              "atoms": [
+                {
+                  "atom_id": "a01",
+                  "document_id": "src/telemetry/counters.ts",
+                  "char_start": 0,
+                  "char_end": 35,
+                  "quote": "export const OVERRUN_STEP_MS = 250;",
+                  "passage_id": "src/telemetry/counters.ts#1"
+                }
+              ]
+            },
+            {
+              "group_id": "g02",
+              "atoms": [
+                {
+                  "atom_id": "a01",
+                  "document_id": "src/telemetry/counters.ts",
+                  "char_start": 37,
+                  "char_end": 229,
+                  "quote": "export function computeOverrunUnits(actualMs: number, budgetMs: number): number {\n  if (actualMs <= budgetMs) {\n    return 0;\n  }\n  return Math.ceil((actualMs - budgetMs) / OVERRUN_STEP_MS);\n}",
+                  "passage_id": "src/telemetry/counters.ts#2"
+                }
+              ]
+            },
+            {
+              "group_id": "g03",
+              "atoms": [
+                {
+                  "atom_id": "a01",
+                  "document_id": "src/telemetry/audit.ts",
+                  "char_start": 216,
+                  "char_end": 458,
+                  "quote": "export function evaluateSlaSeverity(actualMs: number, budgetMs: number): string {\n  const units = computeOverrunUnits(actualMs, budgetMs);\n  if (units === 0) {\n    return \"ok\";\n  }\n  return units >= 3 ? \"critical-overrun\" : \"minor-overrun\";\n}",
+                  "passage_id": "src/telemetry/audit.ts#4"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "question_id": "q16",
+      "components": []
+    }
+  ]
+}

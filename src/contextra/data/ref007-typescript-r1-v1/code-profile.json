@@ -1,0 +1,232 @@
+{
+  "schema": "contextra.code-profile/1",
+  "profile_id": "ref007-typescript-r1-v1",
+  "revision": 1,
+  "dataset": {
+    "dataset_id": "ref007-typescript-r1-v1",
+    "version": "1.0.0",
+    "fingerprint": "fd0bce7b93b7043c0fa6b22c49f3f46650f5ff13e2d14e032825093211124141"
+  },
+  "reference_profile": {
+    "schema": "contextra.reference-profile/2",
+    "profile_id": "ref007-typescript-r1-v1",
+    "revision": 1,
+    "fingerprint": "3223f5e8aff453150e9c93b57e0f358f16e8df5ce4dc35f17b9ad7122bd81a80"
+  },
+  "repository": {
+    "repository_id": "orchard-routing",
+    "revision": "r1",
+    "snapshot_sha256": "6521374b78835571ef7e9bfec96397ee33a509ffb583d373a3c70989934bc4d6"
+  },
+  "provenance": {
+    "author": "Contextra (AI-authored synthetic benchmark fixture)",
+    "authored_on": "2026-12-06",
+    "basis": "Original Apache-2.0 source fixture with exact JSON ground truths; independent human scientific review pending.",
+    "review_status": "provisional"
+  },
+  "questions": [
+    {
+      "question_id": "q01",
+      "category": "exact_lookup",
+      "answer_keys": [
+        "path",
+        "value"
+      ],
+      "alternatives": [
+        {
+          "path": "src/contracts/types.ts",
+          "value": "cold-chain"
+        }
+      ],
+      "rationale": "Distinguishes ROUTE_LANE constant from type RouteLane and helper routeLane."
+    },
+    {
+      "question_id": "q02",
+      "category": "exact_lookup",
+      "answer_keys": [
+        "value"
+      ],
+      "alternatives": [
+        {
+          "value": "18500"
+        }
+      ],
+      "rationale": "Reads MAX_BATCH_WEIGHT_KG directly from src/contracts/limits.ts."
+    },
+    {
+      "question_id": "q03",
+      "category": "exact_lookup",
+      "answer_keys": [
+        "value"
+      ],
+      "alternatives": [
+        {
+          "value": "1250"
+        }
+      ],
+      "rationale": "Confirms ACTIVE_STALL_THRESHOLD_MS = 1250 overrides stale README note."
+    },
+    {
+      "question_id": "q04",
+      "category": "exact_lookup",
+      "answer_keys": [
+        "value"
+      ],
+      "alternatives": [],
+      "rationale": "ORCHARD_KMS_ALIAS does not exist in the repository snapshot."
+    },
+    {
+      "question_id": "q05",
+      "category": "semantic_retrieval",
+      "answer_keys": [
+        "path",
+        "symbol"
+      ],
+      "alternatives": [
+        {
+          "path": "src/telemetry/errors.ts",
+          "symbol": "ColdChainQuotaError"
+        }
+      ],
+      "rationale": "Maps refrigerated crate capacity exhaustion error class definition (and its diagnostic message) to ColdChainQuotaError in src/telemetry/errors.ts without asserting runtime throws."
+    },
+    {
+      "question_id": "q06",
+      "category": "semantic_retrieval",
+      "answer_keys": [
+        "path",
+        "symbol",
+        "prefix"
+      ],
+      "alternatives": [
+        {
+          "path": "src/telemetry/audit.ts",
+          "symbol": "stampAuditId",
+          "prefix": "ORD-AUD-"
+        }
+      ],
+      "rationale": "Locates AUDIT_CORRELATION_PREFIX and stampAuditId applying it in src/telemetry/audit.ts."
+    },
+    {
+      "question_id": "q07",
+      "category": "semantic_retrieval",
+      "answer_keys": [
+        "path",
+        "symbol"
+      ],
+      "alternatives": [
+        {
+          "path": "src/engine/guards.ts",
+          "symbol": "assertDispatchEnvelope"
+        }
+      ],
+      "rationale": "Locates assertDispatchEnvelope and its bounds checks in src/engine/guards.ts."
+    },
+    {
+      "question_id": "q08",
+      "category": "semantic_retrieval",
+      "answer_keys": [
+        "path",
+        "algorithm"
+      ],
+      "alternatives": [],
+      "rationale": "README notes federated SAML verification is unimplemented in this snapshot."
+    },
+    {
+      "question_id": "q09",
+      "category": "implementation_understanding",
+      "answer_keys": [
+        "result"
+      ],
+      "alternatives": [
+        {
+          "result": "200"
+        }
+      ],
+      "rationale": "base = 40 * 2^3 = 320; expedited halves to 160; + jitter 40 = 200."
+    },
+    {
+      "question_id": "q10",
+      "category": "implementation_understanding",
+      "answer_keys": [
+        "lane"
+      ],
+      "alternatives": [
+        {
+          "lane": "gentle-chilled"
+        }
+      ],
+      "rationale": "cratedHours < 48 and express is false, delicate is true -> gentle-chilled."
+    },
+    {
+      "question_id": "q11",
+      "category": "implementation_understanding",
+      "answer_keys": [
+        "event_key"
+      ],
+      "alternatives": [
+        {
+          "event_key": "west-valley#D007"
+        }
+      ],
+      "rationale": "Trims, lowercases, replaces whitespace runs with '-', pads dock 7 to '007'."
+    },
+    {
+      "question_id": "q12",
+      "category": "implementation_understanding",
+      "answer_keys": [
+        "result"
+      ],
+      "alternatives": [],
+      "rationale": "Depends on callerTariffFn supplied externally outside the snapshot."
+    },
+    {
+      "question_id": "q13",
+      "category": "cross_file_reasoning",
+      "answer_keys": [
+        "total_seconds"
+      ],
+      "alternatives": [
+        {
+          "total_seconds": "60"
+        }
+      ],
+      "rationale": "3-file chain: config/policy.json (12 and 6) + limits.ts (doubles 12 -> 24 on peakSeason=true) + allocator.ts (30 + 24 + 6 = 60)."
+    },
+    {
+      "question_id": "q14",
+      "category": "cross_file_reasoning",
+      "answer_keys": [
+        "bay"
+      ],
+      "alternatives": [
+        {
+          "bay": "bay-chill-04"
+        }
+      ],
+      "rationale": "2-file chain: guards.ts maps fx -> frost-sensitive via normalizeGradeCode; allocator.ts maps frost-sensitive -> bay-chill-04."
+    },
+    {
+      "question_id": "q15",
+      "category": "cross_file_reasoning",
+      "answer_keys": [
+        "severity"
+      ],
+      "alternatives": [
+        {
+          "severity": "critical-overrun"
+        }
+      ],
+      "rationale": "2-file chain: counters.ts computes ceil((1650-1000)/250) = 3; audit.ts classifies >= 3 as critical-overrun."
+    },
+    {
+      "question_id": "q16",
+      "category": "cross_file_reasoning",
+      "answer_keys": [
+        "cost"
+      ],
+      "alternatives": [],
+      "rationale": "Depends on remoteLookup function querying an external service absent from snapshot."
+    }
+  ]
+}

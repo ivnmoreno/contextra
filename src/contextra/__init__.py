@@ -2,6 +2,16 @@
 
 __version__ = "0.1.0"
 
+from .code_report import (
+    CodeProfile,
+    CodeReport,
+    derive_code_report,
+    load_builtin_code_profile,
+    load_code_profile,
+    verify_code_report,
+    write_code_report,
+)
+from .code_workload import CODE_SYSTEM_PROMPT, view_code_lines
 from .config import ConfigError, ExperimentConfig, load_config
 from .dataset import Dataset, DatasetError, load_builtin_dataset, load_dataset
 from .economics import (
@@ -94,7 +104,10 @@ __all__ = [
     "AuthorizationError",
     "BenchmarkSuite",
     "BundleVerification",
+    "CODE_SYSTEM_PROMPT",
     "CatalogEntryRef",
+    "CodeProfile",
+    "CodeReport",
     "ComparisonArtifact",
     "ConfigError",
     "ContextraError",
@@ -136,6 +149,7 @@ __all__ = [
     "__version__",
     "check_dataset_suitability",
     "compare_runs",
+    "derive_code_report",
     "derive_economics",
     "evaluate_result",
     "generate_scenario_dataset",
@@ -145,7 +159,9 @@ __all__ = [
     "list_generators",
     "list_scenarios",
     "list_suites",
+    "load_builtin_code_profile",
     "load_builtin_dataset",
+    "load_code_profile",
     "load_comparison",
     "load_config",
     "load_dataset",
@@ -171,6 +187,9 @@ __all__ = [
     "run_experiment",
     "run_suite",
     "verify_bundle",
+    "verify_code_report",
+    "view_code_lines",
+    "write_code_report",
     "write_economics",
     "write_evaluation",
     "write_export_bundle",

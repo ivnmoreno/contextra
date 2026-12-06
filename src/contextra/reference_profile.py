@@ -5,6 +5,7 @@ from datetime import date
 from importlib.resources import as_file, files
 from pathlib import Path
 
+from .code_workload import CODE_DATASETS
 from .dataset import Dataset, DatasetError, load_builtin_dataset, normalize
 from .jsonio import (
     MAX_ECONOMIC_ID_CHARS,
@@ -324,8 +325,8 @@ def load_reference_profile(path: str | Path, *, dataset: Dataset) -> ReferencePr
 def load_builtin_reference_profile(
     name: str, *, dataset: Dataset | None = None
 ) -> ReferenceProfile:
-    """Load a packaged REF-004 profile with exact original evidence spans."""
-    if name not in CONDITIONS:
+    """Load a packaged REF-004 or REF-007 profile with exact original evidence spans."""
+    if name not in CONDITIONS and name not in CODE_DATASETS:
         raise EvaluationError("profile: no packaged profile for this builtin")
     if dataset is None:
         dataset = load_builtin_dataset(name)

@@ -381,6 +381,17 @@ language and annotated evidence relations. Output-language adherence is
 unmeasured. See the [REF-004 walkthrough](docs/getting-started.md#multilingual-ref-004)
 for source verification and export.
 
+For REF-007 code-repository comparisons (`192` scheduled offline observations across
+Python and TypeScript snapshots without executing fixture source code):
+
+```bash
+contextra suite run code --evaluate --output-dir code-run
+```
+
+See the [REF-007 walkthrough](docs/getting-started.md#code-workloads-ref-007)
+and [examples/code_offline_demo.py](examples/code_offline_demo.py) for source-verified
+`contextra.code-report/1` derivation and limitations.
+
 
 ### Requirements
 
@@ -1438,6 +1449,7 @@ Contextra uses versioned, inspectable benchmark workloads.
 | `reference-v1` | Original controlled English-language reference workload | Available |
 | `semantic-v1` | Balanced lexical and semantic retrieval workload | Available |
 | Seven `ref004-*-v1` conditions | Aligned multilingual workload and reference profiles | Available with provisional annotations |
+| Three `ref007-*-v1` snapshots | Python `harbor-routing` (`r1`/`r2`) and TypeScript `orchard-routing` (`r1`) code workloads | Available with provisional `code-profile/1` annotations |
 
 The original `reference-v1` fixture contains:
 
