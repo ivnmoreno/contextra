@@ -380,3 +380,28 @@ exact-case search mode), and `hash-bow-v1`, so high `invalid_format` counts on
 answerable offline rows reflect `extractive-v1` not emitting JSON rather than a
 measurement of model code capability. Packaged REF-007 code profiles remain
 `provisional` pending independent human scientific review.
+
+## Retrieval Configuration Experiments (M9)
+
+Feature 012 introduces opt-in `schema_version = 2` for comparing controlled retrieval treatments (`lexical_rag`, `dense_rag`, or `fusion_rag` via `rrf-v1`), configurable segmentation (`paragraph-v1` or `whitespace-window-v1`), identifier-aware lexical analysis (`identifier-v1`), separate `candidate_depth` (`C`) and `top_k` (`k`), and deterministic candidate reranking (`none` or `exact-token-coverage-v1`).
+
+Run the shipped schema-2 examples from a checkout (note code runs require the exact `CODE_SYSTEM_PROMPT` shown in `examples/retrieval/fusion_window_code.toml`):
+
+```bash
+contextra run examples/retrieval/lexical_paragraph.toml --output-dir ret-lex
+contextra run examples/retrieval/fusion_window_code.toml --output-dir ret-code
+res=$(find ret-code -name result.json -print)
+contextra report "$res"
+contextra code-report "$res" --builtin ref007-python-r1-v1 --output-dir ret-code-rep
+contextra code-report "$res" --builtin ref007-python-r1-v1 --verify ret-code-rep/code-report.json
+```
+
+Inspect, execute, and source-verify the frozen 58-run / 774-observation offline `retrieval` study across `N1`, `N2`, `C1`, `C2`, and `C3`:
+
+```bash
+contextra suite show retrieval --format summary
+contextra suite run retrieval --output-dir ret-suite --evaluate --format summary
+contextra suite summary ret-suite --verify --format summary
+```
+
+See [examples/retrieval_offline_demo.py](../examples/retrieval_offline_demo.py) for a clean-installed Python API demo (use `--full-suite` to run all 58 cells from Python). Schema-2 runs produce `contextra.result/5`, which is supported by `report`, `evaluate`, `code-report`, and `suite summary`, and rejected cleanly by legacy generic `inspect`, `compare`, `export`, `economics`, and `language-report`. Offline fixtures remain software-behavior checks only, and REF-004 A05 and REF-007 independent human scientific reviews remain pending.

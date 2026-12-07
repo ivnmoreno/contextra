@@ -33,7 +33,6 @@ from .expanded_metrics import summarize
 from .jsonio import (
     MAX_JSON_DEPTH,
     MAX_PROJECTION_JSON_BYTES,
-    MAX_SOURCE_BYTES,
     ContextraError,
     EvaluationError,
     Json,
@@ -69,6 +68,7 @@ from .reference_profile import (
 from .replay import _evaluate_replay
 from .replay_source import _read_replay_with_data
 from .reporting_model import DEFAULT_LIMITS, AliasRegistry, domain_digest, normalize_reason_token
+from .results import _safe_read_result_bytes
 
 _CODE_LIMITATIONS = (
     "Offline extractive-v1 and hash-bow-v1 fixtures simulate lexical overlap only; "
@@ -673,9 +673,9 @@ def derive_code_report(
         )
         if re_parsed != code_profile:
             raise ReportingError("code report: inconsistent code profile")
-        raw = _read_language_file(source, MAX_SOURCE_BYTES, "source")
+        raw = _safe_read_result_bytes(source, "source", ReportingError)
         replay, result = _read_replay_with_data(
-            raw, dataset, economics_mode=True, max_entries=DEFAULT_LIMITS.max_rows
+            raw, dataset, economics_mode=True, allow_v5=True, max_entries=DEFAULT_LIMITS.max_rows
         )
         artifact = _evaluate_replay(replay, dataset, reference_profile, "eval-v2")
     except ReportingError:

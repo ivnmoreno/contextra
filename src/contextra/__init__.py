@@ -74,6 +74,15 @@ from .reporting import (
     write_export_bundle,
 )
 from .results import ExperimentResult, OutputError, ResultError, load_result, write_result
+from .retrieval_study import (
+    RetrievalStudySummary,
+    derive_retrieval_study,
+    load_retrieval_study,
+    render_retrieval_study_markdown,
+    verify_retrieval_study,
+    write_retrieval_study,
+)
+from .retrieval_treatments import ChunkRecord, RetrievalTreatment
 from .runner import run_experiment
 from .scenarios import (
     CatalogEntryRef,
@@ -106,6 +115,7 @@ __all__ = [
     "BundleVerification",
     "CODE_SYSTEM_PROMPT",
     "CatalogEntryRef",
+    "ChunkRecord",
     "CodeProfile",
     "CodeReport",
     "ComparisonArtifact",
@@ -139,6 +149,8 @@ __all__ = [
     "ReportingError",
     "ReportingProjection",
     "ResultError",
+    "RetrievalStudySummary",
+    "RetrievalTreatment",
     "ScenarioDefinition",
     "ScenarioError",
     "ScenarioInstance",
@@ -151,6 +163,7 @@ __all__ = [
     "compare_runs",
     "derive_code_report",
     "derive_economics",
+    "derive_retrieval_study",
     "evaluate_result",
     "generate_scenario_dataset",
     "get_scenario",
@@ -171,6 +184,7 @@ __all__ = [
     "load_projection",
     "load_reference_profile",
     "load_result",
+    "load_retrieval_study",
     "load_scenario_definition",
     "load_scenario_instance",
     "measure_dataset_characteristics",
@@ -184,10 +198,12 @@ __all__ = [
     "render_projection_html",
     "render_projection_markdown",
     "render_report",
+    "render_retrieval_study_markdown",
     "run_experiment",
     "run_suite",
     "verify_bundle",
     "verify_code_report",
+    "verify_retrieval_study",
     "view_code_lines",
     "write_code_report",
     "write_economics",
@@ -195,4 +211,5 @@ __all__ = [
     "write_export_bundle",
     "write_generated_dataset",
     "write_result",
+    "write_retrieval_study",
 ]

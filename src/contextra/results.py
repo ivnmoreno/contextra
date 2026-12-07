@@ -1,11 +1,14 @@
 """Immutable result snapshots, simple aggregates, strict persistence and fingerprints."""
 
 import math
+import os
 import re
+import stat
 import statistics
 from collections import Counter
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
+from fractions import Fraction
 from hashlib import sha256
 from pathlib import Path
 from types import MappingProxyType
@@ -39,8 +42,13 @@ from .dataset import normalize
 from .embeddings import EMBEDDING_CATEGORIES, EmbeddingCapability, ResolvedIdentity, capability_for
 from .evaluation import answer_evaluation
 from .jsonio import (
+    MAX_REPORTING_DEPTH,
+    MAX_SOURCE_BYTES,
     ContextraError,
     Json,
+    _open_directory,
+    _read_bounded_bytes,
+    _validate_strict_tree,
     as_array,
     as_number,
     as_object,
@@ -51,10 +59,24 @@ from .jsonio import (
     loads,
     nonempty,
 )
+from .providers import CATEGORIES as PROVIDER_CATEGORIES
 from .remote_embeddings import (
     OPENROUTER_EMBEDDINGS_URL,
     PERPLEXITY_EMBEDDINGS_URL,
     validate_openrouter_routing,
+)
+from .retrieval_treatments import (
+    MAX_V5_ARTIFACT_BYTES,
+    MAX_V5_CANDIDATES,
+    MAX_V5_CHUNKS,
+    MAX_V5_DOCUMENTS,
+    MAX_V5_FUSION_UNION,
+    MAX_V5_QUESTIONS,
+    MAX_V5_SELECTED,
+    RESULT_V5_SCHEMA,
+    RRF_K,
+    TREATMENT_ASSEMBLY_METHOD,
+    RetrievalTreatment,
 )
 from .strategies import HYBRID_POLICY, CacheAugmentedGeneration, FullContext, HybridRAG, LexicalRAG
 
@@ -133,7 +155,11 @@ class OutputError(ContextraError):
         super().__init__(message)
 
 
-def result_schema(strategies: Iterable[str], provider_kind: str | None = None) -> str:
+def result_schema(
+    strategies: Iterable[str], provider_kind: str | None = None, *, schema_version: int = 1
+) -> str:
+    if schema_version == 2:
+        return RESULT_V5_SCHEMA
     enabled = set(strategies)
     if "cag" in enabled or provider_kind == "anthropic":
         return CACHE_SCHEMA
@@ -144,18 +170,40 @@ def deterministic_fingerprint(result: dict[str, Json]) -> str:
     projected = as_object(loads(canonical(result)))
     for name in ("deterministic_content_sha256", "artifacts", "strategy_preparation_ms"):
         projected.pop(name, None)
-    if projected["schema"] in ("contextra.result/2", HYBRID_SCHEMA, CACHE_SCHEMA):
+    if projected["schema"] in (
+        "contextra.result/2",
+        HYBRID_SCHEMA,
+        CACHE_SCHEMA,
+        RESULT_V5_SCHEMA,
+    ):
         projected.pop("embedding_preparation_timings", None)
+    if projected["schema"] == RESULT_V5_SCHEMA:
+        prep = as_object(projected.get("retrieval_preparation", {}))
+        for tname in ("segmentation_ms", "lexical_setup_ms", "corpus_embedding_ms"):
+            prep.pop(tname, None)
     run = as_object(projected["run"])
     for name in ("run_id", "started_at", "finished_at", "python_version", "platform"):
         run.pop(name, None)
     for value in as_array(projected["observations"]):
-        as_object(value).pop("timings", None)
+        obs = as_object(value)
+        obs.pop("timings", None)
+        obs_trace = obs.get("trace")
+        if projected["schema"] == RESULT_V5_SCHEMA and isinstance(obs_trace, dict):
+            stages = obs_trace.get("stages")
+            if isinstance(stages, dict):
+                for stage_obj in stages.values():
+                    if isinstance(stage_obj, dict):
+                        stage_obj.pop("elapsed_ms", None)
     for value in as_object(projected["aggregates"]).values():
         strategy = as_object(value)
         strategy.pop("latency_ms", None)
         strategy.pop("attempted_execution_ms", None)
-        if projected["schema"] in ("contextra.result/2", HYBRID_SCHEMA, CACHE_SCHEMA):
+        if projected["schema"] in (
+            "contextra.result/2",
+            HYBRID_SCHEMA,
+            CACHE_SCHEMA,
+            RESULT_V5_SCHEMA,
+        ):
             strategy.pop("embedding_timings", None)
         if projected["schema"] in (HYBRID_SCHEMA, CACHE_SCHEMA):
             strategy.pop("routing_timings", None)
@@ -458,12 +506,63 @@ def add_cache_aggregates(aggregate: dict[str, Json], rows: list[dict[str, Json]]
         )
 
 
-def reserve_output(output_dir: Path, run_id: str) -> tuple[Path, TextIO, TextIO]:
+def _ensure_safe_output_dir(output_dir: Path) -> int:
+    if not str(output_dir).strip() or ".." in output_dir.parts:
+        raise OutputError("output destination is unsafe or invalid")
+    anchor = output_dir.anchor
+    flags = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_NOFOLLOW", 0)
+    try:
+        fd = os.open(anchor or ".", flags)
+    except OSError:
+        raise OutputError("output destination cannot be safely opened") from None
+    try:
+        for part in output_dir.parts[bool(anchor) :]:
+            if part in ("", "."):
+                continue
+            try:
+                child = os.open(part, flags, dir_fd=fd)
+            except FileNotFoundError:
+                try:
+                    os.mkdir(part, 0o755, dir_fd=fd)
+                    child = os.open(part, flags, dir_fd=fd)
+                except OSError:
+                    raise OutputError("output destination cannot be exclusively reserved") from None
+            except OSError:
+                raise OutputError("output destination cannot be safely opened") from None
+            os.close(fd)
+            fd = child
+        return fd
+    except BaseException:
+        os.close(fd)
+        raise
+
+
+def reserve_output(
+    output_dir: Path, run_id: str, *, reject_symlinks: bool = False
+) -> tuple[Path, TextIO, TextIO]:
     paths: tuple[Path, ...] = ()
     first: TextIO | None = None
+    out_fd: int | None = None
+    dest_fd: int | None = None
     try:
         if str(UUID(run_id)) != run_id:
             raise ValueError("noncanonical run id")
+        if reject_symlinks:
+            out_fd = _ensure_safe_output_dir(output_dir)
+            destination = output_dir / run_id
+            os.mkdir(run_id, 0o755, dir_fd=out_fd)
+            dest_fd = os.open(
+                run_id,
+                os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_NOFOLLOW", 0),
+                dir_fd=out_fd,
+            )
+            paths = (destination / "result.json", destination / "report.md")
+            open_flags = os.O_CREAT | os.O_EXCL | os.O_WRONLY | getattr(os, "O_NOFOLLOW", 0)
+            fd_json = os.open("result.json", open_flags, 0o600, dir_fd=dest_fd)
+            first = os.fdopen(fd_json, "w", encoding="utf-8")
+            fd_rep = os.open("report.md", open_flags, 0o600, dir_fd=dest_fd)
+            second = os.fdopen(fd_rep, "w", encoding="utf-8")
+            return destination, first, second
         output_dir.mkdir(parents=True, exist_ok=True)
         destination = output_dir / run_id
         destination.mkdir()
@@ -477,6 +576,11 @@ def reserve_output(output_dir: Path, run_id: str) -> tuple[Path, TextIO, TextIO]
         raise OutputError(
             "output destination cannot be exclusively reserved", written_paths=paths
         ) from None
+    finally:
+        if dest_fd is not None:
+            os.close(dest_fd)
+        if out_fd is not None:
+            os.close(out_fd)
 
 
 def save_reserved(result: ExperimentResult, reserved: tuple[Path, TextIO, TextIO]) -> Path:
@@ -484,8 +588,24 @@ def save_reserved(result: ExperimentResult, reserved: tuple[Path, TextIO, TextIO
 
     destination, json_file, report_file = reserved
     try:
-        json_file.write(canonical(result.to_dict()) + "\n")
-        report_file.write(render_report(result))
+        doc = result.to_dict()
+        serialized = canonical(doc) + "\n"
+        rendered = render_report(result)
+        if doc.get("schema") == RESULT_V5_SCHEMA:
+            _validate_strict_tree(
+                doc,
+                "output",
+                max_depth=MAX_REPORTING_DEPTH,
+                max_array_len=None,
+                error_cls=OutputError,
+            )
+            if (
+                len(serialized.encode("utf-8")) > MAX_V5_ARTIFACT_BYTES
+                or len(rendered.encode("utf-8")) > MAX_V5_ARTIFACT_BYTES
+            ):
+                raise ValueError("result/5 publication exceeds MAX_V5_ARTIFACT_BYTES")
+        json_file.write(serialized)
+        report_file.write(rendered)
         json_file.flush()
         report_file.flush()
         json_file.close()
@@ -507,7 +627,11 @@ def save_reserved(result: ExperimentResult, reserved: tuple[Path, TextIO, TextIO
 
 
 def write_result(result: ExperimentResult, output_dir: Path) -> Path:
-    return save_reserved(result, reserve_output(Path(output_dir), as_string(result.run["run_id"])))
+    is_v5 = result.to_dict().get("schema") == RESULT_V5_SCHEMA
+    return save_reserved(
+        result,
+        reserve_output(Path(output_dir), as_string(result.run["run_id"]), reject_symlinks=is_v5),
+    )
 
 
 def aggregate_v2(
@@ -518,6 +642,7 @@ def aggregate_v2(
     fixture: bool,
     *,
     illustrative_cost: bool | None = None,
+    dense_strategies: tuple[str, ...] = ("dense_rag",),
     _legacy_sum: _FloatSum | None = None,
 ) -> dict[str, Json]:
     result = aggregate(rows, evaluations, _legacy_sum=_legacy_sum)
@@ -537,7 +662,7 @@ def aggregate_v2(
         for name in ("document_coverage", "passage_coverage"):
             if any(name in by_pair[_pair(row)] for row in selected):
                 group[name] = _coverage_mean(selected, by_pair, name)
-        if strategy != "dense_rag":
+        if strategy not in dense_strategies:
             continue
         corpus_tokens = as_object(preparation["tokens"])
         query_tokens = sum_embedding_measurements(
@@ -1491,10 +1616,18 @@ def _v3_usage(
     built: bool,
     prices: dict[str, Json] | None,
     offline: bool,
+    *,
+    uses_dense: bool | None = None,
+    token_source_override: str | None = None,
+    illustrative_cost_override: bool | None = None,
 ) -> None:
     attempted = row["request_attempted"] is True
     cache = as_object(row["cache"]) if "cache" in row else None
-    token_source = "offline_fixture" if offline else cache["source"] if cache else "endpoint"
+    token_source = (
+        token_source_override
+        if token_source_override is not None
+        else ("offline_fixture" if offline else cache["source"] if cache else "endpoint")
+    )
     tokens = as_object(row["tokens"])
     fields(tokens, {"context", "prompt", "completion"})
     if not attempted and ("answer" in row or "value" in as_object(tokens["completion"])):
@@ -1559,11 +1692,13 @@ def _v3_usage(
         tokens,
         prices,
         attempted,
-        offline or bool(cache and cache["source"] == "simulated_transport"),
+        illustrative_cost_override
+        if illustrative_cost_override is not None
+        else (offline or bool(cache and cache["source"] == "simulated_transport")),
         cache_usage=partition,
         cache_source=cache["source"] if cache else None,
     )
-    if row["strategy_id"] == "dense_rag":
+    if uses_dense if uses_dense is not None else row["strategy_id"] == "dense_rag":
         as_object(expected_cost["excluded"])["embeddings"] = "reported separately from generation"
     if canonical(expected_cost) != canonical(row["cost"]):
         raise ValueError("generation cost disagrees with retained usage and pricing")
@@ -2078,8 +2213,1292 @@ def _validate_aggregates(
     raise ValueError("aggregate mismatch")
 
 
-def _parse_result(text: str) -> ExperimentResult:
+def _validate_v5_embedding(
+    data: dict[str, Json],
+    rows: list[dict[str, Json]],
+    config: dict[str, Json],
+    treatment: RetrievalTreatment,
+    corpus_items: int,
+) -> None:
+    if not treatment.uses_dense:
+        for row in rows:
+            _missing_value(row["embedding"], "not_applicable")
+        for name in ("embedding", "embedding_preparation", "embedding_preparation_timings"):
+            _missing_value(data[name], "not_applicable")
+        return
+    identity = as_object(data["embedding"])
+    effective = as_object(config["embedding"])
+    kind = nonempty(identity["kind"])
+    if kind not in ("offline", "ollama", "openrouter", "perplexity") or effective["kind"] != kind:
+        raise ValueError("invalid embedding provider kind")
+    if effective.get("mode", "independent") != "independent":
+        raise ValueError("result/5 supports only mode='independent'")
+    remote = kind in ("openrouter", "perplexity")
+    required_identity = {
+        "kind",
+        "name",
+        "requested_model",
+        "settings",
+        "endpoint",
+        "fixture",
+        "execution_source",
+        "strategy",
+        "top_k",
+        "segmentation",
+        "scoring",
+        "document_prefix",
+        "query_prefix",
+        "resolved_model",
+        "digest",
+        "version",
+        "tokenizer",
+        "dimension",
+    }
+    if treatment.chunk_size is not None:
+        required_identity |= {"chunk_size", "chunk_overlap"}
+    if remote:
+        required_identity |= {
+            "embedding_mode",
+            "mode",
+            "role_contract",
+            "encoding_format",
+            "batch_unit",
+            "simulated",
+            "upstream_provider",
+            "requested_routing",
+        }
+        if canonical(validate_embedding_config(effective)) != canonical(effective):
+            raise ValueError("invalid effective remote embedding config")
+    fields(identity, required_identity)
+    options = as_object(effective[kind])
+    expected_settings = {k: v for k, v in effective.items() if k not in ("kind", kind)} | options
+    exec_source = as_string(identity["execution_source"])
+    injected_authorized = effective.get("authorize_injected_provider") is True
+    if kind == "offline":
+        if exec_source not in ("offline_fixture", "injected_provider") or (
+            exec_source == "injected_provider" and not injected_authorized
+        ):
+            raise ValueError("invalid offline embedding execution_source provenance")
+        fixture = exec_source == "offline_fixture"
+    elif kind == "ollama":
+        if exec_source not in ("endpoint", "injected_provider") or (
+            exec_source == "injected_provider" and not injected_authorized
+        ):
+            raise ValueError("invalid ollama embedding execution_source provenance")
+        fixture = False
+    else:
+        if exec_source not in ("endpoint", "simulated_transport", "injected_provider") or (
+            exec_source in ("simulated_transport", "injected_provider") and not injected_authorized
+        ):
+            raise ValueError("invalid remote embedding execution_source provenance")
+        fixture = False
+
+    expected_endpoint = (
+        PERPLEXITY_EMBEDDINGS_URL
+        if kind == "perplexity"
+        else (OPENROUTER_EMBEDDINGS_URL if kind == "openrouter" else options.get("base_url"))
+    )
+    if (
+        identity["name"] != kind
+        or identity["fixture"] is not fixture
+        or identity["settings"] != expected_settings
+        or identity["endpoint"] != expected_endpoint
+        or nonempty(identity["requested_model"]) != options["model"]
+        or identity["strategy"] != treatment.strategy_id
+        or identity["segmentation"] != treatment.segmentation
+        or _count(identity["top_k"]) != treatment.top_k
+        or (
+            treatment.chunk_size is not None
+            and _count(identity.get("chunk_size")) != treatment.chunk_size
+        )
+        or (
+            treatment.chunk_overlap is not None
+            and _count(identity.get("chunk_overlap")) != treatment.chunk_overlap
+        )
+        or identity["scoring"] != "cosine-f64-v1"
+        or any(
+            identity[prefix] != as_string(effective[prefix])
+            for prefix in ("document_prefix", "query_prefix")
+        )
+    ):
+        raise ValueError("inconsistent v5 embedding provenance")
+
+    simulated = exec_source == "simulated_transport"
+    illustrative = exec_source != "endpoint"
+    expected_token_source = "endpoint" if exec_source == "offline_fixture" else exec_source
+    cap: EmbeddingCapability | None = None
+    if remote:
+        cap = capability_for(kind, as_string(options["model"]))
+        if type(identity["simulated"]) is not bool or identity["simulated"] is not simulated:
+            raise ValueError("invalid simulated flag on remote embedding identity")
+        if (
+            identity["mode"] != "independent"
+            or identity["embedding_mode"] != "independent"
+            or identity["role_contract"] != cap.role_contract
+            or identity["encoding_format"] != cap.encoding_format
+            or identity["batch_unit"] != "passages"
+        ):
+            raise ValueError("inconsistent remote embedding provenance")
+        expected_routing = options.get("provider") if kind == "openrouter" else None
+        if expected_routing is not None:
+            validate_openrouter_routing(expected_routing)
+        if identity["requested_routing"] != expected_routing:
+            raise ValueError("inconsistent OpenRouter routing provenance")
+
+    resolved: dict[str, str | None] = {}
+    for key in ("resolved_model", "digest", "version", "tokenizer"):
+        value = identity[key]
+        if isinstance(value, dict):
+            _missing_value(value, "unavailable")
+            resolved[key] = None
+        else:
+            resolved[key] = as_string(value)
+    model = resolved["resolved_model"]
+    if model is None:
+        _missing_value(identity["dimension"], "unavailable")
+        if any(resolved[key] is not None for key in ("digest", "version", "tokenizer")):
+            raise ValueError("inconsistent unavailable model metadata")
+        if remote:
+            _missing_value(identity["upstream_provider"], "unavailable")
+    else:
+        dim = _count(identity["dimension"])
+        if not dim:
+            raise ValueError("invalid embedding dimension")
+        upstream_val: str | None = None
+        if remote:
+            if model != as_string(options["model"]):
+                raise ValueError("resolved remote embedding model mismatch")
+            expected_dim = options.get("dimensions")
+            if expected_dim is not None and dim != _count(expected_dim):
+                raise ValueError("resolved remote embedding dimension does not match configuration")
+            if cap is not None and cap.dimensions is not None and dim not in cap.dimensions:
+                raise ValueError("resolved remote embedding dimension is incompatible with model")
+            upstream = identity["upstream_provider"]
+            if isinstance(upstream, dict):
+                _missing_value(upstream, "unavailable")
+            else:
+                upstream_val = as_string(upstream)
+        ResolvedIdentity(
+            model,
+            resolved["digest"],
+            resolved["version"],
+            resolved["tokenizer"],
+            upstream_val,
+        )
+
+    raw_prices = config.get("embedding_pricing")
+    prices = as_object(raw_prices) if raw_prices is not None else None
+    prep = as_object(data["embedding_preparation"])
+    required_prep = {
+        "status",
+        "attempted",
+        "batches_attempted",
+        "batches_completed",
+        "items_attempted",
+        "items_completed",
+        "tokens",
+        "cost",
+        "corpus_vector_sha256",
+    }
+    if remote:
+        required_prep.add("provider_reported_cost")
+    fields(prep, required_prep, {"failure_category", "reason"})
+    times = as_object(data["embedding_preparation_timings"])
+    fields(times, {"segmentation_ms", "corpus_embedding_ms"})
+    for value in times.values():
+        _stage_time(value)
+    attempted = _count(prep["batches_attempted"])
+    complete = _count(prep["batches_completed"])
+    items = _count(prep["items_attempted"])
+    prep_completed_items = _count(prep["items_completed"])
+    if (
+        prep["attempted"] is not bool(attempted)
+        or complete > attempted
+        or prep_completed_items > items
+        or complete > prep_completed_items
+        or attempted > items
+        or (prep_completed_items > 0) != (model is not None)
+    ):
+        raise ValueError("inconsistent corpus embedding counts")
+    if prep["status"] == "completed":
+        _vector_hash(prep["corpus_vector_sha256"])
+        if (
+            not prep_completed_items
+            or prep_completed_items != corpus_items
+            or items != prep_completed_items
+            or complete != attempted
+        ):
+            raise ValueError("incomplete corpus index")
+    else:
+        _missing_value(prep["corpus_vector_sha256"], "unavailable")
+        nonempty(prep["reason"])
+        status = prep["status"]
+        if status not in ("failed", "skipped", "interrupted") or (
+            status == "failed" and as_string(prep["failure_category"]) not in EMBEDDING_CATEGORIES
+        ):
+            raise ValueError("invalid corpus stage status")
+    _validate_embedding_usage(
+        prep,
+        bool(attempted),
+        prices,
+        fixture,
+        expected_source=expected_token_source,
+        illustrative=illustrative,
+    )
+    if remote:
+        _validate_provider_reported_cost(prep["provider_reported_cost"], kind, attempted)
+    required_query = {
+        "attempted",
+        "completed",
+        "tokens",
+        "cost",
+        "identity_ref",
+        "query_vector_sha256",
+    }
+    if remote:
+        required_query.add("provider_reported_cost")
+    for row in rows:
+        query = as_object(row["embedding"])
+        fields(query, required_query)
+        if (
+            type(query["attempted"]) is not bool
+            or type(query["completed"]) is not bool
+            or (query["completed"] and not query["attempted"])
+            or (query["attempted"] and prep["status"] != "completed")
+            or query["identity_ref"] != "embedding"
+        ):
+            raise ValueError("invalid query state")
+        if query["completed"]:
+            _vector_hash(query["query_vector_sha256"])
+        else:
+            _missing_value(query["query_vector_sha256"], "unavailable")
+        for name in ("query_embedding_ms", "similarity_search_ms"):
+            _stage_time(_timing(row, name))
+        stage = row.get("failure_stage")
+        if stage in ("corpus_embedding", "query_embedding") and (
+            row["status"] != "failed"
+            or row["request_attempted"] is not False
+            or as_string(row["failure_category"]) not in EMBEDDING_CATEGORIES
+        ):
+            raise ValueError("invalid embedding failure")
+        _validate_embedding_usage(
+            query,
+            bool(query["attempted"]),
+            prices,
+            fixture,
+            expected_source=expected_token_source,
+            illustrative=illustrative,
+        )
+        if remote:
+            _validate_provider_reported_cost(
+                query["provider_reported_cost"], kind, 1 if query["attempted"] else 0
+            )
+
+
+def _validate_v5_manifest(
+    raw_manifest: Json, treatment: RetrievalTreatment
+) -> tuple[dict[str, dict[str, Json]], list[str]]:
+    entries = as_array(raw_manifest)
+    if len(entries) > MAX_V5_CHUNKS:
+        raise ValueError("retrieval_manifest exceeds MAX_V5_CHUNKS")
+    by_id: dict[str, dict[str, Json]] = {}
+    ordered_ids: list[str] = []
+    total_bytes = 0
+    is_window = treatment.segmentation == "whitespace-window-v1"
+    required = {
+        "chunk_id",
+        "document_id",
+        "position",
+        "char_start",
+        "char_end",
+        "sha256",
+        "char_length",
+        "utf8_bytes",
+    }
+    if is_window:
+        required.add("unit_count")
+    for raw_entry in entries:
+        entry = as_object(raw_entry)
+        fields(entry, required)
+        cid = nonempty(entry["chunk_id"])
+        doc_id = nonempty(entry["document_id"])
+        pos = _count(entry["position"])
+        start = _count(entry["char_start"])
+        end = _count(entry["char_end"])
+        char_len = _count(entry["char_length"])
+        utf8_len = _count(entry["utf8_bytes"])
+        _vector_hash(entry["sha256"])
+        if pos < 1 or end < start or char_len != end - start or cid in by_id:
+            raise ValueError("invalid retrieval_manifest entry")
+        if is_window:
+            _count(entry["unit_count"])
+            if not re.fullmatch(r"chunk-v1:[0-9a-f]{64}", cid):
+                raise ValueError("invalid window chunk_id format")
+        else:
+            _passage_id(cid, doc_id)
+            if pos != int(cid.rsplit("#", 1)[1]) or end == start:
+                raise ValueError("invalid paragraph chunk_id or span")
+        total_bytes += utf8_len
+        if total_bytes > 2_097_152:
+            raise ValueError("retrieval_manifest exceeds MAX_V5_CHUNK_BYTES")
+        by_id[cid] = entry
+        ordered_ids.append(cid)
+    return by_id, ordered_ids
+
+
+def _validate_v5_trace(
+    row: dict[str, Json],
+    treatment: RetrievalTreatment,
+    expected_treatment_fp: str,
+    manifest_by_id: dict[str, dict[str, Json]],
+    manifest_order: dict[str, int],
+    built: bool,
+    *,
+    prep_completed: bool,
+) -> None:
+    trace = as_object(row["trace"])
+    if "stages" not in trace:
+        if built or row["status"] in ("completed", "incompatible") or row["request_attempted"]:
+            raise ValueError("executed or built v5 observation requires retrieval trace")
+        origin = trace.get("origin")
+        if origin not in ("unavailable", "not_applicable"):
+            raise ValueError("invalid missing v5 trace")
+        _missing_value(trace, as_string(origin))
+        return
+    if not prep_completed:
+        raise ValueError("executed retrieval trace cannot follow failed or interrupted preparation")
+    required = {
+        "treatment_fingerprint",
+        "strategy_id",
+        "segmentation",
+        "candidate_depth",
+        "top_k",
+        "reranker",
+        "scoring",
+        "stages",
+    }
+    optional = {
+        "chunk_size",
+        "chunk_overlap",
+        "lexical_analyzer",
+        "fusion_constant",
+        "query_tokens",
+        "lexical_qualifying_count",
+        "lexical_candidates",
+        "dense_candidate_count",
+        "query_vector_sha256",
+        "dense_candidates",
+        "fusion_union",
+        "candidate_pool",
+        "reranked_pool",
+        "selected",
+        "context_redundancy",
+    }
+    fields(trace, required, optional)
+    if (
+        trace["treatment_fingerprint"] != expected_treatment_fp
+        or trace["strategy_id"] != treatment.strategy_id
+        or trace["segmentation"] != treatment.segmentation
+        or _count(trace["candidate_depth"]) != treatment.candidate_depth
+        or _count(trace["top_k"]) != treatment.top_k
+        or trace["reranker"] != treatment.reranker
+        or trace["scoring"] != treatment.scoring
+        or (
+            (trace.get("chunk_size") is not None or treatment.chunk_size is not None)
+            and (
+                trace.get("chunk_size") is None
+                or _count(trace["chunk_size"]) != treatment.chunk_size
+            )
+        )
+        or (
+            (trace.get("chunk_overlap") is not None or treatment.chunk_overlap is not None)
+            and (
+                trace.get("chunk_overlap") is None
+                or _count(trace["chunk_overlap"]) != treatment.chunk_overlap
+            )
+        )
+        or trace.get("lexical_analyzer") != treatment.lexical_analyzer
+        or (
+            (trace.get("fusion_constant") is not None or treatment.fusion_constant is not None)
+            and (
+                trace.get("fusion_constant") is None
+                or _count(trace["fusion_constant"]) != treatment.fusion_constant
+            )
+        )
+    ):
+        raise ValueError("inconsistent v5 trace treatment metadata")
+
+    stages = as_object(trace["stages"])
+    expected_applicable = {
+        "lexical_search": treatment.uses_lexical,
+        "dense_query_embedding": treatment.uses_dense,
+        "dense_search": treatment.uses_dense,
+        "fusion": treatment.strategy_id == "fusion_rag",
+        "rerank": True,
+        "assembly": True,
+    }
+    fields(stages, set(expected_applicable))
+    for s_name, should_apply in expected_applicable.items():
+        so = as_object(stages[s_name])
+        fields(so, {"applicable", "attempted", "completed"}, {"elapsed_ms"})
+        if (
+            type(so["applicable"]) is not bool
+            or so["applicable"] is not should_apply
+            or type(so["attempted"]) is not bool
+            or type(so["completed"]) is not bool
+            or (so["completed"] and not so["attempted"])
+            or (not so["applicable"] and so["attempted"])
+        ):
+            raise ValueError("invalid stage flags in v5 trace")
+        if "elapsed_ms" in so:
+            if not so["attempted"] or as_number(so["elapsed_ms"]) < 0:
+                raise ValueError("invalid stage elapsed_ms in v5 trace")
+
+    lex_done = as_object(stages["lexical_search"])["completed"] is True
+    emb_att = as_object(stages["dense_query_embedding"])["attempted"] is True
+    emb_done = as_object(stages["dense_query_embedding"])["completed"] is True
+    dense_att = as_object(stages["dense_search"])["attempted"] is True
+    dense_done = as_object(stages["dense_search"])["completed"] is True
+    fus_att = as_object(stages["fusion"])["attempted"] is True
+    fus_done = as_object(stages["fusion"])["completed"] is True
+    rerank_att = as_object(stages["rerank"])["attempted"] is True
+    rerank_done = as_object(stages["rerank"])["completed"] is True
+    asm_att = as_object(stages["assembly"])["attempted"] is True
+    asm_done = as_object(stages["assembly"])["completed"] is True
+
+    # Enforce strict prerequisite stage transitions.
+    if treatment.uses_dense:
+        q_emb = as_object(row["embedding"])
+        if emb_att != (q_emb["attempted"] is True) or emb_done != (q_emb["completed"] is True):
+            raise ValueError("trace dense_query_embedding disagrees with observation embedding")
+        if (dense_att or dense_done) and not emb_done:
+            raise ValueError("dense_search cannot run without completed dense_query_embedding")
+    if (fus_att or fus_done) and (not lex_done or not dense_done):
+        raise ValueError("fusion requires completed lexical_search and dense_search")
+    pool_ready = (
+        fus_done
+        if treatment.strategy_id == "fusion_rag"
+        else (lex_done if treatment.strategy_id == "lexical_rag" else dense_done)
+    )
+    if (rerank_att or rerank_done) and not pool_ready:
+        raise ValueError("rerank requires completed upstream candidate pool")
+    if (asm_att or asm_done) and not rerank_done:
+        raise ValueError("assembly requires completed rerank")
+    if row["status"] in ("completed", "incompatible") or row["request_attempted"] is True:
+        all_applicable_done = all(
+            (not should_apply) or (as_object(stages[s_name])["completed"] is True)
+            for s_name, should_apply in expected_applicable.items()
+        )
+        if not all_applicable_done or not built:
+            raise ValueError(
+                "completed/incompatible observation requires all retrieval stages done"
+            )
+    if built != asm_done:
+        raise ValueError("built context state disagrees with assembly stage")
+    if not asm_done:
+        delivered = as_object(row["delivered_context"])
+        if delivered["segments"] != [] or "text" in delivered:
+            raise ValueError("unbuilt assembly cannot contain delivered context")
+        for abs_key in ("selected", "context_redundancy"):
+            if abs_key in trace:
+                raise ValueError(f"incomplete assembly cannot report {abs_key}")
+    for key_set, stage_done in (
+        (("query_tokens", "lexical_qualifying_count", "lexical_candidates"), lex_done),
+        (("dense_candidate_count", "dense_candidates"), dense_done),
+        (("fusion_union",), fus_done),
+        (("candidate_pool",), pool_ready),
+        (("reranked_pool",), rerank_done),
+    ):
+        if stage_done:
+            if not all(k in trace for k in key_set):
+                raise ValueError("completed stage missing trace output fields")
+        elif any(k in trace for k in key_set):
+            raise ValueError("incomplete stage contains trace output fields")
+    if not emb_done and "query_vector_sha256" in trace:
+        raise ValueError("incomplete query embedding cannot carry query_vector_sha256")
+
+    lex_ids: list[str] = []
+    if lex_done:
+        if not treatment.uses_lexical:
+            raise ValueError("lexical stage completed for dense_rag")
+        qual_count = _count(trace["lexical_qualifying_count"])
+        for tok in as_array(trace["query_tokens"]):
+            as_string(tok)
+        lex_cands = [as_object(c) for c in as_array(trace["lexical_candidates"])]
+        if (
+            len(lex_cands) > min(treatment.candidate_depth, qual_count)
+            or len(lex_cands) > MAX_V5_CANDIDATES
+        ):
+            raise ValueError("lexical_candidates exceeds candidate_depth")
+        prev_score = float("inf")
+        for idx, item in enumerate(lex_cands, 1):
+            fields(item, {"chunk_id", "score", "rank"})
+            cid = nonempty(item["chunk_id"])
+            score = as_number(item["score"])
+            if (
+                cid not in manifest_by_id
+                or _count(item["rank"]) != idx
+                or not 0 < score <= prev_score
+            ):
+                raise ValueError("invalid lexical candidate entry")
+            prev_score = score
+            lex_ids.append(cid)
+        if len(set(lex_ids)) != len(lex_ids):
+            raise ValueError("duplicate chunk_id in lexical_candidates")
+        if qual_count >= treatment.candidate_depth and len(lex_ids) != treatment.candidate_depth:
+            raise ValueError("lexical_candidates shorter than candidate_depth")
+        if qual_count < treatment.candidate_depth and len(lex_ids) != qual_count:
+            raise ValueError("lexical_candidates length mismatch")
+
+    dense_ids: list[str] = []
+    if dense_done:
+        if not treatment.uses_dense:
+            raise ValueError("dense stage completed for lexical_rag")
+        _vector_hash(trace["query_vector_sha256"])
+        q_emb = as_object(row["embedding"])
+        if (
+            q_emb["completed"] is not True
+            or q_emb["query_vector_sha256"] != trace["query_vector_sha256"]
+        ):
+            raise ValueError("query vector mismatch in v5 trace")
+        cand_count = _count(trace["dense_candidate_count"])
+        if cand_count != len(manifest_by_id):
+            raise ValueError("dense_candidate_count does not match manifest length")
+        dense_cands = [as_object(c) for c in as_array(trace["dense_candidates"])]
+        if (
+            len(dense_cands) != min(treatment.candidate_depth, cand_count)
+            or len(dense_cands) > MAX_V5_CANDIDATES
+        ):
+            raise ValueError("dense_candidates length mismatch")
+        prev_score = 1.0
+        for idx, item in enumerate(dense_cands, 1):
+            fields(item, {"chunk_id", "score", "rank"})
+            cid = nonempty(item["chunk_id"])
+            score = as_number(item["score"])
+            if (
+                cid not in manifest_by_id
+                or _count(item["rank"]) != idx
+                or not -1.0 <= score <= prev_score
+            ):
+                raise ValueError("invalid dense candidate entry")
+            prev_score = score
+            dense_ids.append(cid)
+        if len(set(dense_ids)) != len(dense_ids):
+            raise ValueError("duplicate chunk_id in dense_candidates")
+
+    pool_ids: list[str] = []
+    if fus_done:
+        if treatment.strategy_id != "fusion_rag" or not lex_done or not dense_done:
+            raise ValueError("fusion stage invalid")
+        fusion_union = [as_object(u) for u in as_array(trace["fusion_union"])]
+        if len(fusion_union) > MAX_V5_FUSION_UNION:
+            raise ValueError("fusion_union exceeds MAX_V5_FUSION_UNION")
+        lex_rank_map = {cid: idx for idx, cid in enumerate(lex_ids, 1)}
+        dense_rank_map = {cid: idx for idx, cid in enumerate(dense_ids, 1)}
+        expected_union_ids = set(lex_ids) | set(dense_ids)
+        if len(fusion_union) != len(expected_union_ids):
+            raise ValueError("fusion_union length mismatch")
+        seen_union: list[str] = []
+        prev_rrf: tuple[Fraction, int] | None = None
+        for idx, item in enumerate(fusion_union, 1):
+            fields(item, {"chunk_id", "rank", "score", "lexical_rank", "dense_rank"})
+            cid = nonempty(item["chunk_id"])
+            if cid not in expected_union_ids or _count(item["rank"]) != idx:
+                raise ValueError("invalid fusion_union entry")
+            lr = item["lexical_rank"]
+            dr = item["dense_rank"]
+            if lr is not None and type(lr) is not int:
+                raise ValueError("fusion_union.lexical_rank must be int or None")
+            if dr is not None and type(dr) is not int:
+                raise ValueError("fusion_union.dense_rank must be int or None")
+            if lr != lex_rank_map.get(cid) or dr != dense_rank_map.get(cid):
+                raise ValueError("invalid fusion component ranks")
+            score = as_number(item["score"])
+            exact = (Fraction(1, RRF_K + lr) if type(lr) is int else Fraction(0)) + (
+                Fraction(1, RRF_K + dr) if type(dr) is int else Fraction(0)
+            )
+            if score != float(exact):
+                raise ValueError("fusion score mismatch")
+            if prev_rrf is not None:
+                prev_exact, prev_order = prev_rrf
+                if (exact > prev_exact) or (
+                    exact == prev_exact and manifest_order[cid] <= prev_order
+                ):
+                    raise ValueError("invalid fusion_union sort order")
+            prev_rrf = (exact, manifest_order[cid])
+            seen_union.append(cid)
+        pool_entries = [as_object(p) for p in as_array(trace["candidate_pool"])]
+        expected_pool = seen_union[: treatment.candidate_depth]
+        if [as_string(p["chunk_id"]) for p in pool_entries] != expected_pool:
+            raise ValueError("candidate_pool disagrees with fusion_union")
+        for idx, pe in enumerate(pool_entries, 1):
+            fields(pe, {"chunk_id", "rank"})
+            if _count(pe["rank"]) != idx:
+                raise ValueError("invalid candidate_pool rank")
+        pool_ids = expected_pool
+    elif "candidate_pool" in trace:
+        pool_entries = [as_object(p) for p in as_array(trace["candidate_pool"])]
+        expected_pool = lex_ids if treatment.strategy_id == "lexical_rag" else dense_ids
+        if [as_string(p["chunk_id"]) for p in pool_entries] != expected_pool:
+            raise ValueError("candidate_pool disagrees with single ranker")
+        for idx, pe in enumerate(pool_entries, 1):
+            fields(pe, {"chunk_id", "rank"})
+            if _count(pe["rank"]) != idx:
+                raise ValueError("invalid candidate_pool rank")
+        pool_ids = expected_pool
+
+    reranked_ids: list[str] = []
+    if rerank_done:
+        reranked = [as_object(r) for r in as_array(trace["reranked_pool"])]
+        if len(reranked) != len(pool_ids):
+            raise ValueError("reranked_pool length disagrees with candidate_pool")
+        pool_pos = {cid: idx for idx, cid in enumerate(pool_ids, 1)}
+        prev_key: tuple[int, int] | None = None
+        for idx, item in enumerate(reranked, 1):
+            req_r = {"chunk_id", "original_rank", "final_rank", "score"}
+            opt_r = {"match_count", "query_token_count"} if treatment.reranker != "none" else set()
+            fields(item, req_r, opt_r)
+            cid = nonempty(item["chunk_id"])
+            orig = _count(item["original_rank"])
+            final = _count(item["final_rank"])
+            score = as_number(item["score"])
+            if cid not in pool_pos or orig != pool_pos[cid] or final != idx:
+                raise ValueError("invalid reranked_pool entry")
+            if treatment.reranker == "none":
+                if orig != final or score != 0.0:
+                    raise ValueError("reranker='none' altered rank or score")
+            else:
+                mc = _count(item["match_count"])
+                qc = _count(item["query_token_count"])
+                expected_score = mc / qc if qc > 0 else 0.0
+                if score != expected_score:
+                    raise ValueError("reranker score mismatch")
+                if prev_key is not None and (-mc, orig) <= prev_key:
+                    raise ValueError("invalid reranked_pool sort order")
+                prev_key = (-mc, orig)
+            reranked_ids.append(cid)
+        if len(set(reranked_ids)) != len(reranked_ids):
+            raise ValueError("duplicate chunk_id in reranked_pool")
+
+    if asm_done:
+        selected = [nonempty(s) for s in as_array(trace["selected"])]
+        if len(selected) > MAX_V5_SELECTED or selected != reranked_ids[: treatment.top_k]:
+            raise ValueError("selected chunks disagree with reranked_pool[:top_k]")
+        redundancy = as_object(trace["context_redundancy"])
+        fields(
+            redundancy,
+            {
+                "selected_chars",
+                "unique_selected_chars",
+                "redundant_selected_chars",
+                "selected_utf8_bytes",
+                "unique_selected_utf8_bytes",
+                "redundant_selected_utf8_bytes",
+            },
+        )
+        sel_c = _count(redundancy["selected_chars"])
+        uniq_c = _count(redundancy["unique_selected_chars"])
+        red_c = _count(redundancy["redundant_selected_chars"])
+        sel_b = _count(redundancy["selected_utf8_bytes"])
+        uniq_b = _count(redundancy["unique_selected_utf8_bytes"])
+        red_b = _count(redundancy["redundant_selected_utf8_bytes"])
+        if sel_c < uniq_c or red_c != sel_c - uniq_c or sel_b < uniq_b or red_b != sel_b - uniq_b:
+            raise ValueError("inconsistent context_redundancy counts")
+        if sel_c != sum(_count(manifest_by_id[cid]["char_length"]) for cid in selected):
+            raise ValueError("selected_chars disagrees with manifest")
+        if sel_b != sum(_count(manifest_by_id[cid]["utf8_bytes"]) for cid in selected):
+            raise ValueError("selected_utf8_bytes disagrees with manifest")
+        refs = as_array(as_object(row["delivered_context"])["segments"])
+        if len(refs) != len(selected):
+            raise ValueError("delivered_context.segments count disagrees with selected")
+        id_key = "passage_id" if treatment.is_canonical_paragraphs else "chunk_id"
+        for cid, raw_ref in zip(selected, refs, strict=True):
+            ref = as_object(raw_ref)
+            fields(ref, {"document_id", "char_start", "char_end", "sha256", id_key})
+            m = manifest_by_id[cid]
+            if (
+                ref[id_key] != cid
+                or ref["document_id"] != m["document_id"]
+                or _count(ref["char_start"]) != _count(m["char_start"])
+                or _count(ref["char_end"]) != _count(m["char_end"])
+                or ref["sha256"] != m["sha256"]
+            ):
+                raise ValueError("delivered segment disagrees with retrieval_manifest")
+
+
+def _validate_v5(data: dict[str, Json]) -> None:
+    _validate_strict_tree(
+        data,
+        "result",
+        max_depth=MAX_REPORTING_DEPTH,
+        max_array_len=None,
+        error_cls=ResultError,
+    )
+    if len((canonical(data) + "\n").encode("utf-8")) > MAX_V5_ARTIFACT_BYTES:
+        raise ValueError("result/5 exceeds MAX_V5_ARTIFACT_BYTES")
+    required = {
+        "schema",
+        "run",
+        "experiment",
+        "dataset",
+        "provider",
+        "generation_execution_source",
+        "retention",
+        "strategy_preparation_ms",
+        "embedding",
+        "embedding_preparation",
+        "embedding_preparation_timings",
+        "retrieval_treatment",
+        "retrieval_manifest",
+        "retrieval_preparation",
+        "observations",
+        "evaluation",
+        "aggregates",
+        "limitations",
+        "deterministic_content_sha256",
+    }
+    fields(data, required)
+    for section in (
+        "run",
+        "experiment",
+        "dataset",
+        "provider",
+        "retention",
+        "strategy_preparation_ms",
+        "retrieval_treatment",
+        "retrieval_preparation",
+        "aggregates",
+    ):
+        as_object(data[section])
+    for limitation in as_array(data["limitations"]):
+        as_string(limitation)
+
+    run = as_object(data["run"])
+    run_fields = (
+        "run_id",
+        "status",
+        "started_at",
+        "finished_at",
+        "contextra_version",
+        "python_version",
+        "platform",
+    )
+    fields(run, set(run_fields))
+    for key in run_fields:
+        as_string(run[key])
+    UUID(as_string(run["run_id"]))
+
+    experiment = as_object(data["experiment"])
+    fields(
+        experiment,
+        {
+            "effective_config",
+            "config_fingerprint",
+            "experiment_fingerprint",
+            "methods",
+            "strategy_descriptions",
+            "strategy_differences",
+        },
+    )
+    config = as_object(experiment["effective_config"])
+    dataset_source = as_object(config["dataset"])
+    dataset_path = Path(".") if dataset_source == {"source": "external_directory"} else None
+    normalized = ExperimentConfig(canonical(config), dataset_path).validated()
+    if normalized.schema_version != 2 or normalized.effective_config() != config:
+        raise ValueError("noncanonical schema-2 configuration in result/5")
+    treatment = normalized.retrieval_treatment
+    assert treatment is not None
+    if fingerprint(config) != experiment["config_fingerprint"]:
+        raise ValueError("configuration identity mismatch")
+
+    dataset = as_object(data["dataset"])
+    fields(
+        dataset,
+        {
+            "dataset_id",
+            "version",
+            "fingerprint",
+            "license",
+            "language",
+            "document_count",
+            "document_order_sha256",
+            "question_ids",
+        },
+    )
+    for key in ("dataset_id", "version", "license", "language"):
+        as_string(dataset[key])
+    _vector_hash(dataset["fingerprint"])
+    _vector_hash(dataset["document_order_sha256"])
+    doc_count = _count(dataset["document_count"])
+    if not 1 <= doc_count <= MAX_V5_DOCUMENTS:
+        raise ValueError("dataset.document_count outside v5 bounds")
+    question_ids = [as_string(q) for q in as_array(dataset["question_ids"])]
+    if (
+        not 1 <= len(question_ids) <= MAX_V5_QUESTIONS
+        or any(not q.strip() for q in question_ids)
+        or len(set(question_ids)) != len(question_ids)
+    ):
+        raise ValueError("invalid v5 question_ids")
+
+    methods = as_object(experiment["methods"])
+    expected_methods: dict[str, Json] = {
+        "segmentation": treatment.segmentation,
+        "retrieval": treatment.scoring,
+        "reranker": treatment.reranker,
+        "assembly": TREATMENT_ASSEMBLY_METHOD,
+        "token_estimator": ESTIMATOR,
+        "normalization": "norm-v1",
+        "abstention": "sentinel-exact-v1",
+        "evaluation": "eval-v1",
+    }
+    if treatment.lexical_analyzer is not None:
+        expected_methods["tokenizer"] = treatment.lexical_analyzer
+    if "evidence_coverage" in methods:
+        expected_methods["evidence_coverage"] = "doc-passage-v1"
+    if methods != expected_methods:
+        raise ValueError("invalid result/5 methods")
+
+    provider = ExperimentConfig(canonical(config)).provider_identity
+    if canonical(provider.to_dict()) != canonical(data["provider"]):
+        raise ValueError("inconsistent provider identity")
+    gen_exec_source = as_string(data["generation_execution_source"])
+    config_provider = as_object(config["provider"])
+    provider_injected = config_provider.get("authorize_injected_provider") is True
+    if provider.kind == "offline":
+        if gen_exec_source not in ("offline_fixture", "injected_provider") or (
+            gen_exec_source == "injected_provider" and not provider_injected
+        ):
+            raise ValueError("invalid generation_execution_source for offline provider")
+    else:
+        if gen_exec_source not in ("endpoint", "injected_provider", "simulated_transport") or (
+            gen_exec_source in ("injected_provider", "simulated_transport")
+            and not provider_injected
+        ):
+            raise ValueError("invalid generation_execution_source for endpoint provider")
+    illustrative_generation = gen_exec_source != "endpoint"
+
+    strat_prep = as_object(data["strategy_preparation_ms"])
+    fields(strat_prep, {treatment.strategy_id})
+    _v3_duration(strat_prep[treatment.strategy_id])
+
+    rt = as_object(data["retrieval_treatment"])
+    emb_id = normalized.embedding_identity.to_dict() if treatment.uses_dense else None
+    expected_rt = treatment.to_payload(emb_id) | {
+        "treatment_fingerprint": treatment.treatment_fingerprint(emb_id),
+    }
+    _vector_hash(rt.get("retrieval_index_sha256"))
+    rt_without_idx = {k: v for k, v in rt.items() if k != "retrieval_index_sha256"}
+    for int_key in ("candidate_depth", "top_k", "chunk_size", "chunk_overlap", "fusion_constant"):
+        if int_key in rt_without_idx and rt_without_idx[int_key] is not None:
+            _count(rt_without_idx[int_key])
+    if canonical(rt_without_idx) != canonical(expected_rt):
+        raise ValueError("inconsistent retrieval_treatment")
+    expected_tfp = as_string(expected_rt["treatment_fingerprint"])
+
+    identity_payload: dict[str, Json] = {
+        "dataset_fingerprint": dataset["fingerprint"],
+        "config_fingerprint": experiment["config_fingerprint"],
+        "contextra_version": run["contextra_version"],
+        "methods": methods,
+        "provider": data["provider"],
+        "retrieval_treatment": rt,
+    }
+    if treatment.uses_dense and as_object(data["embedding"]).get("kind") is not None:
+        identity_payload["embedding"] = data["embedding"]
+    if experiment["experiment_fingerprint"] != fingerprint(identity_payload):
+        raise ValueError("experiment identity mismatch")
+    for diff in as_array(experiment["strategy_differences"]):
+        as_string(diff)
+
+    retention = as_object(data["retention"])
+    fields(
+        retention,
+        {
+            "credentials",
+            "delivered_context",
+            "generated_answers",
+            "evaluator_reference_data",
+            "embedding_vectors",
+        },
+    )
+    if (
+        retention["credentials"] is not False
+        or retention["embedding_vectors"] is not False
+        or retention["generated_answers"] is not True
+        or retention["evaluator_reference_data"] is not True
+        or retention["delivered_context"] not in ("references_only", "full_text")
+    ):
+        raise ValueError("invalid v5 retention policy")
+    retain_text = retention["delivered_context"] == "full_text"
+
+    manifest_by_id, ordered_manifest_ids = _validate_v5_manifest(
+        data["retrieval_manifest"], treatment
+    )
+    manifest_order = {cid: idx for idx, cid in enumerate(ordered_manifest_ids)}
+
+    ret_prep = as_object(data["retrieval_preparation"])
+    fields(
+        ret_prep,
+        {
+            "status",
+            "chunk_count",
+            "total_chunk_chars",
+            "unique_chunk_chars",
+            "redundant_chunk_chars",
+            "total_chunk_utf8_bytes",
+            "unique_chunk_utf8_bytes",
+            "redundant_chunk_utf8_bytes",
+            "segmentation_ms",
+            "lexical_setup_ms",
+            "corpus_embedding_ms",
+        },
+        {"failure_category", "reason"},
+    )
+    if ret_prep["status"] not in ("completed", "failed", "interrupted"):
+        raise ValueError("invalid retrieval_preparation status")
+    if _count(ret_prep["chunk_count"]) != len(ordered_manifest_ids):
+        raise ValueError("retrieval_preparation.chunk_count disagrees with retrieval_manifest")
+    tc = _count(ret_prep["total_chunk_chars"])
+    uc = _count(ret_prep["unique_chunk_chars"])
+    rc = _count(ret_prep["redundant_chunk_chars"])
+    tb = _count(ret_prep["total_chunk_utf8_bytes"])
+    ub = _count(ret_prep["unique_chunk_utf8_bytes"])
+    rb = _count(ret_prep["redundant_chunk_utf8_bytes"])
+    if tc < uc or rc != tc - uc or tb < ub or rb != tb - ub:
+        raise ValueError("inconsistent retrieval_preparation chunk byte/char counts")
+    if ordered_manifest_ids:
+        if tc != sum(_count(m["char_length"]) for m in manifest_by_id.values()):
+            raise ValueError("total_chunk_chars disagrees with manifest")
+        if tb != sum(_count(m["utf8_bytes"]) for m in manifest_by_id.values()):
+            raise ValueError("total_chunk_utf8_bytes disagrees with manifest")
+    _v3_duration(ret_prep["segmentation_ms"])
+    _v3_duration(ret_prep["lexical_setup_ms"])
+    _v3_duration(ret_prep["corpus_embedding_ms"])
+    if not treatment.uses_lexical:
+        _missing_value(ret_prep["lexical_setup_ms"], "not_applicable")
+    if not treatment.uses_dense:
+        _missing_value(ret_prep["corpus_embedding_ms"], "not_applicable")
+
+    prep_completed = ret_prep["status"] == "completed"
+    if prep_completed:
+        if "failure_category" in ret_prep or "reason" in ret_prep:
+            raise ValueError("completed retrieval_preparation cannot carry failure/reason fields")
+        if not ordered_manifest_ids:
+            raise ValueError("completed retrieval_preparation requires non-empty manifest")
+        if as_object(ret_prep["segmentation_ms"]).get("origin") != "measured":
+            raise ValueError("completed retrieval_preparation requires measured segmentation_ms")
+        if treatment.uses_lexical and (
+            as_object(ret_prep["lexical_setup_ms"]).get("origin") != "measured"
+        ):
+            raise ValueError("completed retrieval_preparation requires measured lexical_setup_ms")
+        if treatment.uses_dense:
+            emb_prep_obj = as_object(data["embedding_preparation"])
+            if emb_prep_obj.get("status") != "completed":
+                raise ValueError(
+                    "completed retrieval_preparation requires completed embedding prep"
+                )
+            if canonical(ret_prep["corpus_embedding_ms"]) != canonical(
+                as_object(data["embedding_preparation_timings"])["corpus_embedding_ms"]
+            ):
+                raise ValueError("corpus_embedding_ms disagrees with embedding_preparation_timings")
+    elif ret_prep["status"] == "failed":
+        nonempty(ret_prep["reason"])
+        fc = as_string(ret_prep["failure_category"])
+        if treatment.uses_dense:
+            if fc not in EMBEDDING_CATEGORIES:
+                raise ValueError("invalid retrieval_preparation failure_category")
+            emb_prep_obj = as_object(data["embedding_preparation"])
+            if emb_prep_obj.get("status") != "failed" or emb_prep_obj.get("failure_category") != fc:
+                raise ValueError(
+                    "failed retrieval_preparation disagrees with embedding_preparation"
+                )
+    else:
+        if "failure_category" in ret_prep:
+            raise ValueError("interrupted retrieval_preparation cannot set failure_category")
+        nonempty(ret_prep["reason"])
+
+    rows = [as_object(v) for v in as_array(data["observations"])]
+    evaluations = [as_object(v) for v in as_array(data["evaluation"])]
+    if (
+        not rows
+        or len({_pair(o) for o in rows}) != len(rows)
+        or {_pair(o) for o in rows} != {_pair(e) for e in evaluations}
+        or len(evaluations) != len(rows)
+        or {_pair(o) for o in rows} != {(q, treatment.strategy_id) for q in question_ids}
+    ):
+        raise ValueError("invalid v5 observation/evaluation identities")
+
+    window = _count(as_object(config["budget"])["context_window_tokens"])
+    output = _count(as_object(config["generation"])["max_output_tokens"])
+    raw_prices = config.get("pricing")
+    prices = as_object(raw_prices) if raw_prices is not None else None
+    passage_evidence = methods.get("evidence_coverage") == "doc-passage-v1"
+    obs_required = {
+        "question_id",
+        "strategy_id",
+        "status",
+        "request_attempted",
+        "delivered_context",
+        "trace",
+        "timings",
+        "budget_check",
+        "tokens",
+        "cost",
+        "embedding",
+    }
+    obs_optional = {"answer", "reason", "failure_category", "failure_stage", "resolved_model"}
+    eval_required = {
+        "question_id",
+        "strategy_id",
+        "outcome",
+        "reference",
+        "evidence",
+    }
+    eval_optional = {"abstained", "answer_score", "reason"}
+    if passage_evidence:
+        eval_required |= {"document_coverage", "passage_coverage"}
+
+    for row, evaluation in zip(rows, evaluations, strict=True):
+        fields(row, obs_required, obs_optional)
+        fields(evaluation, eval_required, eval_optional)
+        row_status = as_string(row["status"])
+        if row_status not in STATUSES or type(row["request_attempted"]) is not bool:
+            raise ValueError("invalid v5 observation status or attempt flag")
+        if row_status == "completed":
+            if "reason" in row or "failure_category" in row or "failure_stage" in row:
+                raise ValueError("completed v5 observation cannot carry failure/reason fields")
+            if "answer" not in row or row["request_attempted"] is not True or not prep_completed:
+                raise ValueError("completed v5 observation missing answer or attempt")
+        else:
+            nonempty(row["reason"])
+            if row_status == "failed":
+                f_cat = as_string(row["failure_category"])
+                f_stage = as_string(row["failure_stage"])
+                if f_cat not in (
+                    set(PROVIDER_CATEGORIES) | EMBEDDING_CATEGORIES
+                ) or f_stage not in ("corpus_embedding", "query_embedding", "generation"):
+                    raise ValueError("invalid v5 failure_category or failure_stage")
+                if f_stage == "corpus_embedding" and (
+                    prep_completed or row["request_attempted"] is not False
+                ):
+                    raise ValueError("invalid corpus_embedding failure observation")
+                if f_stage == "query_embedding" and (
+                    not treatment.uses_dense or row["request_attempted"] is not False
+                ):
+                    raise ValueError("invalid query_embedding failure observation")
+                if f_stage == "generation" and (
+                    row["request_attempted"] is not True or not prep_completed
+                ):
+                    raise ValueError("invalid generation failure observation")
+            else:
+                if "failure_category" in row or "failure_stage" in row:
+                    raise ValueError("non-failed v5 observation cannot carry failure fields")
+                if row_status == "incompatible":
+                    if (
+                        "answer" in row
+                        or row["request_attempted"] is not False
+                        or not prep_completed
+                    ):
+                        raise ValueError("invalid incompatible v5 observation")
+                elif row_status == "skipped" and row["request_attempted"] is not False:
+                    raise ValueError("skipped v5 observation cannot attempt generation")
+        if "answer" in row:
+            as_string(row["answer"])
+        if "resolved_model" in row:
+            if row["request_attempted"] is not True:
+                raise ValueError("resolved_model requires attempted generation")
+            nonempty(row["resolved_model"])
+        times = as_object(row["timings"])
+        for component in ("end_to_end_ms", "retrieval_ms", "generation_ms"):
+            _v3_duration(times[component])
+        if row["request_attempted"] is False and (
+            as_object(times["generation_ms"]).get("origin") != "not_applicable"
+        ):
+            raise ValueError("unattempted generation cannot measure generation_ms")
+        if treatment.uses_dense:
+            fields(
+                times,
+                {
+                    "end_to_end_ms",
+                    "retrieval_ms",
+                    "generation_ms",
+                    "query_embedding_ms",
+                    "similarity_search_ms",
+                },
+            )
+        else:
+            fields(times, {"end_to_end_ms", "retrieval_ms", "generation_ms"})
+        budget = _v3_budget(row, window, output)
+        delivered = as_object(row["delivered_context"])
+        fields(delivered, {"segments"}, {"text"} if retain_text else set())
+        refs = [as_object(s) for s in as_array(delivered["segments"])]
+        text = as_string(delivered["text"]) if "text" in delivered else None
+        trace = as_object(row["trace"])
+        built = "compatible" in budget or (
+            isinstance(trace.get("stages"), dict)
+            and as_object(as_object(trace["stages"])["assembly"]).get("completed") is True
+        )
+        if row_status == "failed" and row.get("failure_stage") == "generation" and not built:
+            raise ValueError("generation failure requires built context")
+        _validate_v5_trace(
+            row,
+            treatment,
+            expected_tfp,
+            manifest_by_id,
+            manifest_order,
+            built,
+            prep_completed=prep_completed,
+        )
+        if built and retain_text and text is None:
+            raise ValueError("missing retained context text")
+        _v3_usage(
+            row,
+            budget,
+            text,
+            built,
+            prices,
+            provider.kind == "offline",
+            uses_dense=treatment.uses_dense,
+            token_source_override=gen_exec_source,
+            illustrative_cost_override=illustrative_generation,
+        )
+        _v3_evaluation(row, evaluation, refs, None)
+
+    references, intervals = _coverage_references(rows) if passage_evidence else ({}, {})
+    rows_by_pair = {_pair(row): row for row in rows}
+    for evaluation in evaluations:
+        row = rows_by_pair[_pair(evaluation)]
+        _validate_passage_coverage(
+            evaluation,
+            row,
+            passage_evidence,
+            references.get(_pair(row), {}),
+            intervals,
+            None,
+        )
+    _validate_v5_embedding(data, rows, config, treatment, len(ordered_manifest_ids))
+    statuses = {as_string(o["status"]) for o in rows}
+    expected_status = (
+        "interrupted"
+        if "interrupted" in statuses
+        else "complete"
+        if statuses == {"completed"}
+        else "partial"
+    )
+    if run["status"] != expected_status:
+        raise ValueError("run status mismatch")
+    if deterministic_fingerprint(data) != data["deterministic_content_sha256"]:
+        raise ValueError("deterministic fingerprint mismatch")
+    emb_identity = as_object(data["embedding"])
+    emb_fixture = emb_identity.get("fixture") is True
+    emb_illustrative = treatment.uses_dense and emb_identity.get("execution_source") != "endpoint"
+    raw_emb_prices = config.get("embedding_pricing")
+    summary = aggregate_v2(
+        rows,
+        evaluations,
+        as_object(data["embedding_preparation"]),
+        as_object(raw_emb_prices) if raw_emb_prices is not None else None,
+        emb_fixture,
+        illustrative_cost=emb_illustrative,
+        dense_strategies=("dense_rag", "fusion_rag"),
+    )
+    if canonical(summary) != canonical(data["aggregates"]):
+        raise ValueError("v5 aggregate mismatch")
+
+
+_LEGACY_SCHEMA_MARKERS = (
+    b'"contextra.result/1"',
+    b'"contextra.result/2"',
+    b'"contextra.result/3"',
+    b'"contextra.result/4"',
+)
+
+
+def _safe_read_result_bytes(
+    path: str | Path,
+    stage: str,
+    error_cls: type[ContextraError],
+    *,
+    missing_as_file_not_found: bool = False,
+    use_path_read_bytes: bool = False,
+) -> bytes:
+    source = Path(path)
+    if not source.name or source.name == ".." or ".." in source.parts:
+        raise error_cls(f"{stage}: invalid or unsafe result path")
+    with _open_directory(source.parent, stage, error_cls) as dir_fd:
+        open_flags = os.O_RDONLY | os.O_NONBLOCK | getattr(os, "O_NOFOLLOW", 0)
+        try:
+            fd = os.open(source.name, open_flags, dir_fd=dir_fd)
+        except FileNotFoundError:
+            if missing_as_file_not_found:
+                raise
+            raise error_cls(f"{stage}: cannot safely open result input") from None
+        except OSError:
+            raise error_cls(f"{stage}: cannot safely open result input") from None
+        try:
+            info = os.fstat(fd)
+            if not stat.S_ISREG(info.st_mode):
+                raise error_cls(f"{stage}: result input is not a regular file")
+            if info.st_size > MAX_SOURCE_BYTES:
+                raise error_cls(f"{stage}: input exceeds byte limit")
+            if info.st_size > MAX_V5_ARTIFACT_BYTES:
+                chunks: list[bytes] = []
+                total = 0
+                while True:
+                    chunk = os.read(fd, 1_048_576)
+                    if not chunk:
+                        break
+                    total += len(chunk)
+                    if total > MAX_SOURCE_BYTES:
+                        raise error_cls(f"{stage}: input exceeds byte limit")
+                    chunks.append(chunk)
+                raw = b"".join(chunks)
+                if b"contextra.result/5" in raw or not any(
+                    marker in raw for marker in _LEGACY_SCHEMA_MARKERS
+                ):
+                    raise error_cls(f"{stage}: result/5 input exceeds MAX_V5_ARTIFACT_BYTES")
+                return raw
+            if use_path_read_bytes:
+                try:
+                    raw = source.read_bytes()
+                except (OSError, ValueError):
+                    raise error_cls(f"{stage}: cannot read input") from None
+                if len(raw) > MAX_V5_ARTIFACT_BYTES:
+                    raise error_cls(f"{stage}: result/5 input exceeds MAX_V5_ARTIFACT_BYTES")
+                try:
+                    verify_fd = os.open(source.name, open_flags, dir_fd=dir_fd)
+                except OSError:
+                    raise error_cls(f"{stage}: cannot safely open result input") from None
+                try:
+                    verify_info = os.fstat(verify_fd)
+                    if (
+                        not stat.S_ISREG(verify_info.st_mode)
+                        or verify_info.st_dev != info.st_dev
+                        or verify_info.st_ino != info.st_ino
+                    ):
+                        raise error_cls(f"{stage}: result input changed during read")
+                finally:
+                    os.close(verify_fd)
+                return raw
+            return _read_bounded_bytes(
+                source.name,
+                stage,
+                MAX_V5_ARTIFACT_BYTES,
+                error_cls,
+                dir_fd=dir_fd,
+            )
+        finally:
+            os.close(fd)
+
+
+def _parse_result(text: str, *, raw_bytes_len: int | None = None) -> ExperimentResult:
+    if raw_bytes_len is not None and raw_bytes_len > MAX_V5_ARTIFACT_BYTES:
+        if "contextra.result/5" in text:
+            raise ValueError("result/5 input exceeds MAX_V5_ARTIFACT_BYTES")
     data = as_object(loads(text))
+    if data.get("schema") == RESULT_V5_SCHEMA and raw_bytes_len is not None:
+        if raw_bytes_len > MAX_V5_ARTIFACT_BYTES:
+            raise ValueError("result/5 input exceeds MAX_V5_ARTIFACT_BYTES")
     _validate_result(data)
     return ExperimentResult(canonical(data))
 
@@ -2100,8 +3519,19 @@ def _validate_result(data: dict[str, Json]) -> None:
         "deterministic_content_sha256",
     }
     schema = data.get("schema")
-    if schema not in ("contextra.result/1", "contextra.result/2", HYBRID_SCHEMA, CACHE_SCHEMA):
-        raise ResultError("unsupported result schema: expected contextra.result/1, /2, /3 or /4")
+    if schema not in (
+        "contextra.result/1",
+        "contextra.result/2",
+        HYBRID_SCHEMA,
+        CACHE_SCHEMA,
+        RESULT_V5_SCHEMA,
+    ):
+        raise ResultError(
+            "unsupported result schema: expected contextra.result/1, /2, /3, /4 or /5"
+        )
+    if schema == RESULT_V5_SCHEMA:
+        _validate_v5(data)
+        return
     v4 = schema == CACHE_SCHEMA
     v3 = schema == HYBRID_SCHEMA or (v4 and "hybrid_preparation" in data)
     v2 = schema != "contextra.result/1"
@@ -2334,10 +3764,20 @@ def _validate_result(data: dict[str, Json]) -> None:
 
 def load_result(path: str | Path) -> ExperimentResult:
     try:
-        return _parse_result(Path(path).read_text(encoding="utf-8"))
+        raw = _safe_read_result_bytes(path, "result", ResultError, missing_as_file_not_found=True)
+        return _parse_result(raw.decode("utf-8"), raw_bytes_len=len(raw))
     except ResultError:
         raise
-    except (OSError, UnicodeError, ValueError, KeyError, TypeError, IndexError, OverflowError):
+    except (
+        OSError,
+        UnicodeError,
+        ValueError,
+        KeyError,
+        TypeError,
+        IndexError,
+        OverflowError,
+        RecursionError,
+    ):
         raise ResultError(
             "invalid result: schema, structure, measurements, counts or fingerprint"
         ) from None

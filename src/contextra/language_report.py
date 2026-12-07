@@ -55,6 +55,7 @@ from .reporting_model import (
     normalize_reason_token,
     normalize_version_token,
 )
+from .retrieval_treatments import RESULT_V5_SCHEMA
 
 LANGUAGE_REPORT_SCHEMA = "contextra.language-report/1"
 LANGUAGE_SUITE_SCHEMA = "contextra.language-suite/1"
@@ -313,6 +314,22 @@ def _companion_provenance(
             raise ReportingError("language report: invalid cache execution source")
         cache_source = candidate
         mode = _cache_execution_mode(cache_source, embed_kind, embedding.get("simulated"))
+    elif schema == "contextra.result/5":
+        gen_src = result.get("generation_execution_source")
+        emb_src = embedding.get("execution_source") if embed_kind is not None else None
+        if (
+            gen_src == "injected_provider"
+            or emb_src == "injected_provider"
+            or gen_src == "simulated_transport"
+            or emb_src == "simulated_transport"
+        ):
+            mode = "mixed_or_unknown"
+        elif gen_src == "offline_fixture" and emb_src in (None, "offline_fixture"):
+            mode = "offline_fixture"
+        elif gen_src == "endpoint" and emb_src in (None, "endpoint"):
+            mode = "live_endpoint"
+        else:
+            mode = "mixed_or_unknown"
     else:
         # Legacy extensions cannot supply embedding provenance outside a validated treatment.
         observations = (
@@ -418,8 +435,13 @@ def _derive(
             )
         raw = _read_language_file(source, MAX_SOURCE_BYTES, "source")
         replay, result = _read_replay_with_data(
-            raw, dataset, economics_mode=True, max_entries=DEFAULT_LIMITS.max_rows
+            raw, dataset, economics_mode=True, allow_v5=True, max_entries=DEFAULT_LIMITS.max_rows
         )
+        if result.get("schema") == RESULT_V5_SCHEMA:
+            raise ReportingError(
+                "language report: contextra.result/5 is not supported; "
+                "use native 'contextra report' or retrieval study summary"
+            )
         artifact = _evaluate_replay(replay, dataset, profile, "eval-v2")
     except ReportingError:
         raise

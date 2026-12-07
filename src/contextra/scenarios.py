@@ -60,6 +60,13 @@ FORBIDDEN_WORKLOAD_DIMENSION_KEYS = frozenset(
         "cutoff",
         "rerank",
         "reranker",
+        "segmentation",
+        "chunk_size",
+        "chunk_overlap",
+        "lexical_analyzer",
+        "candidate_depth",
+        "fusion",
+        "retrieval",
     }
 )
 

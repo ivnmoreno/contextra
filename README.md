@@ -2468,8 +2468,8 @@ flowchart LR
     classDef planned fill:#334155,color:#E2E8F0,stroke:#94A3B8
 
     class M0,M1,M2,M3,M4,M5 complete
-    class M6,M7 implemented
-    class M8 planned
+    class M6,M7,M8,M9 implemented
+    class M10 planned
 ```
 
 | Milestone | Focus | Status |
@@ -2480,10 +2480,10 @@ flowchart LR
 | M3 | Hybrid knowledge delivery | Complete (offline verification) |
 | M4 | Expanded evaluation and economics | Complete (offline verification; `eval-v2`, `workload-economics-v1`) |
 | M5 | Reporting and usability | Complete (offline verification; `inspect`, `compare`, `export`, `verify`) |
-| M6 | Reusable scenario and dataset framework | Implemented (offline verification pending acceptance; `scenarios`, `generators`, `suites`, `evaluation/2`) |
-| M7 | Multilingual workloads | Feature 010 technically accepted for provisional integration. Engineering closure requires successful pre-merge and post-merge CI. REF-004 scientific certification pending. |
-| M8 | Code workloads | Planned |
-| M9 | Retrieval configuration experiments | Planned |
+| M6 | Reusable scenario and dataset framework | Complete (accepted on `main`; `scenarios`, `generators`, `suites`, `evaluation/2`) |
+| M7 | Multilingual workloads | Feature 010 integrated with provisional REF-004 annotations; A05 independent human review pending |
+| M8 | Code workloads | Feature 011 integrated in PR #14; REF-007 code profiles remain provisional pending independent human review |
+| M9 | Retrieval configuration experiments | Feature 012 implemented on local branch pending independent technical acceptance and CI (`schema_version = 2`, `contextra.result/5`, `retrieval` suite, `contextra.retrieval-study/1`) |
 | M10 | Statistical analysis | Planned |
 | M11 | Operational benchmarks | Planned |
 | M12 | Security and trust workloads | Planned |
@@ -2582,7 +2582,14 @@ The completed M1 baseline has several intentionally disclosed limitations:
   remote execution and empirical quality comparisons require explicit owner
   authorization and remain unverified live.
 - M6 (`scenarios`, `suite`, `contextra.evaluation/2` DNF sufficiency) is complete
-  and accepted on `main`; M7+ empirical and domain tracks remain roadmap items.
+  and accepted on `main`; M7 (`REF-004`) and M8 (`REF-007`) remain provisionally
+  annotated pending independent human scientific certification.
+- M9 (`schema_version = 2`, `contextra.result/5`, `whitespace-window-v1`,
+  `identifier-v1`, `fusion_rag` via `rrf-v1`, `exact-token-coverage-v1`, and the
+  58-run offline `retrieval` suite) excludes AST/neural rerankers, contextual/Anthropic
+  v5 runs, generic v5 economics/portable exports, equal-token packing, and M10
+  statistical inference; offline fixtures do not prove universal optimal settings
+  or real-world semantic embedding quality.
 
 These limitations are part of the project's documented experimental
 boundary rather than hidden assumptions.

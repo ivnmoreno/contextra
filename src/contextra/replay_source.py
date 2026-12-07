@@ -6,34 +6,65 @@ from pathlib import Path
 
 from .accounting import prompt_estimate
 from .cache import CACHE_METHOD, CACHE_SCHEMA
+from .config import ExperimentConfig
 from .dataset import Dataset, QuestionAnnotation
+from .embeddings import EmbeddingRequest, OfflineEmbeddingProvider
 from .evaluation import answer_evaluation, evaluate
 from .jsonio import (
     MAX_ECONOMIC_ID_CHARS,
     MAX_JSON_DEPTH,
     MAX_LEDGER_ENTRIES,
+    MAX_REPORTING_DEPTH,
     EconomicsError,
     EvaluationError,
     Json,
     _check_economic_id,
     _check_projected_ledger_count,
     _loads_bounded_economics_json,
+    _validate_strict_tree,
     as_array,
     as_number,
     as_object,
     as_string,
     bounded_json,
     canonical,
-    evaluation_bytes,
     fields,
     fingerprint,
     nonempty,
 )
 from .passages import Passage, segment
 from .reference_profile import DatasetIdentity
-from .results import HYBRID_SCHEMA, METHODS, _v3_budget, _validate_result
-from .retrieval import tokenize
-from .strategies import DENSE_METHOD, HYBRID_POLICY, Segment, render_user, render_user_prefix
+from .results import (
+    HYBRID_SCHEMA,
+    METHODS,
+    _safe_read_result_bytes,
+    _v3_budget,
+    _validate_result,
+)
+from .retrieval import normalize_vector, rank_dense, tokenize
+from .retrieval_treatments import (
+    MAX_V5_ARTIFACT_BYTES,
+    RESULT_V5_SCHEMA,
+    ChunkRecord,
+    build_chunk_manifest,
+    build_lexical_index,
+    canonical_manifest_entry_order,
+    check_v5_corpus_bounds,
+    compute_span_totals,
+    fuse_rrf,
+    manifest_index_sha256,
+    rank_lexical_index,
+    rerank_candidates,
+    summarize_manifest_redundancy,
+)
+from .strategies import (
+    DENSE_METHOD,
+    HYBRID_POLICY,
+    Segment,
+    _render_chunks,
+    render_user,
+    render_user_prefix,
+)
 
 ObservationKey = tuple[str, str]
 
@@ -72,6 +103,8 @@ class ReplayObservation:
     ranking: SavedRanking | None
     ranking_reason: str
     delivered_segments: tuple[Segment, ...] | None
+    candidate_segments: tuple[Segment, ...] | None = None
+    selected_plan_segments: tuple[Segment, ...] | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -81,6 +114,7 @@ class ReplaySource:
     strategies: tuple[str, ...]
     observations: tuple[ReplayObservation, ...]
     passages: dict[str, Passage]
+    dense_scores_verified: bool | None = None
 
 
 def _key(row: dict[str, Json]) -> ObservationKey:
@@ -438,22 +472,401 @@ def _check_original_evidence(
             _require(delivered == _count(as_object(expected[name])["delivered_count"]))
 
 
+def _segments_for_ids(
+    chunk_ids: list[str],
+    chunks_by_id: dict[str, ChunkRecord],
+    *,
+    is_canonical_paragraphs: bool,
+) -> tuple[Segment, ...]:
+    out: list[Segment] = []
+    for cid in chunk_ids:
+        chunk = chunks_by_id[cid]
+        out.append(
+            Segment(
+                chunk.document_id,
+                chunk.char_start,
+                chunk.char_end,
+                chunk.sha256,
+                passage_id=chunk.chunk_id if is_canonical_paragraphs else None,
+                chunk_id=None if is_canonical_paragraphs else chunk.chunk_id,
+            )
+        )
+    return tuple(out)
+
+
+def _read_replay_v5_with_data(
+    raw: bytes,
+    data: dict[str, Json],
+    dataset: Dataset,
+    *,
+    economics_mode: bool,
+    max_entries: int,
+    max_id_chars: int,
+) -> tuple[ReplaySource, dict[str, Json]]:
+    check_v5_corpus_bounds(dataset.corpus, dataset.questions)
+    manifest = dataset.manifest.to_dict()
+    identity = DatasetIdentity.from_dataset(dataset)
+    original_dataset = as_object(data["dataset"])
+    binding = identity.to_dict() | {
+        "license": manifest["license"],
+        "language": manifest["language"],
+    }
+    _require(all(original_dataset.get(k) == v for k, v in binding.items()))
+    questions = [q.id for q in dataset.questions]
+    _require(original_dataset["question_ids"] == questions)
+    _require(original_dataset["document_count"] == len(dataset.corpus))
+    _require(
+        original_dataset["document_order_sha256"] == fingerprint([d.id for d in dataset.corpus])
+    )
+
+    experiment = as_object(data["experiment"])
+    raw_config = as_object(experiment["effective_config"])
+    dataset_source = as_object(raw_config["dataset"])
+    dataset_path = Path(".") if dataset_source == {"source": "external_directory"} else None
+    cfg = ExperimentConfig(canonical(raw_config), dataset_path).validated()
+    treatment = cfg.retrieval_treatment
+    assert treatment is not None
+    strategies = (treatment.strategy_id,)
+    run = as_object(data["run"])
+    raw_observations = as_array(data["observations"])
+    raw_evaluations = as_array(data["evaluation"])
+    if economics_mode:
+        if len(raw_observations) > max_entries or len(raw_evaluations) > max_entries:
+            raise EconomicsError("source: workload exceeds entry limit")
+        _check_economic_id(identity.dataset_id, "source", max_chars=max_id_chars)
+        _check_economic_id(identity.version, "source", max_chars=max_id_chars)
+        _check_economic_id(run["run_id"], "source", max_chars=max_id_chars)
+        _check_economic_id(treatment.strategy_id, "source", max_chars=max_id_chars)
+        for question_id in questions:
+            _check_economic_id(question_id, "source", max_chars=max_id_chars)
+
+    expected_manifest = build_chunk_manifest(dataset.corpus, treatment)
+    chunks_by_id = {c.chunk_id: c for c in expected_manifest}
+    corpus_order = canonical_manifest_entry_order(expected_manifest)
+    ret_prep = as_object(data["retrieval_preparation"])
+    saved_manifest = as_array(data["retrieval_manifest"])
+    if ret_prep["status"] == "completed" or saved_manifest:
+        _require(saved_manifest == [c.to_manifest_dict() for c in expected_manifest])
+        _require(
+            as_object(data["retrieval_treatment"])["retrieval_index_sha256"]
+            == manifest_index_sha256(dataset.fingerprint, expected_manifest, treatment)
+        )
+        red = summarize_manifest_redundancy(dataset.corpus, expected_manifest)
+        _require(
+            ret_prep["chunk_count"] == len(expected_manifest)
+            and ret_prep["total_chunk_chars"] == red["total_chars"]
+            and ret_prep["unique_chunk_chars"] == red["unique_chars"]
+            and ret_prep["redundant_chunk_chars"] == red["redundant_chars"]
+            and ret_prep["total_chunk_utf8_bytes"] == red["total_utf8_bytes"]
+            and ret_prep["unique_chunk_utf8_bytes"] == red["unique_utf8_bytes"]
+            and ret_prep["redundant_chunk_utf8_bytes"] == red["redundant_utf8_bytes"]
+        )
+
+    lexical_index = (
+        build_lexical_index(expected_manifest, treatment.lexical_analyzer)
+        if treatment.uses_lexical and treatment.lexical_analyzer is not None
+        else None
+    )
+
+    dense_scores_verified: bool | None = None
+    offline_vectors: tuple[tuple[float, ...], ...] | None = None
+    offline_provider: OfflineEmbeddingProvider | None = None
+    emb_cfg = as_object(raw_config["embedding"]) if treatment.uses_dense else {}
+    if treatment.uses_dense:
+        emb_prep = as_object(data["embedding_preparation"])
+        emb_identity = as_object(data["embedding"])
+        if (
+            emb_cfg.get("kind") == "offline"
+            and emb_identity.get("execution_source") == "offline_fixture"
+        ):
+            dense_scores_verified = True
+            if emb_prep["status"] == "completed":
+                emb_id = cfg.embedding_identity
+                offline_provider = OfflineEmbeddingProvider(emb_id)
+                doc_prefix = as_string(emb_id.settings["document_prefix"])
+                batch_size = int(as_number(emb_id.settings["batch_size"]))
+                raw_vecs: list[tuple[float, ...]] = []
+                for idx in range(0, len(expected_manifest), batch_size):
+                    batch_texts = tuple(
+                        doc_prefix + c.text for c in expected_manifest[idx : idx + batch_size]
+                    )
+                    resp = offline_provider.embed(EmbeddingRequest(emb_id.model, batch_texts, 60.0))
+                    raw_vecs.extend(resp.vectors)
+                expected_vec_sha = fingerprint(
+                    {
+                        "method": "embedding-vectors-v1",
+                        "dimension": as_object(data["embedding"])["dimension"],
+                        "passages": [
+                            (c.chunk_id, v)
+                            for c, v in zip(expected_manifest, raw_vecs, strict=True)
+                        ],
+                    }
+                )
+                _require(emb_prep["corpus_vector_sha256"] == expected_vec_sha)
+                offline_vectors = tuple(normalize_vector(v) for v in raw_vecs)
+        else:
+            dense_scores_verified = False
+
+    keys = [(q, treatment.strategy_id) for q in questions]
+    rows = {_key(row): row for row in map(as_object, raw_observations)}
+    scores = {_key(row): row for row in map(as_object, raw_evaluations)}
+    _require(set(keys) == rows.keys() == scores.keys())
+    documents = {d.id: d.text for d in dataset.corpus}
+    question_text = {q.id: q.text for q in dataset.questions}
+    retain_text = as_object(data["retention"])["delivered_context"] == "full_text"
+    annotations = {a.question_id: a for a in dataset.annotations}
+    passages = {p.passage_id: p for p in segment(dataset.corpus)}
+    manifest_passages = tuple(c.to_passage() for c in expected_manifest)
+    system = as_string(as_object(raw_config["prompt"])["instructions"])
+
+    observations: list[ReplayObservation] = []
+    for key in keys:
+        row, evaluation = rows[key], scores[key]
+        annotation = annotations[key[0]]
+        q_text = question_text[key[0]]
+        status, attempted, answer = _original_answer(row, evaluation, annotation)
+        _check_original_budget(row, raw_config)
+        trace = as_object(row["trace"])
+        candidate_segments: tuple[Segment, ...] | None = None
+        selected_plan_segments: tuple[Segment, ...] | None = None
+        delivered_segments: tuple[Segment, ...] | None = None
+        ranking: SavedRanking | None = None
+        ranking_reason = (
+            "noncanonical_segmentation"
+            if not treatment.is_canonical_paragraphs
+            else "ranking_not_completed"
+        )
+
+        if "stages" in trace:
+            stages = as_object(trace["stages"])
+            lex_done = as_object(stages["lexical_search"])["completed"] is True
+            dense_done = as_object(stages["dense_search"])["completed"] is True
+            fus_done = as_object(stages["fusion"])["completed"] is True
+            rerank_done = as_object(stages["rerank"])["completed"] is True
+            asm_done = as_object(stages["assembly"])["completed"] is True
+
+            lex_ids: list[str] = []
+            if lex_done:
+                assert lexical_index is not None
+                q_toks, ranked_lex = rank_lexical_index(lexical_index, q_text)
+                _require(trace["query_tokens"] == list(q_toks))
+                _require(trace["lexical_qualifying_count"] == len(ranked_lex))
+                expected_lex = [
+                    {"chunk_id": c.chunk_id, "score": s, "rank": i}
+                    for i, (c, s) in enumerate(ranked_lex[: treatment.candidate_depth], 1)
+                ]
+                _require(canonical(trace["lexical_candidates"]) == canonical(expected_lex))
+                lex_ids = [c.chunk_id for c, _ in ranked_lex[: treatment.candidate_depth]]
+
+            dense_ids: list[str] = []
+            if dense_done:
+                if offline_vectors is not None and offline_provider is not None:
+                    emb_id = cfg.embedding_identity
+                    q_prefix = as_string(emb_id.settings["query_prefix"])
+                    q_vec = offline_provider.embed(
+                        EmbeddingRequest(emb_id.model, (q_prefix + q_text,), 60.0)
+                    ).vectors[0]
+                    q_vec_sha = fingerprint(
+                        {
+                            "method": "embedding-vectors-v1",
+                            "dimension": as_object(data["embedding"])["dimension"],
+                            "vector": q_vec,
+                        }
+                    )
+                    _require(trace["query_vector_sha256"] == q_vec_sha)
+                    ranked_dense = rank_dense(manifest_passages, offline_vectors, q_vec)
+                    pos_to_cid = {
+                        (c.document_id, c.position): c.chunk_id for c in expected_manifest
+                    }
+                    expected_dense = [
+                        {
+                            "chunk_id": pos_to_cid[(p.document_id, p.position)],
+                            "score": s,
+                            "rank": i,
+                        }
+                        for i, (p, s) in enumerate(ranked_dense[: treatment.candidate_depth], 1)
+                    ]
+                    _require(canonical(trace["dense_candidates"]) == canonical(expected_dense))
+                dense_ids = [
+                    as_string(as_object(item)["chunk_id"])
+                    for item in as_array(trace["dense_candidates"])
+                ]
+
+            pool_ids: list[str] = []
+            if fus_done:
+                fusion = fuse_rrf(
+                    lex_ids,
+                    dense_ids,
+                    candidate_depth=treatment.candidate_depth,
+                    corpus_order=corpus_order,
+                )
+                expected_union = [
+                    {
+                        "chunk_id": e.chunk_id,
+                        "rank": e.rank,
+                        "score": e.score,
+                        "lexical_rank": e.lexical_rank,
+                        "dense_rank": e.dense_rank,
+                    }
+                    for e in fusion.union
+                ]
+                _require(canonical(trace["fusion_union"]) == canonical(expected_union))
+                pool_ids = [e.chunk_id for e in fusion.pool]
+                _require(
+                    [as_string(as_object(p)["chunk_id"]) for p in as_array(trace["candidate_pool"])]
+                    == pool_ids
+                )
+            elif "candidate_pool" in trace:
+                pool_ids = lex_ids if treatment.strategy_id == "lexical_rag" else dense_ids
+                _require(
+                    [as_string(as_object(p)["chunk_id"]) for p in as_array(trace["candidate_pool"])]
+                    == pool_ids
+                )
+
+            if "candidate_pool" in trace:
+                candidate_segments = _segments_for_ids(
+                    pool_ids,
+                    chunks_by_id,
+                    is_canonical_paragraphs=treatment.is_canonical_paragraphs,
+                )
+
+            if rerank_done:
+                reranked = rerank_candidates(
+                    pool_ids,
+                    q_text,
+                    chunks_by_id,
+                    reranker=treatment.reranker,
+                )
+                expected_reranked: list[dict[str, Json]] = []
+                for entry in reranked:
+                    item: dict[str, Json] = {
+                        "chunk_id": entry.chunk_id,
+                        "original_rank": entry.original_rank,
+                        "final_rank": entry.final_rank,
+                        "score": entry.score,
+                    }
+                    if entry.match_count is not None and entry.query_token_count is not None:
+                        item["match_count"] = entry.match_count
+                        item["query_token_count"] = entry.query_token_count
+                    expected_reranked.append(item)
+                _require(canonical(trace["reranked_pool"]) == canonical(expected_reranked))
+
+                if asm_done:
+                    selected_ids = [e.chunk_id for e in reranked[: treatment.top_k]]
+                    _require(trace["selected"] == selected_ids)
+                    selected_chunks = tuple(chunks_by_id[cid] for cid in selected_ids)
+                    totals = compute_span_totals(
+                        (c.document_id, c.char_start, c.char_end, documents[c.document_id])
+                        for c in selected_chunks
+                    )
+                    expected_red = {
+                        "selected_chars": totals["total_chars"],
+                        "unique_selected_chars": totals["unique_chars"],
+                        "redundant_selected_chars": totals["redundant_chars"],
+                        "selected_utf8_bytes": totals["total_utf8_bytes"],
+                        "unique_selected_utf8_bytes": totals["unique_utf8_bytes"],
+                        "redundant_selected_utf8_bytes": totals["redundant_utf8_bytes"],
+                    }
+                    _require(canonical(trace["context_redundancy"]) == canonical(expected_red))
+                    rendered_text, expected_segments = _render_chunks(selected_chunks)
+                    delivered_obj = as_object(row["delivered_context"])
+                    _require(
+                        as_array(delivered_obj["segments"])
+                        == [seg.to_dict() for seg in expected_segments]
+                    )
+                    if retain_text:
+                        _require(delivered_obj.get("text") == rendered_text)
+                    budget = as_object(row["budget_check"])
+                    if "estimated_prompt_tokens" in budget:
+                        _require(
+                            budget["estimated_prompt_tokens"]
+                            == prompt_estimate(system, render_user(rendered_text, q_text))
+                        )
+                    selected_plan_segments = expected_segments
+                    delivered_segments = expected_segments
+                    if treatment.is_canonical_paragraphs:
+                        ranking = SavedRanking(treatment.top_k, tuple(selected_ids))
+                        ranking_reason = "measured"
+
+        observation = ReplayObservation(
+            key,
+            status,
+            attempted,
+            answer,
+            annotation,
+            None,
+            as_string(evaluation["outcome"]),
+            ranking,
+            ranking_reason,
+            delivered_segments,
+            candidate_segments=candidate_segments,
+            selected_plan_segments=selected_plan_segments,
+        )
+        _check_original_evidence(observation, evaluation, documents, passages)
+        observations.append(observation)
+
+    source = SourceIdentity(
+        RESULT_V5_SCHEMA,
+        as_string(run["run_id"]),
+        hashlib.sha256(raw).hexdigest(),
+        as_string(data["deterministic_content_sha256"]),
+    )
+    return (
+        ReplaySource(
+            source,
+            identity,
+            strategies,
+            tuple(observations),
+            passages,
+            dense_scores_verified=dense_scores_verified,
+        ),
+        data,
+    )
+
+
 def _read_replay_with_data(
     raw: bytes,
     dataset: Dataset,
     *,
     economics_mode: bool = False,
+    allow_v5: bool = False,
     max_depth: int = MAX_JSON_DEPTH,
     max_entries: int = MAX_LEDGER_ENTRIES,
     max_id_chars: int = MAX_ECONOMIC_ID_CHARS,
 ) -> tuple[ReplaySource, dict[str, Json]]:
     try:
+        if len(raw) > MAX_V5_ARTIFACT_BYTES and b"contextra.result/5" in raw:
+            raise ValueError("result/5 input exceeds MAX_V5_ARTIFACT_BYTES")
         if economics_mode:
             data = as_object(_loads_bounded_economics_json(raw, "source", max_depth=max_depth))
         else:
             data = as_object(bounded_json(raw.decode("utf-8")))
+        if data.get("schema") == RESULT_V5_SCHEMA:
+            if len(raw) > MAX_V5_ARTIFACT_BYTES:
+                raise ValueError("result/5 input exceeds MAX_V5_ARTIFACT_BYTES")
+            _validate_strict_tree(
+                data,
+                "source",
+                max_depth=MAX_REPORTING_DEPTH,
+                max_array_len=None,
+                error_cls=EconomicsError if economics_mode else EvaluationError,
+            )
         _validate_result(data)
         schema = as_string(data["schema"])
+        if schema == RESULT_V5_SCHEMA:
+            if economics_mode and not allow_v5:
+                raise EconomicsError(
+                    "source: contextra.result/5 is not supported by generic economics; "
+                    "use native report or retrieval study summary"
+                )
+            return _read_replay_v5_with_data(
+                raw,
+                data,
+                dataset,
+                economics_mode=economics_mode,
+                max_entries=max_entries,
+                max_id_chars=max_id_chars,
+            )
         manifest = dataset.manifest.to_dict()
         identity = DatasetIdentity.from_dataset(dataset)
         original_dataset = as_object(data["dataset"])
@@ -593,7 +1006,7 @@ def _read_replay(raw: bytes, dataset: Dataset) -> ReplaySource:
 
 
 def read_replay_source(path: str | Path, dataset: Dataset) -> ReplaySource:
-    raw = evaluation_bytes(path, "source")
+    raw = _safe_read_result_bytes(path, "source", EvaluationError, use_path_read_bytes=True)
     try:
         return _read_replay(raw, dataset)
     except (ValueError, KeyError, TypeError, IndexError, RecursionError, OverflowError):

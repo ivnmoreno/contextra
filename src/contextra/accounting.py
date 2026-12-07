@@ -177,7 +177,9 @@ def cost(
     return result
 
 
-_EMBEDDING_SOURCES = frozenset({"endpoint", "simulated_transport"})
+_EMBEDDING_SOURCES = frozenset(
+    {"endpoint", "simulated_transport", "injected_provider", "offline_fixture"}
+)
 
 
 def embedding_tokens(
