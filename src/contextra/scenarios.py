@@ -1594,16 +1594,8 @@ def load_scenario_definition(path: str | Path) -> ScenarioDefinition:
         raise ScenarioError(f"scenario: invalid definition: {error}") from None
 
 
-def load_scenario_instance(path: str | Path) -> ScenarioInstance:
-    """Load and verify a serialized ScenarioInstance JSON file."""
-    raw = _read_bounded_bytes(path, "scenario", MAX_SCENARIO_BYTES, error_cls=ScenarioError)
-    parsed = _loads_bounded_strict_json(
-        raw,
-        "scenario",
-        max_bytes=MAX_SCENARIO_BYTES,
-        max_depth=MAX_JSON_DEPTH,
-        error_cls=ScenarioError,
-    )
+def parse_scenario_instance_json(parsed: Json) -> ScenarioInstance:
+    """Validate and deserialize a parsed ``contextra.scenario-instance/1`` JSON object."""
     try:
         obj = as_object(parsed)
         fields(
@@ -1644,8 +1636,11 @@ def load_scenario_instance(path: str | Path) -> ScenarioInstance:
                 "dataset_schema_version",
             },
         )
+        schema_str = nonempty(obj["schema"])
+        if schema_str != SCENARIO_INSTANCE_SCHEMA:
+            raise ScenarioError(f"scenario: unsupported instance schema {schema_str!r}")
         instance = ScenarioInstance(
-            schema=nonempty(obj["schema"]),
+            schema=schema_str,
             instance_id=nonempty(obj["instance_id"]),
             scenario_id=nonempty(obj["scenario_id"]),
             scenario_version=nonempty(obj["scenario_version"]),
@@ -1702,3 +1697,16 @@ def load_scenario_instance(path: str | Path) -> ScenarioInstance:
         raise
     except (ValueError, KeyError, TypeError):
         raise ScenarioError("scenario: invalid instance artifact") from None
+
+
+def load_scenario_instance(path: str | Path) -> ScenarioInstance:
+    """Load and verify a serialized ScenarioInstance JSON file."""
+    raw = _read_bounded_bytes(path, "scenario", MAX_SCENARIO_BYTES, error_cls=ScenarioError)
+    parsed = _loads_bounded_strict_json(
+        raw,
+        "scenario",
+        max_bytes=MAX_SCENARIO_BYTES,
+        max_depth=MAX_JSON_DEPTH,
+        error_cls=ScenarioError,
+    )
+    return parse_scenario_instance_json(parsed)

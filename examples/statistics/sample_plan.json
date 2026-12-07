@@ -1,0 +1,38 @@
+{
+  "schema": "contextra.analysis-plan/1",
+  "sources": [
+    {
+      "source_id": "offline-sample",
+      "unexecuted": true,
+      "dataset": {"builtin": "reference-v1"},
+      "evaluator": "eval-v1"
+    }
+  ],
+  "arms": [
+    {
+      "arm_id": "full_context",
+      "strategy_id": "full_context",
+      "source_ids": ["offline-sample"]
+    },
+    {
+      "arm_id": "lexical_rag",
+      "strategy_id": "lexical_rag",
+      "source_ids": ["offline-sample"]
+    }
+  ],
+  "contrasts": [
+    {
+      "contrast_id": "scheduled-outcome",
+      "arm_a": "full_context",
+      "arm_b": "lexical_rag",
+      "metric": "completed_outcome_success",
+      "population": "scheduled",
+      "methods": ["descriptive", "mcnemar-exact-conditional-v1"]
+    }
+  ],
+  "design": {
+    "target_scope": "finite_workload",
+    "sampling_declaration": "fixed_benchmark",
+    "missingness_policy": "strict_complete_pairs"
+  }
+}

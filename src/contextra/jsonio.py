@@ -381,6 +381,10 @@ class ScenarioError(ContextraError):
     """Invalid scenario definition, instance, generator, suitability or suite input."""
 
 
+class StatisticsError(ContextraError):
+    """Invalid analysis plan, source admission, compatibility, numeric, or publication state."""
+
+
 MAX_SCENARIO_BYTES = 1_048_576
 MAX_SUITE_BYTES = 4_194_304
 MAX_GENERATED_DOCS = 2_000
@@ -494,6 +498,7 @@ def _check_canonical_reporting_budget(
     max_depth: int = MAX_REPORTING_DEPTH,
     max_array_len: int | None = None,
     include_lf: bool = True,
+    error_cls: type[ContextraError] = ReportingError,
 ) -> bytes:
     try:
         _validate_strict_tree(
@@ -501,13 +506,13 @@ def _check_canonical_reporting_budget(
             stage,
             max_depth=max_depth,
             max_array_len=max_array_len,
-            error_cls=ReportingError,
+            error_cls=error_cls,
         )
         encoded = (canonical(value) + ("\n" if include_lf else "")).encode("utf-8")
-    except ReportingError:
+    except ContextraError:
         raise
     except (ValueError, TypeError, RecursionError, OverflowError, UnicodeEncodeError):
-        raise ReportingError(f"{stage}: invalid JSON serialization") from None
+        raise error_cls(f"{stage}: invalid JSON serialization") from None
     if len(encoded) > max_bytes:
-        raise ReportingError(f"{stage}: serialized output exceeds byte limit")
+        raise error_cls(f"{stage}: serialized output exceeds byte limit")
     return encoded

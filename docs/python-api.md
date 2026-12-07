@@ -423,3 +423,36 @@ study = verify_retrieval_study(
 - Public types and functions exported from `contextra`: `RetrievalTreatment`, `ChunkRecord`, `RetrievalStudySummary`, `derive_retrieval_study`, `verify_retrieval_study`, `load_retrieval_study`, `render_retrieval_study_markdown`, `write_retrieval_study`.
 - `load_config` / `ExperimentConfig.from_dict` validate `schema_version = 2` (`strategies.enabled` length 1 from `lexical_rag`, `dense_rag`, `fusion_rag`; `1 <= top_k <= candidate_depth <= 64`; `8 <= chunk_size <= 256`; `0 <= chunk_overlap < chunk_size`; `independent` embedding mode only; `offline` or `openai_compatible` generation providers).
 - `derive_economics`, `project_run`, `compare_runs`, `write_export_bundle`, and `derive_language_report` raise `EconomicsError` or `ReportingError` when passed `contextra.result/5`.
+
+## Statistical Analysis and Inference (`contextra.statistics`, M10)
+
+```python
+from contextra import (
+    AnalysisPlan,
+    StatisticalAnalysis,
+    StatisticsError,
+    derive_analysis,
+    load_analysis,
+    load_analysis_plan,
+    render_analysis_markdown,
+    verify_analysis,
+    write_analysis,
+)
+
+plan = load_analysis_plan("plan.json")
+analysis = derive_analysis(plan, source_root="runs/")
+published_path = write_analysis(analysis, "analysis-out")
+
+# Digest-only offline inspection (source_binding_tier == "schema_digest_only_unverified")
+unverified = load_analysis(published_path)
+
+# Full source replay verification (source_binding_tier == "verified_original_sources")
+verified = verify_analysis(published_path, plan=plan, source_root="runs/")
+# Equivalent: load_analysis(published_path, plan=plan, source_root="runs/")
+print(render_analysis_markdown(verified))
+```
+
+- `AnalysisPlan` and `StatisticalAnalysis` are immutable containers whose direct constructors raise `TypeError`.
+- `load_analysis(path)` without `plan` and `source_root` checks schema, cross-field invariants, and internal `content_sha256` only (`source_binding_tier == "schema_digest_only_unverified"`); passing only one of `plan` or `source_root` raises `StatisticsError`.
+- `verify_analysis(path, plan=..., source_root=...)` recomputes the entire analysis from the plan and original sources under `source_root` and rejects even coherently rehashed edits.
+- `write_analysis` exclusively creates `output_dir` and atomically publishes `analysis.json` (`contextra.statistical-analysis/1`) and `analysis.md`, rolling back owned artifacts on failure or pre-commit `KeyboardInterrupt`.

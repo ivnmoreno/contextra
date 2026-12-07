@@ -6,6 +6,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added — Feature 013: Statistical Analysis and Inference (M10)
+
+- Added zero-dependency declarative statistical analysis module `contextra.statistics` (`AnalysisPlan`, `StatisticalAnalysis`, `StatisticsError`, `load_analysis_plan`, `derive_analysis`, `load_analysis`, `verify_analysis`, `render_analysis_markdown`, `write_analysis`) and schemas `contextra.analysis-plan/1` and `contextra.statistical-analysis/1`.
+- Added source-bound admission of `contextra.result/1`–`result/5`, `reference-profile/1|2`, `code-profile/1`, `evaluation/1|2`, `pricing/1|2` + `economics/1|2` (retaining fail-closed rejection of `result/5` in generic economics), and verified M9 `retrieval` suites (`allow_incomplete` partial/interrupted suite reconciliation), preserving scheduled populations, missingness, `scheduled_success` unknown-evaluator bounds, binary sensitivity bounds, and cluster/question/block unit reduction.
+- Added fail-closed comparability and scientific eligibility gating distinguishing `descriptive_only` from eligible external `conditional_inference` (downgrading built-ins, synthetic generators, offline fixtures, provisional REF-004/REF-007 artifacts, CAG sequences, M9 ablation suites, incomplete populations, and ratio estimands).
+- Added exact and deterministic resampling methods: Hyndman–Fan type 7 quantiles, `python-random-random53-rejection-v1` RNG, `paired-unit-percentile-v1` bootstrap (`n >= 20` guard, `< 50` warning, degeneracy suppression), `mcnemar-exact-conditional-v1`, exact binary64 rational `paired-sign-flip-mean-v1` (exact enumeration for `n <= 16`, plus-one MC for `n > 16`), `holm-step-down-v1`, exact rational `linear-scoped-cost-v1` break-even modeling, and `conditional-point-pareto-v1` frontiers.
+- Added CLI `contextra analyze PLAN.json --source-root DIR (--output-dir NEW_DIR | --verify FILE) [--format summary|json]`, atomic publication/rollback, symlink/FIFO/traversal hardening, canary isolation, and `examples/statistics_offline_demo.py` (with zero new runtime dependencies; REF-004 A05 and REF-007 provisional human scientific reviews remain pending).
+
 ## [0.1.0] - Public Research Preview
 
 First public release candidate covering accepted milestones M0–M9. Includes the

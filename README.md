@@ -805,7 +805,8 @@ Contextra intentionally maintains a small command surface.
 | `contextra export` | Atomically write an exact 5-file portable bundle offline |
 | `contextra verify` | Offline verification of portable bundle inventory, SHA-256 digests, and schemas |
 | `contextra scenarios` | List, inspect, validate, and generate reusable scenario workloads |
-| `contextra suite` | List and run offline `smoke` and `core` benchmark suites |
+| `contextra suite` | List and run offline `smoke`, `core`, `cache`, `multilingual`, `code`, and `retrieval` suites |
+| `contextra analyze` | Derive or source-verify declarative statistical analyses (`contextra.analysis-plan/1`) |
 
 General help:
 
@@ -2487,8 +2488,8 @@ flowchart LR
     classDef planned fill:#334155,color:#E2E8F0,stroke:#94A3B8
 
     class M0,M1,M2,M3,M4,M5 complete
-    class M6,M7,M8,M9 implemented
-    class M10 planned
+    class M6,M7,M8,M9,M10 implemented
+    class M11 planned
 ```
 
 | Milestone | Focus | Status |
@@ -2503,7 +2504,7 @@ flowchart LR
 | M7 | Multilingual workloads | Feature 010 integrated with provisional REF-004 annotations; A05 independent human review pending |
 | M8 | Code workloads | Feature 011 integrated in PR #14; REF-007 code profiles remain provisional pending independent human review |
 | M9 | Retrieval configuration experiments | Feature 012 implemented on local branch pending independent technical acceptance and CI (`schema_version = 2`, `contextra.result/5`, `retrieval` suite, `contextra.retrieval-study/1`) |
-| M10 | Statistical analysis | Planned |
+| M10 | Statistical analysis | Feature 013 implemented on local branch pending independent technical acceptance and CI (`contextra analyze`, `contextra.analysis-plan/1`, `contextra.statistical-analysis/1`, zero new runtime dependencies) |
 | M11 | Operational benchmarks | Planned |
 | M12 | Security and trust workloads | Planned |
 | M13 | Expanded catalogue and release maturity | Planned |
@@ -2605,10 +2606,17 @@ The completed M1 baseline has several intentionally disclosed limitations:
   annotated pending independent human scientific certification.
 - M9 (`schema_version = 2`, `contextra.result/5`, `whitespace-window-v1`,
   `identifier-v1`, `fusion_rag` via `rrf-v1`, `exact-token-coverage-v1`, and the
-  58-run offline `retrieval` suite) excludes AST/neural rerankers, contextual/Anthropic
-  v5 runs, generic v5 economics/portable exports, equal-token packing, and M10
-  statistical inference; offline fixtures do not prove universal optimal settings
-  or real-world semantic embedding quality.
+  58-run offline `retrieval` suite + `contextra.retrieval-study/1`) excludes
+  AST/neural rerankers, contextual/Anthropic v5 runs, generic v5
+  economics/portable exports, and equal-token packing.
+- M10 (`contextra.statistics`, `contextra.analysis-plan/1`,
+  `contextra.statistical-analysis/1`, `contextra analyze`) is implemented on the
+  Feature 013 branch pending independent technical acceptance and CI; built-in
+  datasets, synthetic generators, offline fixtures, provisional REF-004/REF-007
+  artifacts, CAG prefix runs, and M9 ablation suites remain strictly
+  `descriptive_only` (inferential methods suppressed), and M10 excludes
+  hierarchical/mixed-effects models, uncertainty-aware Pareto ranking, currency
+  conversion, and full TCO forecasting.
 
 These limitations are part of the project's documented experimental
 boundary rather than hidden assumptions.

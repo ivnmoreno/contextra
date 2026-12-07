@@ -407,3 +407,15 @@ contextra suite summary ret-suite --verify --format summary
 ```
 
 See [examples/retrieval_offline_demo.py](../examples/retrieval_offline_demo.py) for a clean-installed Python API demo (use `--full-suite` to run all 58 cells from Python). Schema-2 runs produce `contextra.result/5`, which is supported by `report`, `evaluate`, `code-report`, and `suite summary`, and rejected cleanly by legacy generic `inspect`, `compare`, `export`, `economics`, and `language-report`. Offline fixtures remain software-behavior checks only, and REF-004 A05 and REF-007 independent human scientific reviews remain pending.
+
+## Statistical Analysis & Inference (`contextra analyze`, M10)
+
+Feature 013 adds `contextra analyze` and [examples/statistics_offline_demo.py](../examples/statistics_offline_demo.py) for running source-verified descriptive contrasts, resampling inference (when an external design meets all eligibility rules), Holm multiplicity control, break-even modeling, and point Pareto analysis offline:
+
+```bash
+python examples/statistics_offline_demo.py
+contextra analyze path/to/plan.json --source-root path/to/runs --output-dir stats-out
+contextra analyze path/to/plan.json --source-root path/to/runs --verify stats-out/analysis.json
+```
+
+All built-in datasets and offline fixtures stay `descriptive_only` (inferential p-values and confidence intervals withheld) while full scheduled reconciliation, missingness bounds, unit-weighted effect sizes, and verifiable `analysis.json`/`analysis.md` publication remain active.
