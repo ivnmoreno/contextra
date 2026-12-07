@@ -62,6 +62,7 @@ from .reporting_model import (
     validate_projection_payload,
 )
 from .results import ExperimentResult, ResultError, _parse_result
+from .retrieval_treatments import RESULT_V5_SCHEMA
 
 _MANIFEST_FILE: Final[str] = "manifest.json"
 _MANIFEST_TEMP: Final[str] = ".manifest.json.tmp"
@@ -316,8 +317,14 @@ def _project_run_with_limits(
                 raise ReportingError("source: invalid result artifact") from None
         else:
             parsed_res, source_sha256 = _parse_recorded_result_once(source_path, limits)
+        raw_res_dict = parsed_res.to_dict()
+        if raw_res_dict.get("schema") == RESULT_V5_SCHEMA:
+            raise ReportingError(
+                "source: contextra.result/5 is not supported by generic projection/export/compare; "
+                "use native 'contextra report' or retrieval study summary"
+            )
         payload = build_projection_payload(
-            parsed_res.to_dict(),
+            raw_res_dict,
             result_sha256=source_sha256,
             evidence_tier="recorded_inspection",
             limits=limits,
@@ -360,6 +367,11 @@ def _project_run_with_limits(
         raise ReportingError(
             "source: result does not match supplied verified dataset contract"
         ) from None
+    if result_data.get("schema") == RESULT_V5_SCHEMA:
+        raise ReportingError(
+            "source: contextra.result/5 is not supported by generic projection/export/compare; "
+            "use native 'contextra report' or retrieval study summary"
+        )
 
     with tempfile.TemporaryDirectory() as snap_dir:
         snap_root = Path(snap_dir)

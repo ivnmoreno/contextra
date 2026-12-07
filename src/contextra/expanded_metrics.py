@@ -72,7 +72,7 @@ def rank_values(ranking: SavedRanking, gold: set[str]) -> dict[str, Json]:
 
 def _ranking_measure(obs: ReplayObservation, gold: set[str]) -> dict[str, Json]:
     reason = obs.ranking_reason
-    if reason == "full_context":
+    if reason in {"full_context", "noncanonical_segmentation"}:
         return nonnumeric("not_applicable", reason)
     if not obs.annotation.answerable and not gold:
         return nonnumeric("not_applicable", "unanswerable")
@@ -357,24 +357,35 @@ def atom_satisfied(
     return False
 
 
-def sufficiency_measure(
-    obs: ReplayObservation, routes: tuple[SufficientRoute, ...] | None
+def sufficiency_for_segments(
+    segments: tuple[Segment, ...] | None,
+    routes: tuple[SufficientRoute, ...] | None,
+    *,
+    answerable: bool,
+    status: str,
+    request_attempted: bool,
+    require_attempt: bool = True,
 ) -> dict[str, Json]:
-    """Compute annotated evidence sufficiency from verified delivered segments only."""
-    if not obs.annotation.answerable:
+    """Compute annotated evidence sufficiency from verified source segments."""
+    if not answerable:
         return nonnumeric("not_applicable", "unanswerable")
     if routes is None:
         return nonnumeric("unavailable", "no_sufficiency_annotation")
-    if obs.status == "incompatible":
-        return nonnumeric("not_applicable", "incompatible")
-    if obs.status in {"skipped", "interrupted"} and not obs.request_attempted:
-        return nonnumeric("not_evaluated", f"status_{obs.status}")
-    if not obs.request_attempted or obs.status not in {"completed", "failed"}:
-        return nonnumeric("not_evaluated", "no_eligible_request")
-    if obs.delivered_segments is None:
-        return nonnumeric("unavailable", "missing_segments")
+    if require_attempt:
+        if status == "incompatible":
+            return nonnumeric("not_applicable", "incompatible")
+        if status in {"skipped", "interrupted"} and not request_attempted:
+            return nonnumeric("not_evaluated", f"status_{status}")
+        if not request_attempted or status not in {"completed", "failed"}:
+            return nonnumeric("not_evaluated", "no_eligible_request")
+        if segments is None:
+            return nonnumeric("unavailable", "missing_segments")
+    elif segments is None:
+        if status in {"skipped", "interrupted"}:
+            return nonnumeric("not_evaluated", f"status_{status}")
+        return nonnumeric("not_evaluated", "retrieval_not_completed")
 
-    merged = merge_delivered_intervals(obs.delivered_segments)
+    merged = merge_delivered_intervals(segments)
     route_entries: list[Json] = []
     best_idx = 0
     best_cov = -1.0
@@ -423,6 +434,20 @@ def sufficiency_measure(
         "required_group_count": total,
         "routes": route_entries,
     }
+
+
+def sufficiency_measure(
+    obs: ReplayObservation, routes: tuple[SufficientRoute, ...] | None
+) -> dict[str, Json]:
+    """Compute annotated evidence sufficiency from verified delivered segments only."""
+    return sufficiency_for_segments(
+        obs.delivered_segments,
+        routes,
+        answerable=obs.annotation.answerable,
+        status=obs.status,
+        request_attempted=obs.request_attempted,
+        require_attempt=True,
+    )
 
 
 def summarize_sufficiency(rows: list[dict[str, Json]]) -> dict[str, Json]:

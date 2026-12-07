@@ -14,9 +14,9 @@ jobs:
         with:
           python-version: '${{ matrix.python }}'
       - run: python -m pip install -e '.[dev]'
-      - run: ruff format --check src tests examples/offline_demo.py examples/dense_offline_demo.py examples/hybrid_offline_demo.py examples/economics_offline_demo.py examples/reporting_offline_demo.py examples/scenario_framework_offline_demo.py examples/contextual_offline_demo.py examples/cag_offline_demo.py examples/multilingual_offline_demo.py examples/code_offline_demo.py
-      - run: ruff check src tests examples/offline_demo.py examples/dense_offline_demo.py examples/hybrid_offline_demo.py examples/economics_offline_demo.py examples/reporting_offline_demo.py examples/scenario_framework_offline_demo.py examples/contextual_offline_demo.py examples/cag_offline_demo.py examples/multilingual_offline_demo.py examples/code_offline_demo.py
-      - run: mypy --strict src tests examples/offline_demo.py examples/dense_offline_demo.py examples/hybrid_offline_demo.py examples/economics_offline_demo.py examples/reporting_offline_demo.py examples/scenario_framework_offline_demo.py examples/contextual_offline_demo.py examples/cag_offline_demo.py examples/multilingual_offline_demo.py examples/code_offline_demo.py
+      - run: ruff format --check src tests examples/offline_demo.py examples/dense_offline_demo.py examples/hybrid_offline_demo.py examples/economics_offline_demo.py examples/reporting_offline_demo.py examples/scenario_framework_offline_demo.py examples/contextual_offline_demo.py examples/cag_offline_demo.py examples/multilingual_offline_demo.py examples/code_offline_demo.py examples/retrieval_offline_demo.py
+      - run: ruff check src tests examples/offline_demo.py examples/dense_offline_demo.py examples/hybrid_offline_demo.py examples/economics_offline_demo.py examples/reporting_offline_demo.py examples/scenario_framework_offline_demo.py examples/contextual_offline_demo.py examples/cag_offline_demo.py examples/multilingual_offline_demo.py examples/code_offline_demo.py examples/retrieval_offline_demo.py
+      - run: mypy --strict src tests examples/offline_demo.py examples/dense_offline_demo.py examples/hybrid_offline_demo.py examples/economics_offline_demo.py examples/reporting_offline_demo.py examples/scenario_framework_offline_demo.py examples/contextual_offline_demo.py examples/cag_offline_demo.py examples/multilingual_offline_demo.py examples/code_offline_demo.py examples/retrieval_offline_demo.py
       - run: pytest --cov=contextra --cov-branch --cov-fail-under=85
   installed-demo:
     runs-on: ubuntu-latest
@@ -32,9 +32,9 @@ jobs:
       - name: Run from outside the source checkout
         run: |
           mkdir -p /tmp/contextra-smoke
-          cp -r examples/offline-demo examples/dense-offline examples/hybrid-offline examples/evaluation-demo examples/economics-demo examples/remote-perplexity-contextual examples/remote-openrouter examples/cag examples/multilingual examples/code /tmp/contextra-smoke/
+          cp -r examples/offline-demo examples/dense-offline examples/hybrid-offline examples/evaluation-demo examples/economics-demo examples/remote-perplexity-contextual examples/remote-openrouter examples/cag examples/multilingual examples/code examples/retrieval /tmp/contextra-smoke/
           cp tests/fixtures/results/m1-offline-v1.json /tmp/contextra-smoke/
-          cp examples/offline_demo.py examples/dense_offline_demo.py examples/hybrid_offline_demo.py examples/economics_offline_demo.py examples/reporting_offline_demo.py examples/scenario_framework_offline_demo.py examples/contextual_offline_demo.py examples/cag_offline_demo.py examples/multilingual_offline_demo.py examples/code_offline_demo.py /tmp/contextra-smoke/
+          cp examples/offline_demo.py examples/dense_offline_demo.py examples/hybrid_offline_demo.py examples/economics_offline_demo.py examples/reporting_offline_demo.py examples/scenario_framework_offline_demo.py examples/contextual_offline_demo.py examples/cag_offline_demo.py examples/multilingual_offline_demo.py examples/code_offline_demo.py examples/retrieval_offline_demo.py /tmp/contextra-smoke/
           cd /tmp/contextra-smoke
           /tmp/contextra-installed/bin/contextra validate-dataset --builtin reference-v1
           /tmp/contextra-installed/bin/contextra validate-dataset --builtin semantic-v1
@@ -48,6 +48,13 @@ jobs:
           /tmp/contextra-installed/bin/python cag_offline_demo.py
           /tmp/contextra-installed/bin/python multilingual_offline_demo.py
           /tmp/contextra-installed/bin/python code_offline_demo.py
+          /tmp/contextra-installed/bin/python retrieval_offline_demo.py
+          /tmp/contextra-installed/bin/contextra suite show retrieval --format summary
+          /tmp/contextra-installed/bin/contextra run retrieval/fusion_window_code.toml --output-dir ret-smoke-run
+          ret_res=$(find ret-smoke-run -name result.json -print)
+          /tmp/contextra-installed/bin/contextra report "$ret_res"
+          /tmp/contextra-installed/bin/contextra code-report "$ret_res" --builtin ref007-python-r1-v1 --output-dir ret-code-rep
+          /tmp/contextra-installed/bin/contextra code-report "$ret_res" --builtin ref007-python-r1-v1 --verify ret-code-rep/code-report.json
           /tmp/contextra-installed/bin/contextra scenarios inspect ref-004-multilingual --builtin ref004-mul-en-en-v1
           /tmp/contextra-installed/bin/contextra scenarios inspect ref-007-code-understanding --builtin ref007-python-r1-v1
           /tmp/contextra-installed/bin/python -c 'from contextra import load_config; load_config("multilingual/ollama-bge-m3.toml"); load_config("code/offline.toml")'

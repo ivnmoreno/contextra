@@ -88,6 +88,13 @@ from .reporting import (
 from .reporting import _PublicationCancelled as _ReportPublicationCancelled
 from .reporting_model import BUNDLE_FILE_NAMES
 from .results import OutputError, load_result
+from .retrieval_study import (
+    RetrievalStudySummary,
+    derive_retrieval_study,
+    render_retrieval_study_markdown,
+    verify_retrieval_study,
+    write_retrieval_study,
+)
 from .runner import run_experiment
 from .scenarios import (
     ScenarioDefinition,
@@ -826,11 +833,24 @@ def _suite_cmd(argv: Sequence[str]) -> int:
     list_p = sub.add_parser("list", help="list built-in offline benchmark suites")
     list_p.add_argument("--format", choices=["summary", "json"], default="summary")
 
+    show_p = sub.add_parser("show", help="inspect a built-in benchmark suite definition")
+    show_p.add_argument("suite_id")
+    show_p.add_argument("--format", choices=["summary", "json"], default="summary")
+
     run_p = sub.add_parser("run", help="run an offline benchmark suite into a new directory")
     run_p.add_argument("suite_id")
     run_p.add_argument("--output-dir", required=True, type=Path)
     run_p.add_argument("--evaluate", action="store_true")
     run_p.add_argument("--format", choices=["summary", "json"], default="summary")
+
+    sum_p = sub.add_parser(
+        "summary", help="derive or source-verify an M9 retrieval study summary from a suite run"
+    )
+    sum_p.add_argument("suite_dir", type=Path)
+    sum_p.add_argument("--verify", action="store_true")
+    sum_p.add_argument("--study", type=Path)
+    sum_p.add_argument("--output-dir", type=Path)
+    sum_p.add_argument("--format", choices=["summary", "json"], default="summary")
 
     try:
         args = parser.parse_args(argv)
@@ -846,6 +866,54 @@ def _suite_cmd(argv: Sequence[str]) -> int:
                         f"entries={len(suite.entries)} expected_observations={obs_total}: "
                         f"{terminal_label(suite.description)}"
                     )
+            return 0
+
+        if args.subcommand == "show":
+            suite = get_suite(args.suite_id)
+            if args.format == "json":
+                print(canonical(suite.to_dict()))
+            else:
+                obs_total = sum(e.expected_observations() for e in suite.entries)
+                print(
+                    f"suite={terminal_label(suite.suite_id)} tier={terminal_label(suite.tier)} "
+                    f"version={terminal_label(suite.version)} entries={len(suite.entries)} "
+                    f"expected_observations={obs_total}"
+                )
+                for entry in suite.entries:
+                    print(
+                        f"- {terminal_label(entry.entry_id)}: "
+                        f"scenario={terminal_label(entry.scenario_id)} "
+                        f"strategies={','.join(entry.strategies)} "
+                        f"expected={entry.expected_observations()}"
+                    )
+            return 0
+
+        if args.subcommand == "summary":
+            if args.verify and args.output_dir is not None:
+                raise ReportingError("suite summary: --verify cannot combine with --output-dir")
+            study: RetrievalStudySummary
+            if args.verify:
+                study_path = (
+                    args.study
+                    if args.study is not None
+                    else args.suite_dir / "retrieval_study.json"
+                )
+                study = verify_retrieval_study(study_path, args.suite_dir)
+            else:
+                study = derive_retrieval_study(args.suite_dir)
+                if args.output_dir is not None:
+                    write_retrieval_study(study, args.output_dir)
+            if args.format == "json":
+                print(canonical(study.to_dict()))
+            elif args.verify:
+                totals = as_object(study.to_dict()["totals"])
+                print(
+                    f"Retrieval study verified: runs={totals['scheduled_runs']} "
+                    f"observations={totals['scheduled_observations']} "
+                    f"content_sha256={study.content_sha256}"
+                )
+            else:
+                print(render_retrieval_study_markdown(study), end="")
             return 0
 
         suite = get_suite(args.suite_id)

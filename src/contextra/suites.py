@@ -10,8 +10,9 @@ from pathlib import Path
 from .code_report import derive_code_report, load_builtin_code_profile, write_code_report
 from .code_workload import CODE_DATASETS, CODE_STRATEGIES, CODE_SYSTEM_PROMPT, REF007_SCENARIO
 from .config import ConfigError, ExperimentConfig
-from .dataset import load_builtin_dataset
+from .dataset import Dataset, load_builtin_dataset
 from .generators import GeneratedWorkload, generate_scenario_dataset, write_generated_dataset
+from .generators import generate_scenario_dataset as _raw_generate_scenario_dataset
 from .jsonio import (
     MAX_SUITE_BYTES,
     FrozenJson,
@@ -31,8 +32,15 @@ from .multilingual import CONDITIONS, PRIMARY_STRATEGIES, REF004_SCENARIO, langu
 from .reference_profile import load_builtin_reference_profile
 from .replay import evaluate_result, write_evaluation
 from .report import render_report, terminal_label
+from .retrieval_study import (
+    RETRIEVAL_SUITE_ID,
+    RETRIEVAL_SUITE_VERSION,
+    derive_retrieval_study,
+    expected_retrieval_matrix,
+    write_retrieval_study,
+)
 from .runner import run_experiment
-from .scenarios import ScenarioDefinition, get_scenario, instantiate_scenario
+from .scenarios import ScenarioDefinition, ScenarioInstance, get_scenario, instantiate_scenario
 
 SUITE_SUMMARY_SCHEMA = "contextra.suite-summary/1"
 SUPPORTED_SUITE_TIERS = ("smoke", "core")
@@ -166,6 +174,10 @@ class SuiteEntryExecution:
     evaluation_status: str
     strategies: tuple[str, ...]
     resource_budget: Mapping[str, Json | FrozenJson]
+    execution_status: str = "executed"
+    skipped_observations: int = 0
+    interrupted_observations: int = 0
+    has_result: bool = True
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "strategies", tuple(self.strategies))
@@ -180,15 +192,18 @@ class SuiteEntryExecution:
             "scenario_id": self.scenario_id,
             "definition_fingerprint": self.definition_fingerprint,
             "instance_fingerprint": self.instance_fingerprint,
-            "run_id": self.run_id,
+            "execution_status": self.execution_status,
+            "run_id": self.run_id if self.has_result else None,
             "strategies": list[Json](self.strategies),
             "resource_budget": thaw_json(self.resource_budget),
             "configured_observations": self.configured_observations,
             "completed_observations": self.completed_observations,
             "incompatible_observations": self.incompatible_observations,
             "failed_observations": self.failed_observations,
-            "result_path": _rel(self.result_path),
-            "report_path": _rel(self.report_path),
+            "skipped_observations": self.skipped_observations,
+            "interrupted_observations": self.interrupted_observations,
+            "result_path": _rel(self.result_path) if self.has_result else None,
+            "report_path": _rel(self.report_path) if self.has_result else None,
             "evaluation_path": _rel(self.evaluation_path),
             "evaluation_report_path": _rel(self.evaluation_report_path),
             "sufficiency_measured_rows": self.sufficiency_measured_rows,
@@ -562,6 +577,66 @@ def _build_builtin_suites() -> tuple[BenchmarkSuite, ...]:
                 "provisional_human_review_pending",
             ),
         ),
+        BenchmarkSuite(
+            suite_id=RETRIEVAL_SUITE_ID,
+            tier="core",
+            version=RETRIEVAL_SUITE_VERSION,
+            description=(
+                "Controlled 58-run M9 retrieval configuration ablation across N1, N2, C1, C2, C3 "
+                "(774 scheduled observations)."
+            ),
+            entries=tuple(
+                SuiteEntry(
+                    entry_id=entry_id,
+                    scenario_id=workload.scenario_id,
+                    source_kind=workload.source_kind,
+                    source_spec=workload.source_spec,
+                    seed=workload.seed,
+                    split=workload.split,
+                    dimensions=workload.dimensions,
+                    strategies=cell.strategies,
+                    config_overrides={
+                        "schema_version": cell.schema_version,
+                        "context_window_tokens": 8192,
+                        "max_output_tokens": 256,
+                        "top_k": cell.top_k,
+                        "generation_seed": 0,
+                        **(
+                            {
+                                "segmentation": cell.segmentation,
+                                "candidate_depth": cell.candidate_depth,
+                                "reranker": cell.reranker,
+                            }
+                            if cell.schema_version == 2
+                            else {}
+                        ),
+                        **(
+                            {"chunk_size": cell.chunk_size, "chunk_overlap": cell.chunk_overlap}
+                            if cell.chunk_size is not None and cell.chunk_overlap is not None
+                            else {}
+                        ),
+                        **(
+                            {"lexical_analyzer": cell.lexical_analyzer}
+                            if cell.lexical_analyzer is not None
+                            else {}
+                        ),
+                        **(
+                            {"embedding_kind": cell.embedding_kind}
+                            if cell.embedding_kind is not None
+                            else {}
+                        ),
+                    },
+                    notes=f"{workload.workload_id} {cell.cell_id}: {cell.contrast}",
+                )
+                for entry_id, workload, cell in expected_retrieval_matrix()
+            ),
+            limitations=shared_lims
+            + (
+                "offline_extractive_json_format_limitation",
+                "provisional_human_review_pending",
+                "no_m10_statistical_inference",
+            ),
+        ),
     )
 
 
@@ -589,20 +664,28 @@ def _build_entry_config(
     is_builtin: bool,
 ) -> ExperimentConfig:
     overrides = as_object(thaw_json(entry.config_overrides))
+    schema_raw = overrides.get("schema_version", 1)
     window_raw = overrides.get("context_window_tokens", 8192)
     top_k_raw = overrides.get("top_k", 3)
     max_out_raw = overrides.get("max_output_tokens", 256)
-    if type(window_raw) is not int or type(top_k_raw) is not int or type(max_out_raw) is not int:
+    seed_raw = overrides.get("generation_seed", entry.seed or 0)
+    if (
+        type(schema_raw) is not int
+        or type(window_raw) is not int
+        or type(top_k_raw) is not int
+        or type(max_out_raw) is not int
+        or type(seed_raw) is not int
+    ):
         raise ScenarioError("suite: resource budget overrides must be non-bool integers")
     raw: dict[str, Json] = {
-        "schema_version": 1,
+        "schema_version": schema_raw,
         "dataset": {"builtin": dataset_source} if is_builtin else {"path": dataset_source},
         "strategies": {"enabled": list[Json](entry.strategies)},
         "rag": {"top_k": top_k_raw},
         "generation": {
             "temperature": 0.0,
             "max_output_tokens": max_out_raw,
-            "seed": entry.seed or 0,
+            "seed": seed_raw,
         },
         "budget": {"context_window_tokens": window_raw},
         "provider": {"kind": "offline"},
@@ -611,13 +694,26 @@ def _build_entry_config(
         raw["prompt"] = {"instructions": language_instruction(CONDITIONS[dataset_source][2])}
     elif is_builtin and entry.scenario_id == REF007_SCENARIO and dataset_source in CODE_DATASETS:
         raw["prompt"] = {"instructions": CODE_SYSTEM_PROMPT}
+    if schema_raw == 2:
+        retrieval_tbl: dict[str, Json] = {
+            "segmentation": overrides["segmentation"],
+            "candidate_depth": overrides["candidate_depth"],
+            "reranker": overrides["reranker"],
+        }
+        if "chunk_size" in overrides:
+            retrieval_tbl["chunk_size"] = overrides["chunk_size"]
+        if "chunk_overlap" in overrides:
+            retrieval_tbl["chunk_overlap"] = overrides["chunk_overlap"]
+        if "lexical_analyzer" in overrides:
+            retrieval_tbl["lexical_analyzer"] = overrides["lexical_analyzer"]
+        raw["retrieval"] = retrieval_tbl
     if "hybrid" in entry.strategies:
         raw_fc = overrides.get("full_context_max_tokens", min(1630, window_raw))
         if type(raw_fc) is not int:
             raise ScenarioError("suite: full_context_max_tokens override must be integer")
         raw["hybrid"] = {"full_context_max_tokens": raw_fc}
-    if "dense_rag" in entry.strategies:
-        raw["embedding"] = {"kind": "offline"}
+    if "dense_rag" in entry.strategies or "fusion_rag" in entry.strategies:
+        raw["embedding"] = {"kind": overrides.get("embedding_kind", "offline")}
     try:
         return ExperimentConfig.from_dict(raw)
     except ConfigError as error:
@@ -633,6 +729,9 @@ def _effective_budget_view(config: ExperimentConfig) -> dict[str, Json]:
     }
     if "hybrid" in eff:
         budget_view["full_context_max_tokens"] = as_object(eff["hybrid"])["full_context_max_tokens"]
+    if config.schema_version == 2:
+        budget_view["schema_version"] = 2
+        budget_view["retrieval"] = eff["retrieval"]
     return budget_view
 
 
@@ -679,6 +778,74 @@ def _render_suite_markdown(
     return "\n".join(lines)
 
 
+def _ensure_new_suite_dir(dest: Path) -> None:
+    if not str(dest).strip() or not dest.parts or ".." in dest.parts:
+        raise ScenarioError("output: unsafe or invalid suite destination directory")
+    anchor = dest.anchor
+    flags = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_NOFOLLOW", 0)
+    parts = [p for p in dest.parts[bool(anchor) :] if p not in ("", ".")]
+    if not parts:
+        raise ScenarioError(
+            "output: suite destination directory already exists or cannot be created"
+        )
+    try:
+        fd = os.open(anchor or ".", flags)
+    except OSError:
+        raise ScenarioError(
+            "output: suite destination directory already exists or cannot be created"
+        ) from None
+    try:
+        for part in parts[:-1]:
+            try:
+                child = os.open(part, flags, dir_fd=fd)
+            except FileNotFoundError:
+                os.mkdir(part, 0o755, dir_fd=fd)
+                child = os.open(part, flags, dir_fd=fd)
+            os.close(fd)
+            fd = child
+        os.mkdir(parts[-1], 0o755, dir_fd=fd)
+    except OSError:
+        raise ScenarioError(
+            "output: suite destination directory already exists or cannot be created"
+        ) from None
+    finally:
+        os.close(fd)
+
+
+def _resolve_entry_metadata(
+    entry: SuiteEntry,
+    entry_dir: Path,
+    definition: ScenarioDefinition,
+    *,
+    evaluate: bool,
+) -> tuple[Dataset, ScenarioInstance, ExperimentConfig]:
+    if entry.source_kind == "builtin":
+        dataset = load_builtin_dataset(entry.source_spec)
+        b_prof = (
+            load_builtin_reference_profile(entry.source_spec, dataset=dataset)
+            if evaluate and (entry.source_spec in CONDITIONS or entry.source_spec in CODE_DATASETS)
+            else None
+        )
+        instance = instantiate_scenario(
+            definition,
+            dataset,
+            instance_id=entry.entry_id,
+            dimensions=as_object(thaw_json(entry.dimensions)),
+            reference_profile=b_prof,
+        )
+        cfg = _build_entry_config(entry, dataset_source=entry.source_spec, is_builtin=True)
+        return dataset, instance, cfg
+    assert entry.seed is not None
+    workload_meta = _raw_generate_scenario_dataset(
+        entry.scenario_id,
+        seed=entry.seed,
+        split=entry.split,
+        dimensions=as_object(thaw_json(entry.dimensions)),
+    )
+    cfg = _build_entry_config(entry, dataset_source=str(entry_dir / "dataset"), is_builtin=False)
+    return workload_meta.dataset, workload_meta.scenario_instance, cfg
+
+
 def run_suite(
     suite_or_id: BenchmarkSuite | str,
     output_dir: str | Path,
@@ -705,70 +872,149 @@ def run_suite(
             is_builtin=(entry.source_kind == "builtin"),
         )
 
-    try:
-        dest.mkdir(parents=True, exist_ok=False)
-    except (OSError, ValueError):
-        raise ScenarioError(
-            "output: suite destination directory already exists or cannot be created"
-        ) from None
+    _ensure_new_suite_dir(dest)
 
     executed: list[SuiteEntryExecution] = []
     paired = suite == get_suite("multilingual") and evaluate
     language_reports: list[LanguageReport] = []
+    interrupted_pending = False
+    raised_interrupt: KeyboardInterrupt | None = None
+
     for entry in suite.entries:
         entry_dir = dest / entry.entry_id
-        entry_dir.mkdir(parents=False, exist_ok=False)
         definition: ScenarioDefinition = get_scenario(entry.scenario_id)
+        if interrupted_pending:
+            dataset, instance, cfg = _resolve_entry_metadata(
+                entry, entry_dir, definition, evaluate=evaluate
+            )
+            executed.append(
+                SuiteEntryExecution(
+                    entry_id=entry.entry_id,
+                    scenario_id=entry.scenario_id,
+                    definition_fingerprint=definition.fingerprint,
+                    instance_fingerprint=instance.fingerprint,
+                    run_id="",
+                    configured_observations=len(dataset.questions) * len(entry.strategies),
+                    completed_observations=0,
+                    incompatible_observations=0,
+                    failed_observations=0,
+                    result_path=entry_dir,
+                    report_path=entry_dir,
+                    evaluation_path=None,
+                    evaluation_report_path=None,
+                    sufficiency_measured_rows=None,
+                    evaluation_status="omitted_unstarted",
+                    strategies=entry.strategies,
+                    resource_budget=_effective_budget_view(cfg),
+                    execution_status="unstarted",
+                    skipped_observations=0,
+                    interrupted_observations=0,
+                    has_result=False,
+                )
+            )
+            continue
 
+        entry_dir.mkdir(parents=False, exist_ok=False)
         workload: GeneratedWorkload | None = None
         builtin_profile = None
-        if entry.source_kind == "builtin":
-            dataset = load_builtin_dataset(entry.source_spec)
-            if evaluate and (entry.source_spec in CONDITIONS or entry.source_spec in CODE_DATASETS):
-                builtin_profile = load_builtin_reference_profile(entry.source_spec, dataset=dataset)
-            instance = instantiate_scenario(
-                definition,
-                dataset,
-                instance_id=entry.entry_id,
-                dimensions=as_object(thaw_json(entry.dimensions)),
-                reference_profile=builtin_profile,
-            )
-            config = _build_entry_config(entry, dataset_source=entry.source_spec, is_builtin=True)
-        else:
-            assert entry.seed is not None
-            workload = generate_scenario_dataset(
-                entry.scenario_id,
-                seed=entry.seed,
-                split=entry.split,
-                dimensions=as_object(thaw_json(entry.dimensions)),
-            )
-            dataset = workload.dataset
-            instance = workload.scenario_instance
-            config = _build_entry_config(
-                entry, dataset_source=str(entry_dir / "dataset"), is_builtin=False
-            )
-            eff_window = as_object(config.effective_config()["budget"])["context_window_tokens"]
-            assert type(eff_window) is int
-            ds_dir = write_generated_dataset(
-                workload,
-                entry_dir / "dataset",
-                context_window_tokens=eff_window,
-            )
-            config = _build_entry_config(entry, dataset_source=str(ds_dir), is_builtin=False)
-
+        opt_dataset: Dataset | None = None
+        opt_instance: ScenarioInstance | None = None
+        opt_config: ExperimentConfig | None = None
         runs_root = entry_dir / "runs"
-        result = run_experiment(config, output_dir=runs_root)
+        try:
+            if entry.source_kind == "builtin":
+                opt_dataset = load_builtin_dataset(entry.source_spec)
+                if evaluate and (
+                    entry.source_spec in CONDITIONS or entry.source_spec in CODE_DATASETS
+                ):
+                    builtin_profile = load_builtin_reference_profile(
+                        entry.source_spec, dataset=opt_dataset
+                    )
+                opt_instance = instantiate_scenario(
+                    definition,
+                    opt_dataset,
+                    instance_id=entry.entry_id,
+                    dimensions=as_object(thaw_json(entry.dimensions)),
+                    reference_profile=builtin_profile,
+                )
+                opt_config = _build_entry_config(
+                    entry, dataset_source=entry.source_spec, is_builtin=True
+                )
+            else:
+                assert entry.seed is not None
+                workload = generate_scenario_dataset(
+                    entry.scenario_id,
+                    seed=entry.seed,
+                    split=entry.split,
+                    dimensions=as_object(thaw_json(entry.dimensions)),
+                )
+                opt_dataset = workload.dataset
+                opt_instance = workload.scenario_instance
+                opt_config = _build_entry_config(
+                    entry, dataset_source=str(entry_dir / "dataset"), is_builtin=False
+                )
+                eff_window = as_object(opt_config.effective_config()["budget"])[
+                    "context_window_tokens"
+                ]
+                assert type(eff_window) is int
+                ds_dir = write_generated_dataset(
+                    workload,
+                    entry_dir / "dataset",
+                    context_window_tokens=eff_window,
+                )
+                opt_config = _build_entry_config(
+                    entry, dataset_source=str(ds_dir), is_builtin=False
+                )
+
+            result = run_experiment(opt_config, output_dir=runs_root)
+        except KeyboardInterrupt as exc:
+            raised_interrupt = exc
+            interrupted_pending = True
+            if opt_dataset is None or opt_instance is None or opt_config is None:
+                opt_dataset, opt_instance, opt_config = _resolve_entry_metadata(
+                    entry, entry_dir, definition, evaluate=evaluate
+                )
+            configured_n = len(opt_dataset.questions) * len(entry.strategies)
+            executed.append(
+                SuiteEntryExecution(
+                    entry_id=entry.entry_id,
+                    scenario_id=entry.scenario_id,
+                    definition_fingerprint=definition.fingerprint,
+                    instance_fingerprint=opt_instance.fingerprint,
+                    run_id="",
+                    configured_observations=configured_n,
+                    completed_observations=0,
+                    incompatible_observations=0,
+                    failed_observations=0,
+                    result_path=entry_dir,
+                    report_path=entry_dir,
+                    evaluation_path=None,
+                    evaluation_report_path=None,
+                    sufficiency_measured_rows=None,
+                    evaluation_status="interrupted",
+                    strategies=entry.strategies,
+                    resource_budget=_effective_budget_view(opt_config),
+                    execution_status="interrupted",
+                    skipped_observations=0,
+                    interrupted_observations=configured_n,
+                    has_result=False,
+                )
+            )
+            continue
+
         run_id = as_string(result.run["run_id"])
         result_path = runs_root / run_id / "result.json"
         report_path = runs_root / run_id / "report.md"
-
-        # Confirm concise result report renders cleanly without throwing
-        render_report(result)
 
         obs_list = [as_object(o) for o in as_array(result.to_dict()["observations"])]
         completed_n = sum(1 for o in obs_list if o["status"] == "completed")
         incompatible_n = sum(1 for o in obs_list if o["status"] == "incompatible")
         failed_n = sum(1 for o in obs_list if o["status"] == "failed")
+        skipped_n = sum(1 for o in obs_list if o["status"] == "skipped")
+        interrupted_n = sum(1 for o in obs_list if o["status"] == "interrupted")
+        entry_interrupted = result.run.get("status") == "interrupted" or interrupted_n > 0
+        if entry_interrupted:
+            interrupted_pending = True
 
         eval_path: Path | None = None
         eval_md_path: Path | None = None
@@ -778,54 +1024,65 @@ def run_suite(
             if entry.scenario_id in (REF004_SCENARIO, REF007_SCENARIO)
             else "skipped"
         )
-        if evaluate:
-            profile = workload.reference_profile if workload is not None else builtin_profile
-            if profile is not None:
-                if builtin_profile is not None and entry.source_spec in CONDITIONS:
-                    language_report, artifact = _derive(result_path, dataset, profile)
-                    write_language_report(language_report, entry_dir / "language")
-                    if paired:
-                        language_reports.append(language_report)
-                else:
-                    artifact = evaluate_result(
-                        result_path,
-                        dataset=dataset,
-                        profile=profile,
-                        evaluator="eval-v2",
-                    )
-                    if entry.source_spec in CODE_DATASETS:
-                        code_profile = load_builtin_code_profile(
-                            entry.source_spec,
-                            dataset=dataset,
-                            reference_profile=profile,
-                        )
-                        code_report = derive_code_report(
+        try:
+            # Confirm concise result report renders cleanly without throwing
+            render_report(result)
+            if evaluate:
+                profile = workload.reference_profile if workload is not None else builtin_profile
+                if profile is not None:
+                    assert opt_dataset is not None
+                    if builtin_profile is not None and entry.source_spec in CONDITIONS:
+                        language_report, artifact = _derive(result_path, opt_dataset, profile)
+                        write_language_report(language_report, entry_dir / "language")
+                        if paired:
+                            language_reports.append(language_report)
+                    else:
+                        artifact = evaluate_result(
                             result_path,
-                            dataset=dataset,
-                            reference_profile=profile,
-                            code_profile=code_profile,
+                            dataset=opt_dataset,
+                            profile=profile,
+                            evaluator="eval-v2",
                         )
-                        write_code_report(code_report, entry_dir / "code")
-                eval_dir = entry_dir / "evaluation"
-                eval_path = write_evaluation(artifact, eval_dir)
-                eval_md_path = eval_dir / "evaluation.md"
-                eval_data = artifact.to_dict()
-                suf_measured = sum(
-                    1
-                    for r in as_array(eval_data["rows"])
-                    if as_object(as_object(r).get("sufficiency", {})).get("state") == "measured"
-                )
-                eval_status = "evaluated_v2"
-            else:
-                eval_status = "omitted_no_builtin_profile"
+                        if entry.source_spec in CODE_DATASETS:
+                            code_profile = load_builtin_code_profile(
+                                entry.source_spec,
+                                dataset=opt_dataset,
+                                reference_profile=profile,
+                            )
+                            code_report = derive_code_report(
+                                result_path,
+                                dataset=opt_dataset,
+                                reference_profile=profile,
+                                code_profile=code_profile,
+                            )
+                            write_code_report(code_report, entry_dir / "code")
+                    eval_data = artifact.to_dict()
+                    suf_measured = sum(
+                        1
+                        for r in as_array(eval_data["rows"])
+                        if as_object(as_object(r).get("sufficiency", {})).get("state") == "measured"
+                    )
+                    eval_dir = entry_dir / "evaluation"
+                    eval_path = write_evaluation(artifact, eval_dir)
+                    eval_md_path = eval_dir / "evaluation.md"
+                    eval_status = "evaluated_v2"
+                else:
+                    eval_status = "omitted_no_builtin_profile"
+        except KeyboardInterrupt as exc:
+            raised_interrupt = exc
+            interrupted_pending = True
+            eval_path = None
+            eval_md_path = None
+            suf_measured = None
+            eval_status = "interrupted"
 
-        budget_view = _effective_budget_view(config)
+        budget_view = _effective_budget_view(opt_config)
         executed.append(
             SuiteEntryExecution(
                 entry_id=entry.entry_id,
                 scenario_id=entry.scenario_id,
                 definition_fingerprint=definition.fingerprint,
-                instance_fingerprint=instance.fingerprint,
+                instance_fingerprint=opt_instance.fingerprint,
                 run_id=run_id,
                 configured_observations=len(obs_list),
                 completed_observations=completed_n,
@@ -839,11 +1096,18 @@ def run_suite(
                 evaluation_status=eval_status,
                 strategies=entry.strategies,
                 resource_budget=budget_view,
+                execution_status="interrupted" if entry_interrupted else "executed",
+                skipped_observations=skipped_n,
+                interrupted_observations=interrupted_n,
             )
         )
 
     if paired:
-        _write_suite_companion(language_reports, dest / "language")
+        try:
+            _write_suite_companion(language_reports, dest / "language")
+        except KeyboardInterrupt as exc:
+            if raised_interrupt is None:
+                raised_interrupt = exc
     exec_tuple = tuple(executed)
     base_payload: dict[str, Json] = {
         "schema": SUITE_SUMMARY_SCHEMA,
@@ -876,6 +1140,13 @@ def run_suite(
         raise ScenarioError(f"output: failed writing suite summary ({exc})") from None
     finally:
         os.close(dir_fd)
+
+    if suite.suite_id == RETRIEVAL_SUITE_ID and evaluate:
+        study = derive_retrieval_study(dest)
+        write_retrieval_study(study, dest)
+
+    if raised_interrupt is not None:
+        raise raised_interrupt
 
     return SuiteRunResult(
         schema=SUITE_SUMMARY_SCHEMA,

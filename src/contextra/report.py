@@ -7,8 +7,9 @@ from typing import TYPE_CHECKING
 
 from .accounting import ESTIMATOR
 from .cache import CACHE_SCHEMA
-from .jsonio import EconomicsError, Json, as_array, as_number, as_object, canonical
+from .jsonio import EconomicsError, Json, as_array, as_number, as_object, as_string, canonical
 from .results import ExperimentResult
+from .retrieval_treatments import RESULT_V5_SCHEMA
 
 if TYPE_CHECKING:
     from .economics import EconomicsArtifact
@@ -51,6 +52,7 @@ def _provider_cost_detail(value: Json) -> str:
 def render_report(result: ExperimentResult) -> str:
     data = result.to_dict()
     hybrid = "hybrid_preparation" in data
+    v5 = data["schema"] == RESULT_V5_SCHEMA
     run = as_object(data["run"])
     provider = as_object(data["provider"])
     dataset = as_object(data["dataset"])
@@ -65,14 +67,71 @@ def render_report(result: ExperimentResult) -> str:
         "",
     ]
     if provider["kind"] == "offline":
-        lines += [
-            "**Deterministic offline test provider. These results verify software behavior "
-            "only; they are not evidence of real model performance or billing.**",
-            "",
-        ]
+        if v5 and data.get("generation_execution_source") == "injected_provider":
+            lines += [
+                "**Authorized injected Python provider executing under `offline` identity. "
+                "Verify supplied test-double provenance before interpreting results.**",
+                "",
+            ]
+        else:
+            lines += [
+                "**Deterministic offline test provider. These results verify software behavior "
+                "only; they are not evidence of real model performance or billing.**",
+                "",
+            ]
     embedding = as_object(data.get("embedding", {}))
     has_dense = "kind" in embedding
     passage_evidence = as_object(experiment["methods"]).get("evidence_coverage") == "doc-passage-v1"
+    if v5:
+        rt = as_object(data["retrieval_treatment"])
+        rp = as_object(data["retrieval_preparation"])
+        obs_resolved = sorted(
+            {
+                as_string(o["resolved_model"])
+                for o in map(as_object, as_array(data["observations"]))
+                if "resolved_model" in o
+            }
+        )
+        gen_src = as_string(data["generation_execution_source"])
+        lines.extend(
+            [
+                "## Retrieval treatment",
+                "",
+                f"Generation execution source: {_cell(gen_src)}."
+                + (
+                    f" Observed resolved models: {', '.join(_cell(m) for m in obs_resolved)}."
+                    if obs_resolved
+                    else ""
+                ),
+                f"Strategy: {_cell(rt['strategy_id'])}. Segmentation: {_cell(rt['segmentation'])}. "
+                f"Scoring: {_cell(rt['scoring'])}. Reranker: {_cell(rt['reranker'])}.",
+                f"Candidate depth (C): {_cell(rt['candidate_depth'])}; "
+                f"selected top-k: {_cell(rt['top_k'])}. "
+                f"Assembly: {_cell(rt['assembly'])}.",
+                f"Treatment fingerprint: {_cell(rt['treatment_fingerprint'])}. "
+                f"Index SHA-256: {_cell(rt['retrieval_index_sha256'])}.",
+                f"Manifest chunks: {_cell(rp['chunk_count'])}; "
+                f"bytes total/unique/redundant: {_cell(rp['total_chunk_utf8_bytes'])}"
+                f"/{_cell(rp['unique_chunk_utf8_bytes'])}"
+                f"/{_cell(rp['redundant_chunk_utf8_bytes'])}; "
+                f"chars total/unique/redundant: {_cell(rp['total_chunk_chars'])}/"
+                f"{_cell(rp['unique_chunk_chars'])}/{_cell(rp['redundant_chunk_chars'])}.",
+                f"Preparation timings (ms): segmentation={_detail(rp['segmentation_ms'])}, "
+                f"lexical_setup={_detail(rp['lexical_setup_ms'])}, "
+                f"corpus_embedding={_detail(rp['corpus_embedding_ms'])}.",
+                "",
+            ]
+        )
+        if "chunk_size" in rt:
+            lines.insert(
+                -1,
+                f"Window parameters: chunk_size={_cell(rt['chunk_size'])}, "
+                f"chunk_overlap={_cell(rt['chunk_overlap'])}.",
+            )
+        if "lexical_analyzer" in rt:
+            lines.insert(-1, f"Lexical analyzer: {_cell(rt['lexical_analyzer'])}.")
+        if "fusion_constant" in rt:
+            lines.insert(-1, f"RRF fusion constant: {_cell(rt['fusion_constant'])}.")
     if has_dense:
         preparation = as_object(data["embedding_preparation"])
         prep_timings = as_object(data["embedding_preparation_timings"])
@@ -81,7 +140,12 @@ def render_report(result: ExperimentResult) -> str:
                 "## Dense RAG",
                 "",
                 f"Embedding provider: {_cell(embedding['kind'])}. "
-                f"Requested model: {_cell(embedding['requested_model'])}. "
+                + (
+                    f"Execution source: {_cell(embedding['execution_source'])}. "
+                    if "execution_source" in embedding
+                    else ""
+                )
+                + f"Requested model: {_cell(embedding['requested_model'])}. "
                 f"Resolved model: {_detail(embedding['resolved_model'])}.",
                 f"Dimension: {_detail(embedding['dimension'])}. "
                 f"Digest: {_detail(embedding['digest'])}. "
@@ -235,6 +299,8 @@ def render_report(result: ExperimentResult) -> str:
         columns.extend(
             ("Query embed ms", "Search ms", "Generation ms", "Embed tokens", "Embed cost")
         )
+    if v5:
+        columns.extend(("Candidate pool", "Selected chunks", "Redundant bytes", "Retrieval ms"))
     lines += [
         "",
         "## Per-question observations",
@@ -335,6 +401,30 @@ def render_report(result: ExperimentResult) -> str:
             cells.extend(
                 _detail(query[name]) if name in query else "not applicable"
                 for name in ("tokens", "cost")
+            )
+        if v5:
+            trace = as_object(o["trace"])
+            if "stages" in trace:
+                pool_n = len(as_array(trace.get("candidate_pool", [])))
+                sel_n = len(as_array(trace.get("selected", [])))
+                red_b = (
+                    as_object(trace["context_redundancy"]).get(
+                        "redundant_selected_utf8_bytes", "unavailable"
+                    )
+                    if "context_redundancy" in trace
+                    else "unavailable"
+                )
+            else:
+                pool_n = 0
+                sel_n = 0
+                red_b = "unavailable"
+            cells.extend(
+                (
+                    _cell(pool_n),
+                    _cell(sel_n),
+                    _cell(red_b),
+                    _detail(times["retrieval_ms"]),
+                )
             )
         lines.append("| " + " | ".join(cells) + " |")
     lines += ["", "## Failures, incompatibility and interruption", ""]

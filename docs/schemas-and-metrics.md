@@ -290,3 +290,83 @@ alignment as unverified. It leaves the experiment configuration as supplied.
   contamination, and M9 deferrals (structural AST chunking, identifier splitting,
   exact-search retrieval; Python AST used offline for QA only, zero parser
   dependencies added).
+
+## Retrieval Configuration Experiments (`schema_version = 2`, `contextra.result/5`, `contextra.retrieval-study/1`)
+
+- **Opt-in Configuration (`schema_version = 2`)**: Accepts a single retrieval
+  strategy (`lexical_rag`, `dense_rag`, or `fusion_rag`) and a closed
+  `[retrieval]` table (`segmentation`, optional `chunk_size`/`chunk_overlap`,
+  optional `lexical_analyzer`, `candidate_depth` `C`, `reranker`), keeping all
+  `schema_version = 1` defaults, Full Context, Hybrid, CAG, and `result/1`–`result/4`
+  contracts unchanged.
+- **Segmentation & Overlap Semantics**:
+  - `paragraph-v1`: preserves historical blank-line splitting, `doc#position`
+    identifiers, and parity with schema-1 baselines.
+  - `whitespace-window-v1`: splits documents by maximal non-whitespace spans
+    (`\S+`) in Python Unicode semantics (not a model token count) with `8 <= chunk_size <= 256`
+    and `0 <= chunk_overlap < chunk_size`. Window `0` starts at character `0`;
+    each subsequent window steps by `S - O` units until reaching the end of the
+    document (`len(text)`), preserving boundary whitespace, indentation, and CRLF/LF.
+    Window chunks receive opaque `chunk-v1:<sha256>` identifiers so they are never
+    confused with canonical `doc#position` paragraph gold IDs.
+- **Lexical Analyzers & BM25**:
+  - `lexical-v1` remains untouched.
+  - `identifier-v1` extracts `\w+(?:[-_./]\w+)*` matches and emits three
+    channels (`folded:`, `exact:`, and `part:` split on `.`, `/`, `-`, `_`,
+    camelCase, acronym-to-capitalized-word, and letter/digit boundaries), omitting
+    stopword-only matches/parts and deduplicating within each match while
+    preserving occurrences across matches. Comments and string literals are tokenized
+    identically to code identifiers (not AST/symbol resolution).
+- **Candidate Depth (`C`) vs Delivered `top_k` (`k`), Fusion (`rrf-v1`), and Reranking**:
+  - `1 <= top_k <= candidate_depth <= 64`. `fusion_rag` runs both lexical BM25
+    and independent-mode dense `cosine-f64-v1` over the same chunk manifest,
+    combines up to `C` candidates from each list via unweighted Reciprocal Rank
+    Fusion (`1/(60 + rank_i)`, exact rational `Fraction` ordering with canonical
+    corpus tie-breaking), and truncates the union (`<= 2C`) to `C`.
+  - **Fusion RAG vs Hybrid vs CAG**: `fusion_rag` fuses two retrieval rankers;
+    it is distinct from `hybrid` (which routes whole-document Full Context vs
+    lexical retrieval against a token cap) and `cag` (complete-corpus prefix caching).
+  - Reranker `exact-token-coverage-v1` scores each candidate in the `C`-pool by
+    the fraction of distinct non-stopword case-sensitive raw question tokens
+    present in the chunk slice, breaking ties by incoming pool rank, before
+    selecting `[:top_k]` in rank order without deduplicating overlap or compressing
+    text. Raw scores across BM25, cosine, RRF, and token-coverage scales are not
+    directly comparable.
+- **Evaluation, Sufficiency & Replay Boundaries**:
+  - `delivered-span-sufficiency-v1` (`eval-v2`) evaluates per-document interval
+    unions against invariant `reference-profile/2` coordinates regardless of chunk
+    boundaries. `whitespace-window-v1` marks legacy annotated-passage ranking
+    `not_applicable` (`noncanonical_segmentation`).
+  - `contextra.retrieval-study/1` additionally reports pre-delivery diagnostic
+    `candidate_sufficiency` (over the `C`-pool) and `selected_plan_sufficiency`
+    (over `[:top_k]` prior to budget checks) separately from actual
+    `delivered_sufficiency` and answer quality.
+  - Preparation (`segmentation_ms`, `lexical_setup_ms`, `corpus_embedding_ms`,
+    manifest bytes/redundancy) and per-question stages are recorded distinctly.
+  - Excluded in M9: contextual and Anthropic/CAG `schema_version = 2` combinations,
+    generic `economics`/`inspect`/`compare`/`export`/`language-report` admission
+    for `contextra.result/5` (all fail closed explicitly), AST/neural rerankers,
+    equal-token packing (equal `k` does not imply equal context tokens across
+    chunk sizes/overlaps), universal optimal settings, real semantic claims for
+    `hash-bow-v1`, and M10 statistical inference.
+  - Non-offline dense similarity scores cannot be independently recomputed during
+    offline replay without persisted vectors (`dense_scores_verified = false`);
+    offline `hash-bow-v1` (`offline_fixture`) runs are deterministically
+    recomputed and verified.
+  - `contextra.result/5` distinguishes `generation_execution_source` and
+    `embedding.execution_source` across `offline_fixture`, `injected_provider`,
+    `simulated_transport`, and `endpoint`, records `resolved_model` when
+    reported by an attempted generator, and enforces bounded `<= 32 MiB`
+    symlink-free JSON I/O with strict schema validation and stage transition
+    checks.
+  - `contextra.retrieval-study/1` cryptographically binds `suite_summary/1`,
+    per-cell manifests/profiles, frozen cell treatments, evaluations,
+    execution/evaluation interruption states, sequential ordering, on-disk run
+    and evaluation layout, and budgets; preserves generation evidence alongside
+    explicit unavailable evaluation states when evaluation is interrupted,
+    retains interrupted/unstarted cells and scheduled denominators without
+    silently dropping observations, and tracks measurement origin and
+    completeness (`complete`/`partial`/`unavailable`) separately for planned vs.
+    submitted prompt tokens, completion tokens, embeddings, timings, and
+    applicable pricing.
+  - REF-004 A05 and REF-007 independent human scientific certifications remain pending.

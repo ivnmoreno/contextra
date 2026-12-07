@@ -184,9 +184,15 @@ class OpenAICompatibleProvider:
                 raise ProviderError(category, usage=_usage(data), diagnostic=diagnostic) from None
             choice = as_object(as_array(data["choices"])[0])
             text = as_string(as_object(choice["message"])["content"])
+            raw_model = data.get("model")
+            resolved_model = (
+                raw_model.strip() if isinstance(raw_model, str) and raw_model.strip() else None
+            )
             if key:
                 text = text.replace(key, "[REDACTED]")
-            return GenerationResponse(text, _usage(data))
+                if resolved_model is not None:
+                    resolved_model = resolved_model.replace(key, "[REDACTED]")
+            return GenerationResponse(text, _usage(data), resolved_model)
         except ProviderError:
             raise
         except TimeoutError:

@@ -196,7 +196,15 @@ Deterministically materializes a bounded synthetic workload (`manifest.json`, `d
 contextra suite list [--format {summary,json}]
 ```
 
-Lists reproducible offline benchmark suites (`smoke`, `core`, and the static REF-014 `cache` suite).
+Lists reproducible offline benchmark suites (`smoke`, `core`, `cache`, `multilingual`, `code`, and `retrieval`).
+
+### `contextra suite show`
+
+```bash
+contextra suite show SUITE_ID [--format {summary,json}]
+```
+
+Displays the entries, workloads, strategies, and expected observation counts of a built-in suite without running generation or embedding providers.
 
 ### `contextra suite run`
 
@@ -204,7 +212,15 @@ Lists reproducible offline benchmark suites (`smoke`, `core`, and the static REF
 contextra suite run SUITE_ID --output-dir DIR [--evaluate] [--format {summary,json}]
 ```
 
-Executes each suite entry offline through `run_experiment` (and `evaluate_result` when `--evaluate` is supplied for generated entries), refusing existing directories and publishing `suite_summary.json` (`contextra.suite-summary/1`) and `suite_report.md`.
+Executes each suite entry offline through `run_experiment` (and `evaluate_result` when `--evaluate` is supplied), refusing existing directories and publishing `suite_summary.json` (`contextra.suite-summary/1`) and `suite_report.md` (plus `retrieval_study.json` and `retrieval_study.md` for `retrieval --evaluate`).
+
+### `contextra suite summary`
+
+```bash
+contextra suite summary SUITE_DIR [--verify] [--study FILE] [--output-dir DIR] [--format {summary,json}]
+```
+
+Derives (`derive_retrieval_study`) or source-verifies (`--verify`) a `contextra.retrieval-study/1` study summary directly against the executed `retrieval` suite's saved `result/2` and `result/5` artifacts, original datasets, and evaluator profiles.
 
 See the [REF-014 CLI walkthrough](prompt-caching.md#run-ref-014-offline) for cache-aware pricing and portable comparison commands.
 
@@ -252,5 +268,19 @@ contextra code-report RESULT (--builtin NAME | --dataset DIR --reference-profile
 publishes `code-report.json` (`contextra.code-report/1`) and `code-report.md`
 exclusively (`O_EXCL`/`O_NOFOLLOW`). Passing `--builtin` forbids explicit
 `--reference-profile` or `--code-profile`; custom `--dataset` directories forbid
-symlinks and require both `--reference-profile` and `--code-profile`. Exit codes:
-`0` success, `2` validation/verification/CLI error, `130` interrupted.
+symlinks and require both `--reference-profile` and `--code-profile`. `code-report`
+accepts both legacy `result/1`–`result/4` and schema-2 `contextra.result/5`
+artifacts. Exit codes: `0` success, `2` validation/verification/CLI error, `130`
+interrupted.
+
+## Retrieval Configuration Experiments (`schema_version = 2` / `contextra.result/5`)
+
+- `contextra run CONFIG --output-dir DIR`: accepts opt-in `schema_version = 2`
+  TOML files (`[retrieval]` + single strategy `lexical_rag`, `dense_rag`, or
+  `fusion_rag`) and writes `contextra.result/5` + `report.md`.
+- `contextra report`, `contextra evaluate --evaluator eval-v2`, and
+  `contextra code-report` support `contextra.result/5`.
+- Legacy generic `contextra inspect`, `contextra compare`, `contextra export`,
+  `contextra economics`, and `contextra language-report` fail closed with exit
+  code `2` when given `contextra.result/5` (alone or mixed with `result/1`–`result/4`),
+  directing users to `contextra report` and `contextra suite summary`.

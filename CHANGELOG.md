@@ -6,6 +6,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added — Feature 012: Retrieval Configuration Experiments (M9)
+
+- Added opt-in configuration `schema_version = 2` and single-strategy result contract `contextra.result/5` supporting configurable segmentation (`paragraph-v1`, `whitespace-window-v1` with non-whitespace `chunk_size` and `chunk_overlap`), identifier-aware lexical analysis (`identifier-v1` emitting `folded:`, `exact:`, and `part:` channels over the existing BM25 kernel), independent-mode dense retrieval reuse (`cosine-f64-v1`), unweighted Reciprocal Rank Fusion (`fusion_rag` via `rrf-v1`, constant `60`), and deterministic candidate-only reranking (`exact-token-coverage-v1` vs `none`) with separate `candidate_depth` (`C`) and delivered `top_k` (`k`).
+- Extended source-bound offline replay, `eval-v2` (preserving invariant `reference-profile/2` span-union sufficiency, separating candidate/selected/delivered sufficiency diagnostics, and marking `whitespace-window-v1` legacy paragraph ranking `not_applicable` with `noncanonical_segmentation`), native `contextra report`, and `contextra code-report` for `contextra.result/5` while enforcing fail-closed rejection of `contextra.result/5` in legacy generic `economics`, `inspect`, `compare`, `export`, and `language-report`.
+- Added the frozen 58-run, 774-observation offline `retrieval` benchmark suite across `N1`, `N2`, `C1`, `C2`, and `C3`, source-verified native study summary `contextra.retrieval-study/1` (`derive_retrieval_study`, `verify_retrieval_study`, `write_retrieval_study`, `load_retrieval_study`), CLI subcommands `contextra suite show` and `contextra suite summary`, and `examples/retrieval/` + `examples/retrieval_offline_demo.py` (with zero new runtime dependencies; REF-004 A05 and REF-007 provisional human scientific reviews remain pending).
+
 ### Added — Feature 011: Code Workloads (M8, REF-007)
 
 - Packaged three immutable schema-2 repository snapshots (`ref007-python-r1-v1`, `ref007-python-r2-v1`, and `ref007-typescript-r1-v1`) covering original Apache-2.0 Python (`harbor-routing`) and TypeScript (`orchard-routing`) fixtures (48 questions total; Python revisions share paths and 16 identical questions with 4 controlled answer changes), marked `provisional` pending independent human scientific review.

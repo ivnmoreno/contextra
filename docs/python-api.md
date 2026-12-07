@@ -392,3 +392,34 @@ verify_code_report(
 For custom schema-2 post-run analysis, use `load_code_profile(path, dataset=..., reference_profile=...)`.
 `view_code_lines` provides read-only 1-based inclusive line inspection over
 `Dataset.corpus` without materializing files or executing source code.
+
+## Retrieval Configuration Experiments (M9)
+
+```python
+from contextra import (
+    derive_retrieval_study,
+    get_suite,
+    load_config,
+    load_retrieval_study,
+    render_report,
+    render_retrieval_study_markdown,
+    run_experiment,
+    run_suite,
+    verify_retrieval_study,
+    write_retrieval_study,
+)
+
+cfg = load_config("examples/retrieval/fusion_window_code.toml")
+result = run_experiment(cfg, output_dir="m9-single-run")
+print(render_report(result))
+
+suite_res = run_suite("retrieval", "m9-study-run", evaluate=True)
+study = verify_retrieval_study(
+    suite_res.output_dir / "retrieval_study.json",
+    suite_res.output_dir,
+)
+```
+
+- Public types and functions exported from `contextra`: `RetrievalTreatment`, `ChunkRecord`, `RetrievalStudySummary`, `derive_retrieval_study`, `verify_retrieval_study`, `load_retrieval_study`, `render_retrieval_study_markdown`, `write_retrieval_study`.
+- `load_config` / `ExperimentConfig.from_dict` validate `schema_version = 2` (`strategies.enabled` length 1 from `lexical_rag`, `dense_rag`, `fusion_rag`; `1 <= top_k <= candidate_depth <= 64`; `8 <= chunk_size <= 256`; `0 <= chunk_overlap < chunk_size`; `independent` embedding mode only; `offline` or `openai_compatible` generation providers).
+- `derive_economics`, `project_run`, `compare_runs`, `write_export_bundle`, and `derive_language_report` raise `EconomicsError` or `ReportingError` when passed `contextra.result/5`.

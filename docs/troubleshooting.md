@@ -152,3 +152,22 @@ new directory.
   `extractive-v1` baseline returning extracted text rather than JSON objects;
   switch to a separately authorized instruction-following provider for structured
   answer measurements.
+
+## M9 `schema_version = 2` / `contextra.result/5` Validation & Compatibility Errors
+
+- **Retrieval Config Errors (`ConfigError`)**: `schema_version = 2` requires
+  `[retrieval]` and a single strategy in `strategies.enabled` (`lexical_rag`,
+  `dense_rag`, or `fusion_rag`). `whitespace-window-v1` requires integer
+  `chunk_size` (`8..256`) and `chunk_overlap` (`0 <= overlap < chunk_size`),
+  whereas `paragraph-v1` forbids both fields. `dense_rag` forbids
+  `retrieval.lexical_analyzer`; `lexical_rag` forbids `[embedding]`; `contextual`
+  embeddings and `anthropic` generation providers are excluded in schema 2.
+- **Generic Export / Economics Rejection (`contextra.result/5`)**: `inspect`,
+  `compare`, `export`, `economics`, and `language-report` intentionally reject
+  `contextra.result/5` inputs (even when mixed with `result/1`–`result/4`). Use
+  `contextra report`, `contextra evaluate --evaluator eval-v2`, `contextra code-report`,
+  and `contextra suite summary --verify` instead.
+- **`noncanonical_segmentation` in `eval-v2`**: Expected for `whitespace-window-v1`
+  runs because windowed chunk IDs (`chunk-v1:...`) do not map 1:1 to canonical
+  `doc#position` gold paragraphs; use `delivered-span-sufficiency-v1` (`sufficiency`)
+  and `candidate_sufficiency` / `selected_plan_sufficiency` in the study summary.

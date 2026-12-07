@@ -161,3 +161,23 @@ requires evidence from that execution.
   `reference-profile/2`, and `code-profile/1` inputs. Digests establish
   input consistency and tamper evidence, not independent source authenticity or
   human scientific certification.
+
+## 9. M9 Retrieval Experiment Bounds & Result/5 Boundary
+
+- **Strict v5 Bounds**: `schema_version = 2` / `contextra.result/5` enforces
+  `<= 64` documents, `<= 128` questions, `<= 256 KiB` aggregate source UTF-8,
+  `<= 32 KiB` per document, `<= 4 KiB` per question, `<= 512` chunks total
+  (preflighted before explosive overlap materialization), `<= 2 MiB` aggregate
+  chunk UTF-8 bytes, `<= 64` candidates per list (`1 <= top_k <= candidate_depth <= 64`),
+  `<= 128` fusion union items, `<= 64` study runs, `<= 1024` study observations,
+  and `<= 32 MiB` per v5 result or study artifact.
+- **Native Retention & Fail-Closed Exports**: Native `contextra.result/5`
+  artifacts retain generated answers, evaluator references, and optionally
+  `delivered_context.text`, and omit raw embedding vectors and secrets. Because
+  `result/5` is not a sanitized portable export, generic `project_run`
+  (`inspect`), `compare_runs`, `write_export_bundle` (`export`), `derive_economics`,
+  and `derive_language_report` fail closed on `contextra.result/5`.
+- **No Code Execution & Study Verification**: All corpus documents remain inert
+  UTF-8 text; `verify_retrieval_study` (`contextra suite summary --verify`)
+  recomputes every cell from original results, datasets, and profiles without
+  trusting summary claims alone.

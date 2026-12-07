@@ -832,12 +832,16 @@ def _execution_mode(
                 if isinstance(emb_src, str):
                     emb_sources.add(emb_src)
 
+    if (
+        "injected_provider" in sources | emb_sources
+        or ("simulated_transport" in sources | emb_sources)
+        or (emb_remote and emb_simulated)
+    ):
+        return "mixed_or_unknown"
     if kind == "offline":
         if emb_live or (emb_remote and "endpoint" in emb_sources):
             return "mixed_or_unknown"
         return "offline_fixture"
-    if "simulated_transport" in sources | emb_sources or (emb_remote and emb_simulated):
-        return "mixed_or_unknown"
     if emb_kind == "offline" or "offline_fixture" in sources or "offline_fixture" in emb_sources:
         if sources == {"offline_fixture"} and not emb_live:
             return "offline_fixture"
