@@ -284,3 +284,22 @@ interrupted.
   `contextra economics`, and `contextra language-report` fail closed with exit
   code `2` when given `contextra.result/5` (alone or mixed with `result/1`–`result/4`),
   directing users to `contextra report` and `contextra suite summary`.
+
+## Statistical Analysis (`contextra analyze`, Feature 013 / M10)
+
+Derive or source-verify reproducible finite-workload descriptive summaries, unit/cluster
+contrasts, conditional inferential tests (when an external design satisfies every
+scientific and technical eligibility requirement), Holm-Bonferroni family adjustments,
+rational break-even curves, and observed conditional Pareto frontiers strictly offline:
+
+```text
+contextra analyze PLAN.json --source-root DIR --output-dir NEW_DIR [--format summary|json]
+contextra analyze PLAN.json --source-root DIR --verify FILE [--format summary|json]
+```
+
+- `PLAN.json`: closed `contextra.analysis-plan/1` JSON file (max `1 MiB`, max JSON depth `24`, strict UTF-8 without duplicate keys or non-finite numbers).
+- `--source-root DIR`: directory pin under which all relative plan paths (`sources` or `suite`, datasets, profiles, evaluations, pricing, economics, and cluster maps) are resolved without following symlinks or `..` traversals.
+- `--output-dir NEW_DIR`: creates a non-existing directory and atomically publishes `analysis.json` (`contextra.statistical-analysis/1`) and context-escaped `analysis.md` (with full rollback if interrupted before commit).
+- `--verify FILE`: checks saved `analysis.json` schema, invariants, `content_sha256`, and recomputes everything from original files under `--source-root`, rejecting even coherent rehashed edits.
+- `--format summary|json`: emits concise terminal summary (default) or canonical JSON (`analysis.json` payload) on stdout.
+- Exit codes: `0` success, `2` invalid flags/plan/source/verification/storage error, `3` `AuthorizationError`, `130` pre-commit `KeyboardInterrupt`.

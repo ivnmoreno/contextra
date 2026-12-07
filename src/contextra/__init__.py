@@ -40,6 +40,7 @@ from .jsonio import (
     EvaluationError,
     ReportingError,
     ScenarioError,
+    StatisticsError,
 )
 from .language_report import (
     LanguageReport,
@@ -99,6 +100,16 @@ from .scenarios import (
     load_scenario_instance,
     measure_dataset_characteristics,
 )
+from .statistics import (
+    AnalysisPlan,
+    StatisticalAnalysis,
+    derive_analysis,
+    load_analysis,
+    load_analysis_plan,
+    render_analysis_markdown,
+    verify_analysis,
+    write_analysis,
+)
 from .suites import (
     BenchmarkSuite,
     SuiteEntry,
@@ -111,6 +122,7 @@ from .suites import (
 
 __all__ = [
     "AuthorizationError",
+    "AnalysisPlan",
     "BenchmarkSuite",
     "BundleVerification",
     "CODE_SYSTEM_PROMPT",
@@ -154,6 +166,8 @@ __all__ = [
     "ScenarioDefinition",
     "ScenarioError",
     "ScenarioInstance",
+    "StatisticalAnalysis",
+    "StatisticsError",
     "SuitabilityCriteria",
     "SuiteEntry",
     "SuiteEntryExecution",
@@ -161,6 +175,7 @@ __all__ = [
     "__version__",
     "check_dataset_suitability",
     "compare_runs",
+    "derive_analysis",
     "derive_code_report",
     "derive_economics",
     "derive_retrieval_study",
@@ -183,6 +198,8 @@ __all__ = [
     "load_pricing",
     "load_projection",
     "load_reference_profile",
+    "load_analysis",
+    "load_analysis_plan",
     "load_result",
     "load_retrieval_study",
     "load_scenario_definition",
@@ -192,6 +209,7 @@ __all__ = [
     "render_comparison_csv",
     "render_comparison_html",
     "render_comparison_markdown",
+    "render_analysis_markdown",
     "render_economics_report",
     "render_evaluation_report",
     "render_projection_csv",
@@ -202,9 +220,11 @@ __all__ = [
     "run_experiment",
     "run_suite",
     "verify_bundle",
+    "verify_analysis",
     "verify_code_report",
     "verify_retrieval_study",
     "view_code_lines",
+    "write_analysis",
     "write_code_report",
     "write_economics",
     "write_evaluation",

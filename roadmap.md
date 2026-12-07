@@ -47,7 +47,7 @@ No production infrastructure or advanced verification tool is required before sp
 | M7 | Multilingual workloads | M2, M6 | Feature 010 technically accepted for provisional integration. Engineering closure requires successful pre-merge and post-merge CI. REF-004 scientific certification pending. |
 | M8 | Code workloads | M2, M6 | Integrated in PR #14; `REF-007` code profiles remain `provisional` pending independent human scientific review. |
 | M9 | Retrieval configuration experiments | M2, M4, M6 | Feature 012 implemented on local branch pending independent technical acceptance and CI. |
-| M10 | Statistical analysis | M4, M6, comparable repeated observations from prior milestones | Planned |
+| M10 | Statistical analysis | M4, M6, comparable repeated observations from prior milestones | Feature 013 implemented on local branch pending independent technical acceptance and CI (`contextra.statistics`, `contextra.analysis-plan/1`, `contextra.statistical-analysis/1`, `contextra analyze`) |
 | M11 | Operational benchmarks | M2–M6, M10 where applicable | Planned |
 | M12 | Security and trust workloads | M3, M4, M6 and applicable operational support | Planned |
 | M13 | Expanded catalogue and release maturity | Applicable preceding milestones | Planned |
@@ -172,6 +172,8 @@ The detailed acceptance criteria remain in `intent.md`; this table does not repl
 **Scope:** Appropriate summary statistics, paired differences, dispersion, confidence intervals, effect sizes and documented uncertainty; address missing/failed observations, repeated measurements and multiple comparisons as applicable. Add workload-specific break-even and Pareto analysis only with sufficient comparable cost and quality evidence.
 
 **Acceptance:** Independently checked statistical formulas and reproducible analysis over known fixtures and real observations where available. Report sample sizes, assumptions, missingness and limitations. Avoid significance or superiority claims unsupported by the study design.
+
+**Implementation status (Feature 013):** Implemented on the Feature 013 branch pending independent technical acceptance and CI with zero new runtime dependencies (`contextra.statistics`, `contextra.statistical_methods`, `contextra.statistical_model`, `contextra analyze`, `contextra.analysis-plan/1`, `contextra.statistical-analysis/1`); REF-004 A05 and REF-007 independent human certifications remain provisional/pending.
 
 ### M11 — Operational benchmarks
 

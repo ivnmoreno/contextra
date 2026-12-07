@@ -181,3 +181,9 @@ requires evidence from that execution.
   UTF-8 text; `verify_retrieval_study` (`contextra suite summary --verify`)
   recomputes every cell from original results, datasets, and profiles without
   trusting summary claims alone.
+
+## 10. Statistical Analysis Security & Privacy (`contextra.statistics` / M10)
+
+- **Strict Contained I/O & Bounds**: `load_analysis_plan` (`<= 1 MiB`), `derive_analysis` (`<= 64 MiB` per result source, `<= 32 MiB` `result/5` / output JSON / Markdown, `<= 256 MiB` cumulative reads), and `load_analysis`/`verify_analysis` enforce depth `<= 24`, strict JSON (rejecting duplicate keys, `NaN`/`Infinity`, bool-as-integer), and `O_RDONLY | O_DIRECTORY | O_NOFOLLOW` descriptor-pinned opening rejecting symlinks, `..` traversal, absolute plan paths, and FIFOs (`O_NONBLOCK` + `S_ISREG`).
+- **Atomic Exclusive Publication**: `write_analysis` exclusively creates the target directory, writes `analysis.md` cleanly through `escape_markdown_cell` context escaping, writes `.analysis.json.tmp` (`O_EXCL | O_NOFOLLOW`), commits via `os.link` -> `analysis.json`, and rolls back only inode-owned files if aborted pre-commit.
+- **Canary Isolation & Tier Integrity**: Corpus contents, gold answers, provider credentials, raw local paths, and internal identifiers never enter `analysis.json`, `analysis.md`, or statistical errors (`source_alias`, `arm_alias`, `contrast_alias`, `family_alias`, `hypothesis_alias`, `hypothesis_digest`, `pair_alias`, `pareto_alias`, `run_alias`, `dataset_alias`, and safe hash-only `scenario_provenance` only). Loading a persisted `analysis.json` without `plan` and `source_root` validates closed nested schemas/invariants and stays pinned at `schema_digest_only_unverified`.

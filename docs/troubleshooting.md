@@ -171,3 +171,9 @@ new directory.
   runs because windowed chunk IDs (`chunk-v1:...`) do not map 1:1 to canonical
   `doc#position` gold paragraphs; use `delivered-span-sufficiency-v1` (`sufficiency`)
   and `candidate_sufficiency` / `selected_plan_sufficiency` in the study summary.
+
+## M10 `contextra analyze` / Statistical Eligibility Issues
+
+- **Inferential methods report `not_eligible` (`scientific_warrant: "descriptive_only"`)**: Expected whenever inputs use built-in datasets, generated scenarios, `offline_fixture`/`injected_provider`/`simulated_transport` runs, provisional `REF-004`/`REF-007` profiles, `CAG` prefix runs, or the M9 `retrieval` ablation suite, or when paired units have missing/failed observations under `strict_complete_pairs` (including incomplete `scheduled_success` rows) or `n < 2` (`n < 20` for percentile bootstrap). Descriptive summaries and sensitivity bounds still compute cleanly.
+- **`verify_analysis` rejects edited `analysis.json`**: Unlike `load_analysis(path)` alone (digest-only), `--verify FILE` recomputes the entire analysis from original files under `--source-root`, rejecting even coherently rehashed modifications.
+- **Break-even unavailable on `contextra.result/5` or CAG**: Linear break-even requires `contextra.economics/1|2` ledgers (`result/1`–`result/4` with `pricing/1|2`), equal currency/scope/scheduled workload size, explicit `stationary_marginal_assumed = true`, and opt-in `allow_cag_what_if = true` when either arm uses CAG.

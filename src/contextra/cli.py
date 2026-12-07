@@ -42,6 +42,7 @@ from .jsonio import (
     Json,
     ReportingError,
     ScenarioError,
+    StatisticsError,
     as_array,
     as_object,
     as_string,
@@ -1075,8 +1076,83 @@ def _code_report_cmd(argv: Sequence[str]) -> int:
     return 0
 
 
+class _AnalyzeParser(argparse.ArgumentParser):
+    def error(self, message: str) -> Never:
+        raise StatisticsError("analyze: invalid arguments; see --help")
+
+
+def _analyze_cmd(argv: Sequence[str]) -> int:
+    from .statistics import (
+        derive_analysis,
+        load_analysis_plan,
+        verify_analysis,
+        write_analysis,
+    )
+
+    parser = _AnalyzeParser(
+        prog="contextra analyze",
+        description="Derive or verify reproducible statistical analysis from original sources",
+    )
+    parser.add_argument("plan", type=Path)
+    parser.add_argument("--version", action="version", version=__version__)
+    parser.add_argument("--source-root", required=True, type=Path)
+    operation = parser.add_mutually_exclusive_group(required=True)
+    operation.add_argument("--output-dir", type=Path)
+    operation.add_argument("--verify", type=Path)
+    parser.add_argument("--format", choices=("summary", "json"), default="summary")
+    try:
+        args = parser.parse_args(argv)
+        plan = load_analysis_plan(args.plan)
+        if args.verify is not None:
+            analysis = verify_analysis(
+                args.verify,
+                plan=plan,
+                source_root=args.source_root,
+            )
+            doc = analysis.to_dict()
+            da = as_object(doc["design_assessment"])
+            if args.format == "json":
+                print(canonical(doc))
+            else:
+                print(
+                    f"status=verified schema={terminal_label(analysis.schema)} "
+                    f"tier={terminal_label(analysis.source_binding_tier)} "
+                    f"warrant={terminal_label(str(da['scientific_warrant']))} "
+                    f"contrasts={len(as_array(doc['contrasts']))} "
+                    f"content_sha256={terminal_label(analysis.content_sha256)}"
+                )
+        else:
+            analysis = derive_analysis(plan, source_root=args.source_root)
+            out_path = write_analysis(analysis, args.output_dir)
+            doc = analysis.to_dict()
+            da = as_object(doc["design_assessment"])
+            if args.format == "json":
+                print(canonical(doc))
+            else:
+                print(
+                    f"status=written path={terminal_label(str(out_path))} "
+                    f"schema={terminal_label(analysis.schema)} "
+                    f"tier={terminal_label(analysis.source_binding_tier)} "
+                    f"warrant={terminal_label(str(da['scientific_warrant']))} "
+                    f"contrasts={len(as_array(doc['contrasts']))} "
+                    f"content_sha256={terminal_label(analysis.content_sha256)}"
+                )
+    except KeyboardInterrupt:
+        return 130
+    except AuthorizationError as error:
+        print(f"contextra: error: {terminal_label(str(error))}", file=sys.stderr)
+        return 3
+    except (ContextraError, OSError, ValueError, RecursionError, OverflowError) as error:
+        detail = str(error) if isinstance(error, StatisticsError) else "analysis failed"
+        print(f"contextra: error: {terminal_label(detail)}", file=sys.stderr)
+        return 2
+    return 0
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     inputs = list(sys.argv[1:] if argv is None else argv)
+    if inputs[:1] == ["analyze"]:
+        return _analyze_cmd(inputs[1:])
     if inputs[:1] == ["evaluate"]:
         return _evaluate(inputs[1:])
     if inputs[:1] == ["economics"]:
@@ -1109,6 +1185,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     run.add_argument("--builtin", help="override the configured dataset by built-in name")
     report = commands.add_parser("report", help="inspect a saved result without execution")
     report.add_argument("result", type=Path)
+    commands.add_parser("analyze", help="derive or verify statistical analysis offline")
     commands.add_parser("evaluate", help="evaluate an existing saved result offline")
     commands.add_parser("economics", help="derive workload economics from a saved run")
     commands.add_parser("inspect", help="project and inspect a run safely offline")
