@@ -1,4 +1,4 @@
-"""End-to-end checks for M5 user documentation, HTML historical banners, and demo script."""
+"""End-to-end checks for M5 user documentation, the canonical HTML tutorial, and demo script."""
 
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ from contextra.cli import main
 ROOT = Path(__file__).parents[2]
 
 
-def test_docs_and_tutorial_banners_present_and_accurate() -> None:
+def test_docs_and_canonical_tutorial_present_and_accurate() -> None:
     expected_docs = (
         "getting-started.md",
         "cli-reference.md",
@@ -67,11 +67,21 @@ def test_docs_and_tutorial_banners_present_and_accurate() -> None:
     assert "docs/getting-started.md" in readme
     assert (ROOT / "CHANGELOG.md").is_file()
 
-    for html_name in ("contextra-readme-m3.html", "contextra-tutorial-m3.html"):
-        html_txt = (ROOT / "assets" / "tutorials" / html_name).read_text(encoding="utf-8")
-        assert "Historical Snapshot (M3 Edition)" in html_txt
-        assert "../../README.md" in html_txt
-        assert "../../docs/getting-started.md" in html_txt
+    tutorial_dir = ROOT / "assets" / "tutorials"
+    assert sorted(p.name for p in tutorial_dir.glob("*.html")) == ["tutorial.html"]
+    tutorial_path = tutorial_dir / "tutorial.html"
+    assert tutorial_path.is_file() and not tutorial_path.is_symlink()
+    html_txt = tutorial_path.read_text(encoding="utf-8")
+    assert "Complete hands-on tutorial" in html_txt
+    assert "../../README.md" in html_txt
+    assert "../../docs/getting-started.md" in html_txt
+    assert "assets/tutorials/tutorial.html" in readme
+    getting_started = (docs_dir / "getting-started.md").read_text(encoding="utf-8")
+    assert "../assets/tutorials/tutorial.html" in getting_started
+    assert "Content-Security-Policy" in html_txt
+    assert "connect-src 'none'" in html_txt
+    assert "<style>" in html_txt and "<script>" in html_txt
+    assert "<svg" in html_txt
 
 
 def test_reporting_offline_demo_and_documented_cli_workflow(tmp_path: Path, capsys: object) -> None:

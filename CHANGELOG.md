@@ -6,6 +6,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.1.0] - Public Research Preview
+
+First public release candidate covering accepted milestones M0–M9. Includes the
+canonical standalone tutorial, package metadata and manually gated distribution
+workflow. Publication is subject to release authorization and package-index verification.
+REF-004 A05 and REF-007 human scientific certifications remain outstanding.
+
 ### Added — Feature 012: Retrieval Configuration Experiments (M9)
 
 - Added opt-in configuration `schema_version = 2` and single-strategy result contract `contextra.result/5` supporting configurable segmentation (`paragraph-v1`, `whitespace-window-v1` with non-whitespace `chunk_size` and `chunk_overlap`), identifier-aware lexical analysis (`identifier-v1` emitting `folded:`, `exact:`, and `part:` channels over the existing BM25 kernel), independent-mode dense retrieval reuse (`cosine-f64-v1`), unweighted Reciprocal Rank Fusion (`fusion_rag` via `rrf-v1`, constant `60`), and deterministic candidate-only reranking (`exact-token-coverage-v1` vs `none`) with separate `candidate_depth` (`C`) and delivered `top_k` (`k`).

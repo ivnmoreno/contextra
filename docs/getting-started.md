@@ -2,6 +2,8 @@
 
 Contextra is a zero-runtime-dependency (Python 3.11+) benchmarking framework for comparing **Full Context**, **Retrieval-Augmented Generation (RAG)**, and **Hybrid** knowledge-delivery strategies.
 
+Open the [complete interactive tutorial](../assets/tutorials/tutorial.html) in a browser for a standalone, offline learning path through the accepted product.
+
 ## 1. Prerequisites & Installation
 
 Install from a cloned checkout (or a built wheel) inside an isolated virtual environment:
