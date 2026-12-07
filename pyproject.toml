@@ -5,12 +5,32 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "contextra"
 version = "0.1.0"
-description = "Compare Full Context, RAG, and Hybrid knowledge-delivery architectures with reproducible evaluation, workload economics, and portable exports"
+description = "Reproducible benchmarks for knowledge delivery architectures, retrieval configurations, evidence sufficiency, and resource economics"
 readme = "README.md"
 requires-python = ">=3.11"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
 dependencies = []
+authors = [{name = "Ivan Moreno"}]
+keywords = ["benchmarking", "information retrieval", "rag", "llm", "context engineering", "evaluation", "reproducibility"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Science/Research",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+    "Typing :: Typed",
+]
+
+[project.urls]
+Homepage = "https://github.com/ivnmoreno/contextra"
+Repository = "https://github.com/ivnmoreno/contextra"
+Documentation = "https://github.com/ivnmoreno/contextra/blob/main/docs/getting-started.md"
+Tutorial = "https://github.com/ivnmoreno/contextra/blob/main/assets/tutorials/tutorial.html"
+Issues = "https://github.com/ivnmoreno/contextra/issues"
+Changelog = "https://github.com/ivnmoreno/contextra/blob/main/CHANGELOG.md"
 
 [project.optional-dependencies]
 dev = ["pytest>=8", "pytest-cov>=5", "hypothesis>=6", "ruff>=0.9", "mypy>=1.14"]

@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/banner.svg" alt="Contextra — Measure. Compare. Understand." width="100%" />
+  <img src="https://raw.githubusercontent.com/ivnmoreno/contextra/main/assets/banner.svg" alt="Contextra — Measure. Compare. Understand." width="100%" />
 </p>
 
 <h1 align="center">Contextra</h1>
@@ -23,13 +23,13 @@
   <a href="https://www.python.org/downloads/">
     <img src="https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white" alt="Python 3.11+" />
   </a>
-  <a href="LICENSE">
+  <a href="https://github.com/ivnmoreno/contextra/blob/main/LICENSE">
     <img src="https://img.shields.io/badge/License-Apache%202.0-2EA44F?logo=apache&logoColor=white" alt="Apache 2.0 License" />
   </a>
-  <a href="pyproject.toml">
+  <a href="https://github.com/ivnmoreno/contextra/blob/main/pyproject.toml">
     <img src="https://img.shields.io/badge/Version-0.1.0-2563EB" alt="Version 0.1.0" />
   </a>
-  <a href="pyproject.toml">
+  <a href="https://github.com/ivnmoreno/contextra/blob/main/pyproject.toml">
     <img src="https://img.shields.io/badge/Runtime%20Dependencies-0-0D9488" alt="Zero Python Runtime Dependencies" />
   </a>
 </p>
@@ -41,7 +41,7 @@
   <a href="https://mypy-lang.org/">
     <img src="https://img.shields.io/badge/Type%20Checking-Strict%20mypy-2A6DB2" alt="Strict mypy" />
   </a>
-  <a href="CONTRIBUTING.md">
+  <a href="https://github.com/ivnmoreno/contextra/blob/main/CONTRIBUTING.md">
     <img src="https://img.shields.io/badge/Coverage%20Gate-%E2%89%A585%25-0D9488" alt="Minimum 85% Branch-Aware Coverage" />
   </a>
   <a href="https://docs.pytest.org/">
@@ -53,16 +53,16 @@
 </p>
 
 <p align="center">
-  <a href="SECURITY.md">
+  <a href="https://github.com/ivnmoreno/contextra/blob/main/SECURITY.md">
     <img src="https://img.shields.io/badge/Security-Policy-007EC6?logo=github&logoColor=white" alt="Security Policy" />
   </a>
-  <a href="CODE_OF_CONDUCT.md">
+  <a href="https://github.com/ivnmoreno/contextra/blob/main/CODE_OF_CONDUCT.md">
     <img src="https://img.shields.io/badge/Contributor%20Covenant-2.1-5E5CE6" alt="Contributor Covenant 2.1" />
   </a>
-  <a href="CONTRIBUTING.md">
+  <a href="https://github.com/ivnmoreno/contextra/blob/main/CONTRIBUTING.md">
     <img src="https://img.shields.io/badge/Contributions-Welcome-2EA44F" alt="Contributions Welcome" />
   </a>
-  <a href="roadmap.md">
+  <a href="https://github.com/ivnmoreno/contextra/blob/main/roadmap.md">
     <img src="https://img.shields.io/badge/Development-Active-F59E0B" alt="Active Development" />
   </a>
 </p>
@@ -71,9 +71,10 @@
   <a href="#overview">Overview</a> ·
   <a href="#benchmark-strategies">Strategies</a> ·
   <a href="#quick-start">Quick Start</a> ·
-  <a href="docs/getting-started.md">Docs</a> ·
-  <a href="docs/cli-reference.md">CLI</a> ·
-  <a href="docs/python-api.md">Python API</a> ·
+  <a href="https://github.com/ivnmoreno/contextra/blob/main/assets/tutorials/tutorial.html">Interactive Tutorial</a> ·
+  <a href="https://github.com/ivnmoreno/contextra/blob/main/docs/getting-started.md">Docs</a> ·
+  <a href="https://github.com/ivnmoreno/contextra/blob/main/docs/cli-reference.md">CLI</a> ·
+  <a href="https://github.com/ivnmoreno/contextra/blob/main/docs/python-api.md">Python API</a> ·
   <a href="#architecture">Architecture</a> ·
   <a href="#benchmark-methodology">Methodology</a> ·
   <a href="#development-roadmap">Roadmap</a> ·
@@ -83,6 +84,12 @@
 ---
 
 ## Overview
+
+> **Public Research Preview — v0.1.0 (M0–M9).** Contextra is early-stage
+> scientific software with technically accepted, reproducible offline workflows.
+> Independent human certification of REF-004 A05 and REF-007 remains pending.
+> Offline fixtures do not establish live model performance or universal superiority.
+> Statistical inference and broader operational and adversarial benchmarks remain planned.
 
 Contextra includes a paired multilingual reference workload for studying corpus,
 query and requested answer language across English, French and Brazilian
@@ -263,7 +270,7 @@ Dense RAG remains available as a standalone comparator.
 for generation caching. REF-014 provides a static repeated-query workload and a
 deterministic simulator. The native Anthropic adapter supports a same-model
 unmarked control and has offline contract evidence. See [prompt caching and
-the REF-014 demo](docs/prompt-caching.md).
+the REF-014 demo](https://github.com/ivnmoreno/contextra/blob/main/docs/prompt-caching.md).
 
 ## What Contextra Measures
 
@@ -368,6 +375,19 @@ are reported separately from generation resources.
 
 ## Quick Start
 
+For the published package, once v0.1.0 is available on PyPI:
+
+```bash
+python -m venv .venv
+source .venv/bin/activate
+python -m pip install contextra==0.1.0
+contextra --help
+contextra validate-dataset --builtin reference-v1
+contextra suite show retrieval
+```
+
+The repository-based walkthrough below provides the accompanying example files.
+
 Run the paired REF-004 reference suite offline.
 
 ```bash
@@ -378,7 +398,7 @@ The suite schedules 168 observations across Full Context, Lexical RAG and Dense
 RAG. Find the paired report in `multilingual-run/language/`. The extractive and
 hash fixtures use lexical overlap, and the companion records requested answer
 language and annotated evidence relations. Output-language adherence is
-unmeasured. See the [REF-004 walkthrough](docs/getting-started.md#multilingual-ref-004)
+unmeasured. See the [REF-004 walkthrough](https://github.com/ivnmoreno/contextra/blob/main/docs/getting-started.md#multilingual-ref-004)
 for source verification and export.
 
 For REF-007 code-repository comparisons (`192` scheduled offline observations across
@@ -388,8 +408,8 @@ Python and TypeScript snapshots without executing fixture source code):
 contextra suite run code --evaluate --output-dir code-run
 ```
 
-See the [REF-007 walkthrough](docs/getting-started.md#code-workloads-ref-007)
-and [examples/code_offline_demo.py](examples/code_offline_demo.py) for source-verified
+See the [REF-007 walkthrough](https://github.com/ivnmoreno/contextra/blob/main/docs/getting-started.md#code-workloads-ref-007)
+and [examples/code_offline_demo.py](https://github.com/ivnmoreno/contextra/blob/main/examples/code_offline_demo.py) for source-verified
 `contextra.code-report/1` derivation and limitations.
 
 
@@ -485,8 +505,8 @@ bundle/
 └── report.html     # Static offline CSP HTML5 report with SVG & semantic tables
 ```
 
-See [docs/schemas-and-metrics.md](docs/schemas-and-metrics.md) and
-[docs/security-privacy-and-exports.md](docs/security-privacy-and-exports.md)
+See [docs/schemas-and-metrics.md](https://github.com/ivnmoreno/contextra/blob/main/docs/schemas-and-metrics.md) and
+[docs/security-privacy-and-exports.md](https://github.com/ivnmoreno/contextra/blob/main/docs/security-privacy-and-exports.md)
 for evidence tiers (`recorded_inspection` vs `verified_join`), comparison
 compatibility rules, default export aliasing and heuristic canary filtering (not
 comprehensive DLP or anonymization), and bundle verification
@@ -544,7 +564,7 @@ contextra verify "$work/proj-bundle"
 contextra verify "$work/cmp-bundle" --format json
 ```
 
-See the full user guide suite in [docs/getting-started.md](docs/getting-started.md), [docs/cli-reference.md](docs/cli-reference.md), [docs/python-api.md](docs/python-api.md), [docs/schemas-and-metrics.md](docs/schemas-and-metrics.md), [docs/security-privacy-and-exports.md](docs/security-privacy-and-exports.md), and [docs/troubleshooting.md](docs/troubleshooting.md).
+See the full user guide suite in [docs/getting-started.md](https://github.com/ivnmoreno/contextra/blob/main/docs/getting-started.md), [docs/cli-reference.md](https://github.com/ivnmoreno/contextra/blob/main/docs/cli-reference.md), [docs/python-api.md](https://github.com/ivnmoreno/contextra/blob/main/docs/python-api.md), [docs/schemas-and-metrics.md](https://github.com/ivnmoreno/contextra/blob/main/docs/schemas-and-metrics.md), [docs/security-privacy-and-exports.md](https://github.com/ivnmoreno/contextra/blob/main/docs/security-privacy-and-exports.md), and [docs/troubleshooting.md](https://github.com/ivnmoreno/contextra/blob/main/docs/troubleshooting.md).
 
 > [!TIP]
 > Start with the offline demonstration. It verifies dataset loading,
@@ -765,7 +785,7 @@ An already-computed in-memory result can optionally be saved using
 For M4 evaluation/economics and M5 projection, compatibility-aware comparison,
 safe CSV/Markdown/HTML rendering, and atomic 5-file bundle publication/verification
 (`project_run`, `load_projection`, `compare_runs`, `load_comparison`,
-`write_export_bundle`, `verify_bundle`), see [docs/python-api.md](docs/python-api.md).
+`write_export_bundle`, `verify_bundle`), see [docs/python-api.md](https://github.com/ivnmoreno/contextra/blob/main/docs/python-api.md).
 
 ---
 
@@ -815,7 +835,7 @@ contextra scenarios --help
 contextra suite --help
 ```
 
-See [docs/cli-reference.md](docs/cli-reference.md) for all flags and exit codes (`0`, `1`, `2`, `3`, `130`).
+See [docs/cli-reference.md](https://github.com/ivnmoreno/contextra/blob/main/docs/cli-reference.md) for all flags and exit codes (`0`, `1`, `2`, `3`, `130`).
 
 ---
 
@@ -882,10 +902,10 @@ unsupported configuration values are rejected.
 The default remains Full Context and BM25 on the configured dataset.
 To enable Dense RAG, include `dense_rag` in `strategies.enabled` and use
 an explicit `embedding` table. See the
-[offline](examples/dense-offline/config.toml),
-[Ollama](examples/dense-ollama/config.toml),
-[Perplexity contextual](examples/remote-perplexity-contextual/config.toml), and
-[OpenRouter](examples/remote-openrouter/config.toml) configurations. The Python API
+[offline](https://github.com/ivnmoreno/contextra/blob/main/examples/dense-offline/config.toml),
+[Ollama](https://github.com/ivnmoreno/contextra/blob/main/examples/dense-ollama/config.toml),
+[Perplexity contextual](https://github.com/ivnmoreno/contextra/blob/main/examples/remote-perplexity-contextual/config.toml), and
+[OpenRouter](https://github.com/ivnmoreno/contextra/blob/main/examples/remote-openrouter/config.toml) configurations. The Python API
 can independently inject an embedding provider through `embedding_provider=`;
 its identity must match the effective configuration, and custom providers
 require explicit injection authorization.
@@ -1558,7 +1578,7 @@ These scenarios describe the intended benchmark coverage, not workloads
 that are all currently executable.
 
 See the complete
-[Benchmark Scenario Catalogue](specs/benchmark-scenarios.md)
+[Benchmark Scenario Catalogue](https://github.com/ivnmoreno/contextra/blob/main/specs/benchmark-scenarios.md)
 for the individual scenario definitions.
 
 ---
@@ -1606,7 +1626,7 @@ flowchart LR
 Compatibility with an API format does not guarantee that every endpoint
 implements all supported fields, usage reporting, or context behavior
 identically. See the canonical
-[Embedding Capability Matrix](docs/python-api.md#embedding-capability-matrix)
+[Embedding Capability Matrix](https://github.com/ivnmoreno/contextra/blob/main/docs/python-api.md#embedding-capability-matrix)
 for exact supported model IDs, dimensions, encoding and role contracts,
 grouped wire shapes, configurable request bounds, official provider documentation
 links (checked 2026-12-05), and live-validation limitations (`document_index`
@@ -1640,9 +1660,9 @@ Create a local configuration copy and configure:
 - Explicit authorization for external requests.
 
 For Dense RAG, use a local copy of
-[examples/dense-ollama/config.toml](examples/dense-ollama/config.toml),
-[examples/remote-perplexity-contextual/config.toml](examples/remote-perplexity-contextual/config.toml),
-or [examples/remote-openrouter/config.toml](examples/remote-openrouter/config.toml),
+[examples/dense-ollama/config.toml](https://github.com/ivnmoreno/contextra/blob/main/examples/dense-ollama/config.toml),
+[examples/remote-perplexity-contextual/config.toml](https://github.com/ivnmoreno/contextra/blob/main/examples/remote-perplexity-contextual/config.toml),
+or [examples/remote-openrouter/config.toml](https://github.com/ivnmoreno/contextra/blob/main/examples/remote-openrouter/config.toml),
 or run the credential-free offline paired simulation:
 
 ```bash
@@ -1661,7 +1681,7 @@ its own opt-in and HTTPS requires a valid certificate. For Perplexity or
 OpenRouter, copy the template, set `PERPLEXITY_API_KEY` or `OPENROUTER_API_KEY`
 in the environment, and explicitly enable `authorize_external_requests = true`
 only on an authorized local copy. For an initial bounded live smoke test, see
-[docs/getting-started.md](docs/getting-started.md#minimal-unexecuted-live-remote-embedding-smoke-procedure)
+[docs/getting-started.md](https://github.com/ivnmoreno/contextra/blob/main/docs/getting-started.md#minimal-unexecuted-live-remote-embedding-smoke-procedure)
 (`--split validation` tiny synthetic workload, `strategies.enabled = ["dense_rag"]`,
 `[provider] kind = "offline"` without `[provider.openai_compatible]`, unexecuted
 offline). Results record effective formatting, `mode`
@@ -1950,8 +1970,8 @@ bundle/
 └── report.html     # Static offline CSP HTML5 report with SVG & semantic tables
 ```
 
-See [docs/schemas-and-metrics.md](docs/schemas-and-metrics.md) and
-[docs/security-privacy-and-exports.md](docs/security-privacy-and-exports.md)
+See [docs/schemas-and-metrics.md](https://github.com/ivnmoreno/contextra/blob/main/docs/schemas-and-metrics.md) and
+[docs/security-privacy-and-exports.md](https://github.com/ivnmoreno/contextra/blob/main/docs/security-privacy-and-exports.md)
 for evidence tiers (`recorded_inspection` vs `verified_join`), comparison
 compatibility rules, default export aliasing and heuristic canary filtering (not
 comprehensive DLP or anonymization), and bundle verification
@@ -2194,12 +2214,12 @@ Use the following private reporting channels:
 |:---|:---|
 | Preferred | [Private GitHub Vulnerability Report](https://github.com/ivnmoreno/contextra/security/advisories/new) |
 | Alternative | [ivnmoreno@gmail.com](mailto:ivnmoreno@gmail.com?subject=Contextra%20Security%20Report) |
-| Security policy | [SECURITY.md](SECURITY.md) |
+| Security policy | [SECURITY.md](https://github.com/ivnmoreno/contextra/blob/main/SECURITY.md) |
 | Published advisories | [GitHub Security Advisories](https://github.com/ivnmoreno/contextra/security/advisories) |
 
 Contextra supports responsible, coordinated vulnerability disclosure.
 
-Read the complete [Security Policy](SECURITY.md) for reporting procedures,
+Read the complete [Security Policy](https://github.com/ivnmoreno/contextra/blob/main/SECURITY.md) for reporting procedures,
 supported versions, security boundaries, and responsible research
 guidelines.
 
@@ -2217,8 +2237,7 @@ contextra/
 ├── assets/
 │   ├── banner.svg
 │   └── tutorials/
-│       ├── contextra-readme-m3.html      # Historical M3 snapshot
-│       └── contextra-tutorial-m3.html    # Historical M3 snapshot
+│       └── tutorial.html                # Canonical cumulative standalone tutorial
 │
 ├── docs/
 │   ├── getting-started.md
@@ -2440,7 +2459,7 @@ The public GitHub Actions workflow verifies:
 Automated CI does not require external model credentials or paid model
 requests.
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for the complete development
+See [CONTRIBUTING.md](https://github.com/ivnmoreno/contextra/blob/main/CONTRIBUTING.md) for the complete development
 guidelines.
 
 ---
@@ -2490,7 +2509,7 @@ flowchart LR
 | M13 | Expanded catalogue and release maturity | Planned |
 
 The authoritative milestone definitions and acceptance requirements are
-maintained in [roadmap.md](roadmap.md).
+maintained in [roadmap.md](https://github.com/ivnmoreno/contextra/blob/main/roadmap.md).
 
 ---
 
@@ -2736,12 +2755,12 @@ Before contributing, please review:
 
 | Document | Purpose |
 |:---|:---|
-| [CONTRIBUTING.md](CONTRIBUTING.md) | Development and verification guidelines |
-| [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) | Community participation standards |
-| [SECURITY.md](SECURITY.md) | Responsible vulnerability disclosure |
-| [intent.md](intent.md) | Product vision and design intent |
-| [roadmap.md](roadmap.md) | Development milestones |
-| [Benchmark Scenarios](specs/benchmark-scenarios.md) | Intended benchmark coverage |
+| [CONTRIBUTING.md](https://github.com/ivnmoreno/contextra/blob/main/CONTRIBUTING.md) | Development and verification guidelines |
+| [CODE_OF_CONDUCT.md](https://github.com/ivnmoreno/contextra/blob/main/CODE_OF_CONDUCT.md) | Community participation standards |
+| [SECURITY.md](https://github.com/ivnmoreno/contextra/blob/main/SECURITY.md) | Responsible vulnerability disclosure |
+| [intent.md](https://github.com/ivnmoreno/contextra/blob/main/intent.md) | Product vision and design intent |
+| [roadmap.md](https://github.com/ivnmoreno/contextra/blob/main/roadmap.md) | Development milestones |
+| [Benchmark Scenarios](https://github.com/ivnmoreno/contextra/blob/main/specs/benchmark-scenarios.md) | Intended benchmark coverage |
 
 Contextra welcomes rigorous technical disagreement, evidence-based
 criticism, and constructive review.
@@ -2798,7 +2817,7 @@ the comparison interpretable:
 ## License
 
 Contextra is licensed under the
-[Apache License, Version 2.0](LICENSE).
+[Apache License, Version 2.0](https://github.com/ivnmoreno/contextra/blob/main/LICENSE).
 
 The Apache-2.0 license permits use, modification, and distribution subject
 to its terms.
