@@ -1,0 +1,122 @@
+{
+  "schema": "contextra.reference-profile/2",
+  "profile_id": "ref013-epoch2-v1",
+  "revision": 1,
+  "provenance": {
+    "author": "Contextra",
+    "basis": "Original curated operational update fixture for REF-013."
+  },
+  "dataset": {
+    "dataset_id": "ref013-epoch2-v1",
+    "version": "2.0.0",
+    "fingerprint": "88fcf97552382406c2088b86657bc73403aa82f729c06cbe836487c8627aa616"
+  },
+  "questions": [
+    {
+      "question_id": "q01",
+      "components": [
+        {
+          "component_id": "p01",
+          "gold_refs": [
+            1
+          ],
+          "variants": [
+            "grey binder"
+          ]
+        }
+      ],
+      "sufficient_routes": [
+        {
+          "route_id": "r01",
+          "groups": [
+            {
+              "group_id": "g01",
+              "atoms": [
+                {
+                  "atom_id": "a01",
+                  "document_id": "d01",
+                  "passage_id": "d01#1",
+                  "char_start": 85,
+                  "char_end": 133,
+                  "quote": "Fuel valve checks are logged in the grey binder."
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "question_id": "q02",
+      "components": [
+        {
+          "component_id": "p01",
+          "gold_refs": [
+            1
+          ],
+          "variants": [
+            "North Desk A"
+          ]
+        }
+      ],
+      "sufficient_routes": [
+        {
+          "route_id": "r01",
+          "groups": [
+            {
+              "group_id": "g01",
+              "atoms": [
+                {
+                  "atom_id": "a01",
+                  "document_id": "d02",
+                  "passage_id": "d02#1",
+                  "char_start": 0,
+                  "char_end": 83,
+                  "quote": "Harbor Pier 4 docking permits expire after 30 days and are renewed at North Desk A."
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "question_id": "q03",
+      "components": []
+    },
+    {
+      "question_id": "q04",
+      "components": [
+        {
+          "component_id": "p01",
+          "gold_refs": [
+            1
+          ],
+          "variants": [
+            "HB-402"
+          ]
+        }
+      ],
+      "sufficient_routes": [
+        {
+          "route_id": "r01",
+          "groups": [
+            {
+              "group_id": "g01",
+              "atoms": [
+                {
+                  "atom_id": "a01",
+                  "document_id": "d05",
+                  "passage_id": "d05#1",
+                  "char_start": 0,
+                  "char_end": 88,
+                  "quote": "Decommissioned ferry logbooks are stored under shelf code HB-402 inside the River Vault."
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

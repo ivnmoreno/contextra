@@ -40,6 +40,7 @@ from .jsonio import (
     EconomicsError,
     EvaluationError,
     Json,
+    OperationsError,
     ReportingError,
     ScenarioError,
     StatisticsError,
@@ -1081,6 +1082,146 @@ class _AnalyzeParser(argparse.ArgumentParser):
         raise StatisticsError("analyze: invalid arguments; see --help")
 
 
+class _OperateParser(argparse.ArgumentParser):
+    def error(self, message: str) -> Never:
+        raise OperationsError("operate: invalid arguments; see --help")
+
+
+def _operate_cmd(argv: Sequence[str]) -> int:
+    from .operations import (
+        OperationalAuthorization,
+        load_operational_plan,
+        load_operational_study,
+        run_operational_study,
+        verify_operational_study,
+    )
+
+    parser = _OperateParser(
+        prog="contextra operate",
+        description="Execute or verify operational benchmarking studies offline or with consent",
+    )
+    parser.add_argument("plan", nargs="?", type=Path)
+    parser.add_argument("--version", action="version", version=__version__)
+    parser.add_argument("--source-root", type=Path)
+    parser.add_argument("--output-dir", type=Path)
+    parser.add_argument("--verify", type=Path)
+    parser.add_argument("--inspect", type=Path)
+    parser.add_argument("--format", choices=("summary", "json"), default="summary")
+    parser.add_argument("--authorize-external", action="store_true")
+    parser.add_argument("--authorize-corpus-transmission", action="store_true")
+    parser.add_argument("--authorize-repeated-sends", action="store_true")
+    parser.add_argument("--authorize-loopback-http", action="store_true")
+    try:
+        args = parser.parse_args(argv)
+        auth_flags_set = any(
+            (
+                args.authorize_external,
+                args.authorize_corpus_transmission,
+                args.authorize_repeated_sends,
+                args.authorize_loopback_http,
+            )
+        )
+        if args.inspect is not None:
+            if (
+                args.plan is not None
+                or args.source_root is not None
+                or args.output_dir is not None
+                or args.verify is not None
+                or auth_flags_set
+            ):
+                raise OperationsError(
+                    "operate: --inspect cannot be combined with execution or verification flags"
+                )
+            study = load_operational_study(args.inspect)
+            doc = study.to_dict()
+            totals = as_object(doc["study_totals"])
+            if args.format == "json":
+                print(canonical(doc))
+            else:
+                print(
+                    f"status=inspected schema={terminal_label(study.schema)} "
+                    f"tier={terminal_label(study.source_binding_tier)} "
+                    f"publication_state={terminal_label(study.publication_state)} "
+                    f"conditions={len(as_array(doc['conditions']))} "
+                    f"scheduled={totals['scheduled_slots']} "
+                    f"completed={totals['completed_slots']} "
+                    f"attempts={totals['total_physical_attempts']} "
+                    f"content_sha256={terminal_label(study.content_sha256)}"
+                )
+            return 0
+
+        if args.plan is None or args.source_root is None:
+            raise OperationsError("operate: PLAN.json and --source-root are required")
+        if (args.output_dir is None) == (args.verify is None):
+            raise OperationsError("operate: provide exactly one of --output-dir or --verify")
+
+        plan = load_operational_plan(args.plan)
+        if args.verify is not None:
+            if auth_flags_set:
+                raise OperationsError(
+                    "operate: --verify cannot be combined with authorization flags"
+                )
+            study = verify_operational_study(args.verify, plan=plan, source_root=args.source_root)
+            doc = study.to_dict()
+            totals = as_object(doc["study_totals"])
+            if args.format == "json":
+                print(canonical(doc))
+            else:
+                print(
+                    f"status=verified schema={terminal_label(study.schema)} "
+                    f"tier={terminal_label(study.source_binding_tier)} "
+                    f"publication_state={terminal_label(study.publication_state)} "
+                    f"conditions={len(as_array(doc['conditions']))} "
+                    f"scheduled={totals['scheduled_slots']} "
+                    f"completed={totals['completed_slots']} "
+                    f"attempts={totals['total_physical_attempts']} "
+                    f"content_sha256={terminal_label(study.content_sha256)}"
+                )
+            return 0
+
+        auth = OperationalAuthorization(
+            authorize_external_requests=bool(args.authorize_external),
+            authorize_corpus_transmission=bool(args.authorize_corpus_transmission),
+            authorize_repeated_sends=bool(args.authorize_repeated_sends),
+            authorize_loopback_http=bool(args.authorize_loopback_http),
+            authorize_injected_provider=False,
+        )
+        study = run_operational_study(
+            plan,
+            source_root=args.source_root,
+            output_dir=args.output_dir,
+            authorization=auth,
+        )
+        doc = study.to_dict()
+        totals = as_object(doc["study_totals"])
+        out_json = Path(args.output_dir) / "study.json"
+        if args.format == "json":
+            print(canonical(doc))
+        else:
+            print(
+                f"status={terminal_label(study.publication_state)} "
+                f"path={terminal_label(str(out_json))} "
+                f"schema={terminal_label(study.schema)} "
+                f"tier={terminal_label(study.source_binding_tier)} "
+                f"conditions={len(as_array(doc['conditions']))} "
+                f"scheduled={totals['scheduled_slots']} "
+                f"completed={totals['completed_slots']} "
+                f"attempts={totals['total_physical_attempts']} "
+                f"stop_reason={terminal_label(str(totals['stop_reason']))} "
+                f"content_sha256={terminal_label(study.content_sha256)}"
+            )
+        return 130 if totals["stop_reason"] == "cooperative_interrupt" else 0
+    except KeyboardInterrupt:
+        return 130
+    except AuthorizationError as error:
+        print(f"contextra: error: {terminal_label(str(error))}", file=sys.stderr)
+        return 3
+    except (ContextraError, OSError, ValueError, RecursionError, OverflowError) as error:
+        detail = str(error) if isinstance(error, OperationsError) else "operation failed"
+        print(f"contextra: error: {terminal_label(detail)}", file=sys.stderr)
+        return 2
+
+
 def _analyze_cmd(argv: Sequence[str]) -> int:
     from .statistics import (
         derive_analysis,
@@ -1153,6 +1294,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     inputs = list(sys.argv[1:] if argv is None else argv)
     if inputs[:1] == ["analyze"]:
         return _analyze_cmd(inputs[1:])
+    if inputs[:1] == ["operate"]:
+        return _operate_cmd(inputs[1:])
     if inputs[:1] == ["evaluate"]:
         return _evaluate(inputs[1:])
     if inputs[:1] == ["economics"]:
@@ -1186,6 +1329,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     report = commands.add_parser("report", help="inspect a saved result without execution")
     report.add_argument("result", type=Path)
     commands.add_parser("analyze", help="derive or verify statistical analysis offline")
+    commands.add_parser("operate", help="run, inspect, or verify operational studies")
     commands.add_parser("evaluate", help="evaluate an existing saved result offline")
     commands.add_parser("economics", help="derive workload economics from a saved run")
     commands.add_parser("inspect", help="project and inspect a run safely offline")

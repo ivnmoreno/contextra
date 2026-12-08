@@ -2,7 +2,7 @@
 
 import re
 import unicodedata
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from importlib.resources import as_file, files
 from pathlib import Path
@@ -35,7 +35,8 @@ from .jsonio import (
 from .multilingual import CONDITIONS, LanguageProfile, parse_language_profile
 from .passages import segment
 
-BUILTIN_DATASETS = ("reference-v1", "semantic-v1", *CONDITIONS, *CODE_DATASETS)
+REF013_DATASETS = ("ref013-epoch1-v1", "ref013-epoch2-v1")
+BUILTIN_DATASETS = ("reference-v1", "semantic-v1", *CONDITIONS, *CODE_DATASETS, *REF013_DATASETS)
 
 
 class DatasetError(ContextraError):
@@ -520,6 +521,71 @@ def load_dataset(path: str | Path) -> Dataset:
             remaining -= len(raw)
             records_by_kind[kind] = _read_records(raw, data_path.name)
     return _build_dataset_from_records(manifest, paths, records_by_kind)
+
+
+def _load_dataset_from_member_bytes(
+    manifest_bytes: bytes,
+    read_member_fn: Callable[[str, int], bytes],
+    *,
+    max_jsonl_bytes: int = MAX_DATASET_JSONL_BYTES,
+    max_depth: int = MAX_JSON_DEPTH,
+    max_records: int = MAX_LEDGER_ENTRIES,
+) -> tuple[Dataset, int]:
+    """Decode and validate a dataset directly from pre-admitted bytes without reopening paths."""
+    manifest = _decode_dataset_manifest(
+        manifest_bytes, max_depth=max_depth, stage="manifest.json", error_cls=DatasetError
+    )
+    try:
+        file_names = _manifest_files(manifest)
+    except (ValueError, KeyError, TypeError) as exc:
+        raise DatasetError(f"manifest.json: {exc}") from None
+
+    remaining = max_jsonl_bytes
+    virtual_paths: dict[str, Path] = {}
+    records_by_kind: dict[str, list[dict[str, Json]]] = {}
+    used_bytes = len(manifest_bytes)
+    for kind in ("documents", "questions", "annotations"):
+        fname = file_names[kind]
+        vpath = Path(fname)
+        virtual_paths[kind] = vpath
+        raw = read_member_fn(fname, remaining)
+        used_bytes += len(raw)
+        remaining -= len(raw)
+        if remaining < 0:
+            raise DatasetError(f"{fname}: dataset exceeds byte limit")
+        if manifest["schema_version"] == 3:
+            try:
+                text = raw.decode("utf-8")
+                lines = text.removesuffix("\n").split("\n")
+            except UnicodeDecodeError:
+                raise DatasetError(f"{fname}: unreadable UTF-8 file") from None
+            if not lines or len(lines) > max_records:
+                raise DatasetError(f"{fname}: invalid record count")
+            parsed_rows: list[dict[str, Json]] = []
+            for line, line_text in enumerate(lines, 1):
+                try:
+                    obj = as_object(loads(line_text))
+                    _validate_json_tree(obj, max_depth=max_depth)
+                except (ValueError, RecursionError, OverflowError):
+                    raise DatasetError(f"{fname}:{line}: invalid JSON record") from None
+                parsed_rows.append(obj)
+            records_by_kind[kind] = parsed_rows
+        else:
+            parsed_rows = _read_records(raw, fname)
+            if len(parsed_rows) > max_records:
+                raise DatasetError(f"{fname}: invalid record count")
+            for line, obj in enumerate(parsed_rows, 1):
+                try:
+                    _validate_json_tree(obj, max_depth=max_depth)
+                except (ValueError, RecursionError, OverflowError):
+                    raise DatasetError(f"{fname}:{line}: nested JSON bound exceeded") from None
+            records_by_kind[kind] = parsed_rows
+
+    dataset = _build_dataset_from_records(manifest, virtual_paths, records_by_kind)
+    if manifest["schema_version"] == 3:
+        _check_language_ids(dataset, MAX_ECONOMIC_ID_CHARS)
+    dataset.validate()
+    return dataset, used_bytes
 
 
 def load_builtin_dataset(name: str = "reference-v1") -> Dataset:

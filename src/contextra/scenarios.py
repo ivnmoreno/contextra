@@ -1183,12 +1183,61 @@ def _build_builtin_scenarios() -> tuple[ScenarioDefinition, ...]:
         ),
         ScenarioDefinition(
             schema=SCENARIO_DEFINITION_SCHEMA,
+            scenario_id="ref-013-frequent-updates",
+            version="1.0.0",
+            name="Frequently Updated Corpus",
+            description=(
+                "Bounded multi-epoch snapshot evolution evaluating unchanged, modified, deleted, "
+                "and added facts with rebuild-v1 maintenance accounting and epoch barriers."
+            ),
+            primary_family="J",
+            secondary_families=(),
+            catalogue_refs=("REF-013", "J01", "J02", "J03", "J04"),
+            support_status="partial",
+            dimensions=(
+                DimensionConstraint("language", "enum", False, "en", ("en",)),
+                DimensionConstraint(
+                    "split",
+                    "enum",
+                    False,
+                    "evaluation",
+                    ("dev", "tuning", "validation", "evaluation"),
+                ),
+            ),
+            suitability=SuitabilityCriteria(
+                required_languages=("en",),
+                required_dataset_schemas=(2,),
+                min_documents=2,
+                max_documents=40,
+                min_questions=4,
+                max_questions=40,
+                require_answerable=True,
+                require_unanswerable=True,
+                require_categories=True,
+            ),
+            evaluation_requirements=("eval-v2", "workload_economics"),
+            applicability=_standard_applicability() | {"cag": "incompatible_when_over_budget"},
+            provenance={"source": "contextra-feature-014", "author": "Contextra benchmark suite"},
+            limitations=(
+                "Operational rebuild-v1 mode replaces preparation state per epoch sequentially "
+                "behind epoch barriers; incremental index mutation, vector deletion compaction, "
+                "and streaming updates remain excluded.",
+            ),
+            catalog_entries=(
+                CatalogEntryRef(
+                    "REF-013", "Frequently updated corpus", "J", "reference_profile", "partial"
+                ),
+            ),
+        ),
+        ScenarioDefinition(
+            schema=SCENARIO_DEFINITION_SCHEMA,
             scenario_id="ref-014-repeated-query-caching",
             version="1.0.0",
             name="Static Repeated-Query Prompt Caching",
             description=(
                 "Distinct ordered questions reuse the same authorized static corpus prefix. "
-                "Compares explicit generation-prefix caching with unmarked Full Context."
+                "Compares explicit generation-prefix caching with unmarked Full Context across "
+                "sequential cache regimes and TTL boundaries."
             ),
             primary_family="J",
             secondary_families=(),
@@ -1219,12 +1268,64 @@ def _build_builtin_scenarios() -> tuple[ScenarioDefinition, ...]:
             applicability=_standard_applicability() | {"cag": "incompatible_when_over_budget"},
             provenance={"source": "contextra-feature-009", "author": "Contextra benchmark suite"},
             limitations=(
-                "Static corpus only. The prefix size is estimated and native eligibility "
-                "requires provider telemetry. Offline runs simulate cache behavior.",
+                "Operational REF-014 regimes execute sequentially only (retries and concurrent CAG "
+                "or native caching are excluded); offline prefix caching simulates 300 s TTLs.",
             ),
             catalog_entries=(
                 CatalogEntryRef(
                     "REF-014", "Static repeated queries", "J", "reference_profile", "partial"
+                ),
+            ),
+        ),
+        ScenarioDefinition(
+            schema=SCENARIO_DEFINITION_SCHEMA,
+            scenario_id="ref-015-high-volume-concurrency",
+            version="1.0.0",
+            name="High-Volume Concurrent Workload",
+            description=(
+                "Closed-loop finite isolated execution lanes comparing concurrency caps, shared "
+                "rate spacing, opt-in conservative retry policies, and operational economics."
+            ),
+            primary_family="J",
+            secondary_families=(),
+            catalogue_refs=("REF-015", "J07", "J08", "J09", "J10", "J11", "J12"),
+            support_status="partial",
+            dimensions=(
+                DimensionConstraint("language", "enum", False, "en", ("en",)),
+                DimensionConstraint(
+                    "split",
+                    "enum",
+                    False,
+                    "evaluation",
+                    ("dev", "tuning", "validation", "evaluation"),
+                ),
+            ),
+            suitability=SuitabilityCriteria(
+                required_languages=("en",),
+                required_dataset_schemas=(2,),
+                min_documents=2,
+                max_documents=40,
+                min_questions=4,
+                max_questions=40,
+                require_answerable=True,
+                require_unanswerable=True,
+                require_categories=True,
+            ),
+            evaluation_requirements=("eval-v2", "workload_economics"),
+            applicability=_standard_applicability() | {"cag": "unsupported"},
+            provenance={"source": "contextra-feature-014", "author": "Contextra benchmark suite"},
+            limitations=(
+                "Bounded closed-loop isolated lanes (max 16 active lanes, max 3 attempts/slot) "
+                "using deterministic offline or opt-in OpenAI-compatible transport only; open-loop "
+                "arrivals, concurrent/retried CAG, native caching, and remote embeddings excluded.",
+            ),
+            catalog_entries=(
+                CatalogEntryRef(
+                    "REF-015",
+                    "High-volume concurrent workload",
+                    "J",
+                    "reference_profile",
+                    "partial",
                 ),
             ),
         ),
@@ -1388,14 +1489,6 @@ def _build_builtin_scenarios() -> tuple[ScenarioDefinition, ...]:
                     "Long-document and table extraction",
                     "F",
                     "M13",
-                ),
-                ("ref-013-frequent-updates", "REF-013", "Frequently updated corpus", "J", "M11"),
-                (
-                    "ref-015-high-volume-concurrency",
-                    "REF-015",
-                    "High-volume concurrent workload",
-                    "J",
-                    "M11",
                 ),
             )
         ),

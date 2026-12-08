@@ -1,0 +1,64 @@
+{
+  "schema": "contextra.pricing/2",
+  "pricing_id": "operational-uniform-usd-v1",
+  "version": "1.0.0",
+  "effective_date": "2026-12-08",
+  "currency": "USD",
+  "basis_kind": "uniform_hypothetical",
+  "basis_description": "Illustrative synthetic baseline pricing schedule for offline operational demos; not provider billing.",
+  "excluded_categories": [],
+  "excluded_triggers": [
+    "query_started",
+    "configured_strategy_workload"
+  ],
+  "token_rates": {
+    "corpus_embeddings": {
+      "unit": "per_million_tokens",
+      "state": "known",
+      "rate": "0.10"
+    },
+    "query_embeddings": {
+      "unit": "per_million_tokens",
+      "state": "known",
+      "rate": "0.10"
+    },
+    "generation_input": {
+      "unit": "per_million_tokens",
+      "state": "known",
+      "rate": "2.00"
+    },
+    "generation_output": {
+      "unit": "per_million_tokens",
+      "state": "known",
+      "rate": "6.00"
+    },
+    "generation_cache_write": {
+      "unit": "per_million_tokens",
+      "state": "known",
+      "rate": "2.50"
+    },
+    "generation_cache_read": {
+      "unit": "per_million_tokens",
+      "state": "known",
+      "rate": "0.25"
+    }
+  },
+  "fixed_charges": [
+    {
+      "charge_id": "epoch_rebuild",
+      "category": "fixed_preparation",
+      "trigger": "preparation_started",
+      "unit": "per_preparation",
+      "state": "known",
+      "amount": "0.001"
+    },
+    {
+      "charge_id": "attempt_overhead",
+      "category": "declared_infrastructure",
+      "trigger": "generation_attempted",
+      "unit": "per_generation_attempt",
+      "state": "known",
+      "amount": "0.0005"
+    }
+  ]
+}

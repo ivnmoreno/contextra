@@ -1,0 +1,4 @@
+{"answerable":true,"category":"reference","evidence":[{"document_id":"d01","passage_id":"d01#1","quote":"Fuel valve checks are logged in the grey binder."}],"expected_answers":["grey binder"],"question_id":"q01"}
+{"answerable":true,"category":"reference","evidence":[{"document_id":"d02","passage_id":"d02#1","quote":"Harbor Pier 4 docking permits expire after 14 days and are renewed at Counter B."}],"expected_answers":["Counter B"],"question_id":"q02"}
+{"answerable":true,"category":"reference","evidence":[{"document_id":"d03","passage_id":"d03#1","quote":"Temporary winter salt depot access is routed through South Gate C until further notice."}],"expected_answers":["South Gate C"],"question_id":"q03"}
+{"answerable":false,"category":"reference","evidence":[],"expected_answers":[],"question_id":"q04"}

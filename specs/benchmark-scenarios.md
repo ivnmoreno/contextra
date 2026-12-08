@@ -5144,9 +5144,9 @@ The reference suite SHOULD ultimately provide broad representative coverage with
 | REF-010 | Contradictory and superseded documents | Conflict and temporal resolution |
 | REF-011 | No-answer and abstention | Unsupported answer prevention |
 | REF-012 | Long-document and table extraction | Document structure |
-| REF-013 | Frequently updated corpus | Maintenance and freshness |
-| REF-014 | Repeated-query and caching workload | Static generation-prefix subset implemented. Updates and concurrency remain separate workloads. |
-| REF-015 | High-volume concurrent workload | Scalability and throughput |
+| REF-013 | Frequently updated corpus | Maintenance and freshness. Feature 014 (`partial`) provides curated two-epoch snapshots (`ref013-epoch1-v1`, `ref013-epoch2-v1`), `compute_snapshot_diff`, `rebuild-v1` per-epoch barriers, and fail-closed preparation accounting (`incremental index mutation` deferred). |
+| REF-014 | Repeated-query and caching workload | Feature 009 + Feature 014 (`partial`): static generation-prefix `cache` suite plus sequential operational `no_cache`/`cold_session`/`warm_within_ttl`/`ttl_expiry_boundary`/`prefix_invalidation` regimes with `300s` synthetic clock checks. Concurrent/native cache execution excluded in M11 v1. |
+| REF-015 | High-volume concurrent workload | Scalability and throughput. Feature 014 (`partial`) provides finite closed-loop isolated lanes (`C <= 16`), shared `min-inter-start-ns-v1` pacing, opt-in conservative `rate_limit` retries, atomic budgets, interruption drain, interval sweeps, type-7 distributions, and operational economics (`open-loop`/`streaming`/`TTFT` deferred). |
 
 These references identify recommended benchmark profiles.
 

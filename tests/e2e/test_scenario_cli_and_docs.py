@@ -18,7 +18,9 @@ def test_cli_scenarios_list_inspect_and_rejections(capsys: pytest.CaptureFixture
     assert partial_ids == {
         "ref-002-semantic-search",
         "ref-008-needle-in-haystack",
+        "ref-013-frequent-updates",
         "ref-014-repeated-query-caching",
+        "ref-015-high-volume-concurrency",
     }
 
     assert main(["scenarios", "list", "--family", "E", "--format", "summary"]) == 0

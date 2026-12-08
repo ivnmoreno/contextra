@@ -807,6 +807,7 @@ Contextra intentionally maintains a small command surface.
 | `contextra scenarios` | List, inspect, validate, and generate reusable scenario workloads |
 | `contextra suite` | List and run offline `smoke`, `core`, `cache`, `multilingual`, `code`, and `retrieval` suites |
 | `contextra analyze` | Derive or source-verify declarative statistical analyses (`contextra.analysis-plan/1`) |
+| `contextra operate` | Execute, inspect, or source-verify bounded operational studies (`contextra.operational-plan/1`) |
 
 General help:
 
@@ -2503,9 +2504,9 @@ flowchart LR
 | M6 | Reusable scenario and dataset framework | Complete (accepted on `main`; `scenarios`, `generators`, `suites`, `evaluation/2`) |
 | M7 | Multilingual workloads | Feature 010 integrated with provisional REF-004 annotations; A05 independent human review pending |
 | M8 | Code workloads | Feature 011 integrated in PR #14; REF-007 code profiles remain provisional pending independent human review |
-| M9 | Retrieval configuration experiments | Feature 012 implemented on local branch pending independent technical acceptance and CI (`schema_version = 2`, `contextra.result/5`, `retrieval` suite, `contextra.retrieval-study/1`) |
-| M10 | Statistical analysis | Feature 013 implemented on local branch pending independent technical acceptance and CI (`contextra analyze`, `contextra.analysis-plan/1`, `contextra.statistical-analysis/1`, zero new runtime dependencies) |
-| M11 | Operational benchmarks | Planned |
+| M9 | Retrieval configuration experiments | Complete (accepted on `main` PR #16; `schema_version = 2`, `contextra.result/5`, `retrieval` suite, `contextra.retrieval-study/1`) |
+| M10 | Statistical analysis | Complete (accepted on `main` PR #18; `contextra analyze`, `contextra.analysis-plan/1`, `contextra.statistical-analysis/1`, zero new runtime dependencies) |
+| M11 | Operational benchmarks | Implemented offline/loopback verification (Feature 014; `contextra.operations`, `contextra operate`, `REF-013`–`REF-015` `partial`, zero new runtime dependencies; pending independent acceptance & CI) |
 | M12 | Security and trust workloads | Planned |
 | M13 | Expanded catalogue and release maturity | Planned |
 
@@ -2587,8 +2588,10 @@ The completed M1 baseline has several intentionally disclosed limitations:
 - Provider-reported usage is not always available.
 - Supplied-price estimates are not actual provider invoices.
 - Provider failures can create unmatched observation populations.
-- Automatic request retries and pacing are not implemented.
-- Advanced statistical comparisons are planned for later milestones.
+- Sequential `runner.run_experiment` executes single-attempt sequentially; bounded
+  pacing and opt-in conservative retries are confined to explicit M11
+  `contextra.operations` studies (never enabled for `cag`, `anthropic`,
+  ambiguous timeouts, or arbitrary 5xx failures).
 - The offline embedding fixture exercises ranking and accounting. It
   provides no evidence of semantic quality or billing.
 - Dense retrieval is exhaustive and keeps its index in memory for each run.
@@ -2610,13 +2613,23 @@ The completed M1 baseline has several intentionally disclosed limitations:
   AST/neural rerankers, contextual/Anthropic v5 runs, generic v5
   economics/portable exports, and equal-token packing.
 - M10 (`contextra.statistics`, `contextra.analysis-plan/1`,
-  `contextra.statistical-analysis/1`, `contextra analyze`) is implemented on the
-  Feature 013 branch pending independent technical acceptance and CI; built-in
-  datasets, synthetic generators, offline fixtures, provisional REF-004/REF-007
-  artifacts, CAG prefix runs, and M9 ablation suites remain strictly
-  `descriptive_only` (inferential methods suppressed), and M10 excludes
-  hierarchical/mixed-effects models, uncertainty-aware Pareto ranking, currency
-  conversion, and full TCO forecasting.
+  `contextra.statistical-analysis/1`, `contextra analyze`) is accepted on `main`
+  (PR #18); built-in datasets, synthetic generators, offline fixtures,
+  provisional REF-004/REF-007 artifacts, CAG prefix runs, and M9 ablation
+  suites remain strictly `descriptive_only` (inferential methods suppressed),
+  and M10 excludes hierarchical/mixed-effects models, uncertainty-aware Pareto
+  ranking, currency conversion, and full TCO forecasting.
+- M11 (`contextra.operations`, `contextra.operational-plan/1`,
+  `contextra.operational-study/1`, `contextra operate`) adds finite closed-loop
+  isolated execution lanes (`<= 16` active lanes), `rebuild-v1` corpus updates
+  (`REF-013`), sequential synthetic-clock `REF-014` cache regimes, and bounded
+  `REF-015` pacing/opt-in `rate_limit` retries (`max 3` attempts/slot) under
+  explicit three-layer authorization. Excluded in M11 v1: open-loop arrivals,
+  distributed clusters, streaming/TTFT, incremental index compaction, crash
+  resume, operational `contextra.result/5`, concurrent/retried `cag`, native
+  cache concurrency, external `anthropic`, concurrent/retried remote
+  embeddings, and live/paid endpoint runs during offline CI (demo:
+  `examples/operations_offline_demo.py`).
 
 These limitations are part of the project's documented experimental
 boundary rather than hidden assumptions.

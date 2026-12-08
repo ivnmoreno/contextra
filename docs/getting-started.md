@@ -419,3 +419,16 @@ contextra analyze path/to/plan.json --source-root path/to/runs --verify stats-ou
 ```
 
 All built-in datasets and offline fixtures stay `descriptive_only` (inferential p-values and confidence intervals withheld) while full scheduled reconciliation, missingness bounds, unit-weighted effect sizes, and verifiable `analysis.json`/`analysis.md` publication remain active.
+
+## Operational Benchmarks (`contextra operate`, M11)
+
+Feature 014 adds `contextra operate`, packaged two-epoch `REF-013` datasets (`ref013-epoch1-v1`, `ref013-epoch2-v1`), and [examples/operations_offline_demo.py](../examples/operations_offline_demo.py) for running isolated-lane corpus updates (`rebuild-v1`), synthetic-clock cache TTL/invalidation checks (`REF-014`), bounded concurrency + `min-inter-start-ns-v1` pacing (`REF-015`), and exact operational economics offline:
+
+```bash
+python examples/operations_offline_demo.py
+contextra operate examples/operations/sample_plan.json --source-root examples/operations --output-dir op-out --format summary
+contextra operate --inspect op-out/study.json --format json
+contextra operate examples/operations/sample_plan.json --source-root examples/operations --verify op-out/study.json --format summary
+```
+
+By default everything stays offline without external credentials or network requests; opt-in loopback/external HTTP `openai_compatible` conditions require explicit runtime `--authorize-*` flags and non-CAG configurations.

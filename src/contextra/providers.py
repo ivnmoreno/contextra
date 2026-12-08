@@ -123,6 +123,9 @@ class GenerationResponse:
     resolved_model: str | None = None
 
 
+RETRY_AFTER_STATUSES = frozenset({"valid_delta", "valid_http_date", "invalid", "absent"})
+
+
 class ProviderError(ContextraError):
     def __init__(
         self,
@@ -132,14 +135,30 @@ class ProviderError(ContextraError):
         response_text: str | None = None,
         diagnostic: str | None = None,
         resolved_model: str | None = None,
+        retry_after_ns: int | None = None,
+        retry_after_status: str | None = None,
+        transport_entered: bool = False,
     ) -> None:
         if category not in CATEGORIES:
             raise ValueError("unknown provider error category")
+        if retry_after_ns is not None and (
+            isinstance(retry_after_ns, bool)
+            or not isinstance(retry_after_ns, int)
+            or retry_after_ns < 0
+        ):
+            raise ValueError("invalid retry_after_ns")
+        if retry_after_status is not None and retry_after_status not in RETRY_AFTER_STATUSES:
+            raise ValueError("unknown retry_after_status")
+        if not isinstance(transport_entered, bool):
+            raise ValueError("invalid transport_entered flag")
         self.category = category
         self.usage = usage
         self.response_text = response_text
         self.diagnostic = diagnostic[:120] if diagnostic else None
         self.resolved_model = resolved_model
+        self.retry_after_ns = retry_after_ns
+        self.retry_after_status = retry_after_status
+        self.transport_entered = transport_entered
         super().__init__(f"provider {category}")
 
 

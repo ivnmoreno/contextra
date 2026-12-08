@@ -1,0 +1,478 @@
+{
+  "schema": "contextra.operational-plan/1",
+  "workload_id": "offline-operations-tour-v1",
+  "profile_refs": [
+    {
+      "scenario_id": "ref-013-frequent-updates",
+      "catalogue_ref": "REF-013"
+    },
+    {
+      "scenario_id": "ref-014-repeated-query-caching",
+      "catalogue_ref": "REF-014"
+    },
+    {
+      "scenario_id": "ref-015-high-volume-concurrency",
+      "catalogue_ref": "REF-015"
+    }
+  ],
+  "snapshots": [
+    {
+      "snapshot_id": "civic-ep1",
+      "lineage_id": "northbridge-civic-log",
+      "epoch": 1,
+      "source_kind": "builtin",
+      "builtin": "ref013-epoch1-v1",
+      "reference_profile_builtin": "ref013-epoch1-v1"
+    },
+    {
+      "snapshot_id": "civic-ep2",
+      "lineage_id": "northbridge-civic-log",
+      "epoch": 2,
+      "source_kind": "builtin",
+      "builtin": "ref013-epoch2-v1",
+      "reference_profile_builtin": "ref013-epoch2-v1"
+    }
+  ],
+  "pricing_path": "pricing.json",
+  "budgets": {
+    "max_logical_slots": 200,
+    "max_generation_attempts": 200,
+    "max_study_deadline_seconds": 120.0,
+    "max_admitted_source_bytes": 10485760,
+    "enforcement": "preflight_and_admission"
+  },
+  "conditions": [
+    {
+      "condition_id": "ref013-full-context-updates",
+      "phase": "snapshot_update",
+      "strategy": "full_context",
+      "config": {
+        "provider": {
+          "kind": "offline"
+        }
+      },
+      "epochs": [
+        {
+          "epoch_id": "ep1",
+          "snapshot_id": "civic-ep1"
+        },
+        {
+          "epoch_id": "ep2",
+          "snapshot_id": "civic-ep2"
+        }
+      ],
+      "lanes": 1,
+      "max_active_lanes": 1,
+      "repetitions": 1,
+      "query_schedule": "dataset_order",
+      "evaluator": "eval-v2",
+      "rate_limit": {
+        "policy": "min-inter-start-ns-v1",
+        "min_inter_start_ns": 0
+      },
+      "retry": {
+        "policy": "none",
+        "max_attempts_per_slot": 1,
+        "base_delay_ms": 0,
+        "max_delay_ms": 0
+      }
+    },
+    {
+      "condition_id": "ref013-lexical-rag-updates",
+      "phase": "snapshot_update",
+      "strategy": "lexical_rag",
+      "config": {
+        "provider": {
+          "kind": "offline"
+        },
+        "rag": {
+          "top_k": 2
+        }
+      },
+      "epochs": [
+        {
+          "epoch_id": "ep1",
+          "snapshot_id": "civic-ep1"
+        },
+        {
+          "epoch_id": "ep2",
+          "snapshot_id": "civic-ep2"
+        }
+      ],
+      "lanes": 1,
+      "max_active_lanes": 1,
+      "repetitions": 1,
+      "query_schedule": "dataset_order",
+      "evaluator": "eval-v2",
+      "rate_limit": {
+        "policy": "min-inter-start-ns-v1",
+        "min_inter_start_ns": 0
+      },
+      "retry": {
+        "policy": "none",
+        "max_attempts_per_slot": 1,
+        "base_delay_ms": 0,
+        "max_delay_ms": 0
+      }
+    },
+    {
+      "condition_id": "ref013-dense-rag-updates",
+      "phase": "snapshot_update",
+      "strategy": "dense_rag",
+      "config": {
+        "provider": {
+          "kind": "offline"
+        },
+        "embedding": {
+          "kind": "offline"
+        },
+        "rag": {
+          "top_k": 2
+        }
+      },
+      "epochs": [
+        {
+          "epoch_id": "ep1",
+          "snapshot_id": "civic-ep1"
+        },
+        {
+          "epoch_id": "ep2",
+          "snapshot_id": "civic-ep2"
+        }
+      ],
+      "lanes": 1,
+      "max_active_lanes": 1,
+      "repetitions": 1,
+      "query_schedule": "dataset_order",
+      "evaluator": "eval-v2",
+      "rate_limit": {
+        "policy": "min-inter-start-ns-v1",
+        "min_inter_start_ns": 0
+      },
+      "retry": {
+        "policy": "none",
+        "max_attempts_per_slot": 1,
+        "base_delay_ms": 0,
+        "max_delay_ms": 0
+      }
+    },
+    {
+      "condition_id": "ref013-hybrid-updates",
+      "phase": "snapshot_update",
+      "strategy": "hybrid",
+      "config": {
+        "provider": {
+          "kind": "offline"
+        },
+        "rag": {
+          "top_k": 2
+        }
+      },
+      "epochs": [
+        {
+          "epoch_id": "ep1",
+          "snapshot_id": "civic-ep1"
+        },
+        {
+          "epoch_id": "ep2",
+          "snapshot_id": "civic-ep2"
+        }
+      ],
+      "lanes": 1,
+      "max_active_lanes": 1,
+      "repetitions": 1,
+      "query_schedule": "dataset_order",
+      "evaluator": "eval-v2",
+      "rate_limit": {
+        "policy": "min-inter-start-ns-v1",
+        "min_inter_start_ns": 0
+      },
+      "retry": {
+        "policy": "none",
+        "max_attempts_per_slot": 1,
+        "base_delay_ms": 0,
+        "max_delay_ms": 0
+      }
+    },
+    {
+      "condition_id": "ref014-no-cache-control",
+      "phase": "cache_regime",
+      "strategy": "full_context",
+      "config": {
+        "provider": {
+          "kind": "offline"
+        }
+      },
+      "epochs": [
+        {
+          "epoch_id": "ep1",
+          "snapshot_id": "civic-ep1"
+        }
+      ],
+      "lanes": 1,
+      "max_active_lanes": 1,
+      "repetitions": 1,
+      "query_schedule": [
+        "q01",
+        "q02",
+        "q03"
+      ],
+      "evaluator": "eval-v2",
+      "cache_regime": {
+        "mode": "no_cache"
+      },
+      "rate_limit": {
+        "policy": "min-inter-start-ns-v1",
+        "min_inter_start_ns": 0
+      },
+      "retry": {
+        "policy": "none",
+        "max_attempts_per_slot": 1,
+        "base_delay_ms": 0,
+        "max_delay_ms": 0
+      }
+    },
+    {
+      "condition_id": "ref014-cag-cold-session",
+      "phase": "cache_regime",
+      "strategy": "cag",
+      "config": {
+        "provider": {
+          "kind": "offline"
+        }
+      },
+      "epochs": [
+        {
+          "epoch_id": "ep1",
+          "snapshot_id": "civic-ep1"
+        }
+      ],
+      "lanes": 1,
+      "max_active_lanes": 1,
+      "repetitions": 2,
+      "query_schedule": [
+        "q01"
+      ],
+      "evaluator": "eval-v2",
+      "cache_regime": {
+        "mode": "cold_session",
+        "inter_slot_step_seconds": [
+          0.0
+        ],
+        "split_sessions_on_epoch": true
+      },
+      "rate_limit": {
+        "policy": "min-inter-start-ns-v1",
+        "min_inter_start_ns": 0
+      },
+      "retry": {
+        "policy": "none",
+        "max_attempts_per_slot": 1,
+        "base_delay_ms": 0,
+        "max_delay_ms": 0
+      }
+    },
+    {
+      "condition_id": "ref014-cag-warm-within-ttl",
+      "phase": "cache_regime",
+      "strategy": "cag",
+      "config": {
+        "provider": {
+          "kind": "offline"
+        }
+      },
+      "epochs": [
+        {
+          "epoch_id": "ep1",
+          "snapshot_id": "civic-ep1"
+        }
+      ],
+      "lanes": 1,
+      "max_active_lanes": 1,
+      "repetitions": 1,
+      "query_schedule": [
+        "q01",
+        "q02",
+        "q03"
+      ],
+      "evaluator": "eval-v2",
+      "cache_regime": {
+        "mode": "warm_within_ttl",
+        "inter_slot_step_seconds": [
+          0.0,
+          10.0,
+          10.0
+        ],
+        "split_sessions_on_epoch": true
+      },
+      "rate_limit": {
+        "policy": "min-inter-start-ns-v1",
+        "min_inter_start_ns": 0
+      },
+      "retry": {
+        "policy": "none",
+        "max_attempts_per_slot": 1,
+        "base_delay_ms": 0,
+        "max_delay_ms": 0
+      }
+    },
+    {
+      "condition_id": "ref014-cag-ttl-boundary",
+      "phase": "cache_regime",
+      "strategy": "cag",
+      "config": {
+        "provider": {
+          "kind": "offline"
+        }
+      },
+      "epochs": [
+        {
+          "epoch_id": "ep1",
+          "snapshot_id": "civic-ep1"
+        }
+      ],
+      "lanes": 1,
+      "max_active_lanes": 1,
+      "repetitions": 1,
+      "query_schedule": [
+        "q01",
+        "q02",
+        "q03"
+      ],
+      "evaluator": "eval-v2",
+      "cache_regime": {
+        "mode": "ttl_expiry_boundary",
+        "inter_slot_step_seconds": [
+          0.0,
+          100.0,
+          300.0
+        ],
+        "split_sessions_on_epoch": true
+      },
+      "rate_limit": {
+        "policy": "min-inter-start-ns-v1",
+        "min_inter_start_ns": 0
+      },
+      "retry": {
+        "policy": "none",
+        "max_attempts_per_slot": 1,
+        "base_delay_ms": 0,
+        "max_delay_ms": 0
+      }
+    },
+    {
+      "condition_id": "ref014-cag-prefix-invalidation",
+      "phase": "cache_regime",
+      "strategy": "cag",
+      "config": {
+        "provider": {
+          "kind": "offline"
+        }
+      },
+      "epochs": [
+        {
+          "epoch_id": "ep1",
+          "snapshot_id": "civic-ep1"
+        },
+        {
+          "epoch_id": "ep2",
+          "snapshot_id": "civic-ep2"
+        }
+      ],
+      "lanes": 1,
+      "max_active_lanes": 1,
+      "repetitions": 1,
+      "query_schedule": [
+        "q01",
+        "q02"
+      ],
+      "evaluator": "eval-v2",
+      "cache_regime": {
+        "mode": "prefix_invalidation",
+        "inter_slot_step_seconds": [
+          0.0,
+          10.0
+        ],
+        "split_sessions_on_epoch": false
+      },
+      "rate_limit": {
+        "policy": "min-inter-start-ns-v1",
+        "min_inter_start_ns": 0
+      },
+      "retry": {
+        "policy": "none",
+        "max_attempts_per_slot": 1,
+        "base_delay_ms": 0,
+        "max_delay_ms": 0
+      }
+    },
+    {
+      "condition_id": "ref015-concurrent-lanes-c1",
+      "phase": "concurrency_batch",
+      "strategy": "hybrid",
+      "config": {
+        "provider": {
+          "kind": "offline"
+        },
+        "rag": {
+          "top_k": 2
+        }
+      },
+      "epochs": [
+        {
+          "epoch_id": "ep2",
+          "snapshot_id": "civic-ep2"
+        }
+      ],
+      "lanes": 4,
+      "max_active_lanes": 1,
+      "repetitions": 1,
+      "query_schedule": "dataset_order",
+      "evaluator": "eval-v2",
+      "rate_limit": {
+        "policy": "min-inter-start-ns-v1",
+        "min_inter_start_ns": 100000
+      },
+      "retry": {
+        "policy": "none",
+        "max_attempts_per_slot": 1,
+        "base_delay_ms": 0,
+        "max_delay_ms": 0
+      }
+    },
+    {
+      "condition_id": "ref015-concurrent-lanes-c2",
+      "phase": "concurrency_batch",
+      "strategy": "hybrid",
+      "config": {
+        "provider": {
+          "kind": "offline"
+        },
+        "rag": {
+          "top_k": 2
+        }
+      },
+      "epochs": [
+        {
+          "epoch_id": "ep2",
+          "snapshot_id": "civic-ep2"
+        }
+      ],
+      "lanes": 4,
+      "max_active_lanes": 2,
+      "repetitions": 1,
+      "query_schedule": "dataset_order",
+      "evaluator": "eval-v2",
+      "rate_limit": {
+        "policy": "min-inter-start-ns-v1",
+        "min_inter_start_ns": 100000
+      },
+      "retry": {
+        "policy": "none",
+        "max_attempts_per_slot": 1,
+        "base_delay_ms": 0,
+        "max_delay_ms": 0
+      }
+    }
+  ]
+}

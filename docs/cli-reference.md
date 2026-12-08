@@ -303,3 +303,20 @@ contextra analyze PLAN.json --source-root DIR --verify FILE [--format summary|js
 - `--verify FILE`: checks saved `analysis.json` schema, invariants, `content_sha256`, and recomputes everything from original files under `--source-root`, rejecting even coherent rehashed edits.
 - `--format summary|json`: emits concise terminal summary (default) or canonical JSON (`analysis.json` payload) on stdout.
 - Exit codes: `0` success, `2` invalid flags/plan/source/verification/storage error, `3` `AuthorizationError`, `130` pre-commit `KeyboardInterrupt`.
+
+## Operational Benchmarks (`contextra operate`, Feature 014 / M11)
+
+Execute bounded isolated-lane operational workloads (`REF-013` corpus updates, `REF-014` cache regimes, `REF-015` concurrency, rate limits, opt-in retries, and operational economics), inspect persisted studies, or source-verify study bundles offline:
+
+```text
+contextra operate PLAN.json --source-root DIR --output-dir NEW_DIR [--format summary|json] [--authorize-external] [--authorize-corpus-transmission] [--authorize-repeated-sends] [--authorize-loopback-http]
+contextra operate PLAN.json --source-root DIR --verify STUDY.json [--format summary|json]
+contextra operate --inspect STUDY.json [--format summary|json]
+```
+
+- `PLAN.json`: closed `contextra.operational-plan/1` JSON file (max `1 MiB`, max JSON depth `24`, strict UTF-8 without duplicate keys, non-finite numbers, or booleans as integers).
+- `--output-dir NEW_DIR`: exclusively creates a new bundle directory and atomically publishes `study.json` (`contextra.operational-study/1`), context-escaped `study.md`, contained `children/<alias>/result.json`, and `publication_marker.json` with ownership-safe pre-commit rollback.
+- `--verify STUDY.json`: re-reads the study bundle separated from `--source-root` via descriptor-pinned byte admission without path reopening, verifies `publication_marker.json` and child SHA-256 bindings, reconstructs the expected condition/epoch/lane/slot grid from plan and datasets, checks child effective configs, preparation counts across all batches/repetitions, terminal attempt usage/duration against child observations, re-evaluates child results (`eval-v1`, `eval-v2`, `code-exact-v1`) against original sources, and recomputes all diffs, sweeps, type-7 quantiles, and rational costs (`OperationsError` on coherent rehashed contradictions).
+- `--inspect STUDY.json`: standalone schema, domain, canonical ordering, contiguous ordinal, interval containment, economics sum, and `content_sha256` verification (`source_binding_tier = "schema_digest_only_unverified"`); cannot be combined with execution, verification, or authorization flags.
+- `--authorize-*` flags: explicit invocation-time external consent layered on top of condition `config` and plan `external_disclosure` flags; `--verify` rejects authorization flags.
+- Exit codes: `0` complete success / `--inspect` / `--verify`, `2` invalid flags/plan/matrix/source/tamper/publication error (`OperationsError`), `3` missing `AuthorizationError`, `130` cooperative `KeyboardInterrupt` (including safe `valid_partial` study drain).
