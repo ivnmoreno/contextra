@@ -325,8 +325,10 @@ def load_reference_profile(path: str | Path, *, dataset: Dataset) -> ReferencePr
 def load_builtin_reference_profile(
     name: str, *, dataset: Dataset | None = None
 ) -> ReferenceProfile:
-    """Load a packaged REF-004 or REF-007 profile with exact original evidence spans."""
-    if name not in CONDITIONS and name not in CODE_DATASETS:
+    """Load a packaged REF-004, REF-007, or REF-013 profile with exact original evidence spans."""
+    from .dataset import REF013_DATASETS
+
+    if name not in CONDITIONS and name not in CODE_DATASETS and name not in REF013_DATASETS:
         raise EvaluationError("profile: no packaged profile for this builtin")
     if dataset is None:
         dataset = load_builtin_dataset(name)

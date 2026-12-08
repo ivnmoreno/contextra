@@ -385,6 +385,10 @@ class StatisticsError(ContextraError):
     """Invalid analysis plan, source admission, compatibility, numeric, or publication state."""
 
 
+class OperationsError(ContextraError):
+    """Invalid operational plan, authorization, admission, execution, or study artifact."""
+
+
 MAX_SCENARIO_BYTES = 1_048_576
 MAX_SUITE_BYTES = 4_194_304
 MAX_GENERATED_DOCS = 2_000

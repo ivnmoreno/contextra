@@ -136,6 +136,7 @@ class OpenAICompatibleProvider:
             headers,
             method="POST",
         )
+        transport_entered = False
         try:
             opener = urllib.request.build_opener(
                 urllib.request.ProxyHandler({}),
@@ -143,9 +144,21 @@ class OpenAICompatibleProvider:
                 urllib.request.HTTPSHandler(context=ssl.create_default_context()),
             )
             try:
+                transport_entered = True
                 with opener.open(req, timeout=request.timeout_seconds) as response:
                     data = _payload(response.read(RESPONSE_LIMIT + 1))
             except urllib.error.HTTPError as error:
+                retry_after_ns: int | None = None
+                retry_after_status: str | None = None
+                if error.code == 429:
+                    from .operational_transport import parse_retry_after
+
+                    raw_header = (
+                        error.headers.get("Retry-After") if error.headers is not None else None
+                    )
+                    retry_after_ns, retry_after_status = parse_retry_after(
+                        raw_header if isinstance(raw_header, str) else None
+                    )
                 with error:
                     try:
                         raw = error.read(RESPONSE_LIMIT + 1)
@@ -181,7 +194,14 @@ class OpenAICompatibleProvider:
                         category = "context_limit"
                 code = _error_code(raw, data, key)
                 diagnostic = f"HTTP {error.code}" + (f", code {code}" if code else "")
-                raise ProviderError(category, usage=_usage(data), diagnostic=diagnostic) from None
+                raise ProviderError(
+                    category,
+                    usage=_usage(data),
+                    diagnostic=diagnostic,
+                    retry_after_ns=retry_after_ns,
+                    retry_after_status=retry_after_status,
+                    transport_entered=transport_entered,
+                ) from None
             choice = as_object(as_array(data["choices"])[0])
             text = as_string(as_object(choice["message"])["content"])
             raw_model = data.get("model")
@@ -196,12 +216,13 @@ class OpenAICompatibleProvider:
         except ProviderError:
             raise
         except TimeoutError:
-            raise ProviderError("timeout") from None
+            raise ProviderError("timeout", transport_entered=transport_entered) from None
         except urllib.error.URLError as error:
             raise ProviderError(
-                "timeout" if isinstance(error.reason, TimeoutError) else "provider_error"
+                "timeout" if isinstance(error.reason, TimeoutError) else "provider_error",
+                transport_entered=transport_entered,
             ) from None
         except OSError:
-            raise ProviderError("provider_error") from None
+            raise ProviderError("provider_error", transport_entered=transport_entered) from None
         except (ValueError, KeyError, IndexError, TypeError, http.client.HTTPException):
-            raise ProviderError("malformed_response") from None
+            raise ProviderError("malformed_response", transport_entered=transport_entered) from None

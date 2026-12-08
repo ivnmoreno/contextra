@@ -458,6 +458,18 @@ def _parse_pricing(raw: Json) -> PricingModel:
     return model
 
 
+def _load_pricing_bytes(
+    raw: bytes,
+    *,
+    max_bytes: int = MAX_PRICING_BYTES,
+    max_depth: int = MAX_JSON_DEPTH,
+) -> PricingModel:
+    if type(max_bytes) is not int or max_bytes < 0 or len(raw) > max_bytes:
+        raise EconomicsError("pricing: input exceeds byte limit")
+    parsed = _loads_bounded_economics_json(raw, "pricing", max_depth=max_depth)
+    return _parse_pricing(parsed)
+
+
 def _load_pricing_with_limits(
     path: str | Path,
     *,
@@ -465,8 +477,7 @@ def _load_pricing_with_limits(
     max_depth: int = MAX_JSON_DEPTH,
 ) -> PricingModel:
     raw = _read_bounded_bytes(path, "pricing", max_bytes, error_cls=EconomicsError)
-    parsed = _loads_bounded_economics_json(raw, "pricing", max_depth=max_depth)
-    return _parse_pricing(parsed)
+    return _load_pricing_bytes(raw, max_bytes=max_bytes, max_depth=max_depth)
 
 
 def load_pricing(path: str | Path) -> PricingModel:

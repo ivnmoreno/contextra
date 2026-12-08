@@ -1,0 +1,4 @@
+{"answerable":true,"category":"reference","evidence":[{"document_id":"d01","passage_id":"d01#1","quote":"Fuel valve checks are logged in the grey binder."}],"expected_answers":["grey binder"],"question_id":"q01"}
+{"answerable":true,"category":"reference","evidence":[{"document_id":"d02","passage_id":"d02#1","quote":"Harbor Pier 4 docking permits expire after 30 days and are renewed at North Desk A."}],"expected_answers":["North Desk A"],"question_id":"q02"}
+{"answerable":false,"category":"reference","evidence":[],"expected_answers":[],"question_id":"q03"}
+{"answerable":true,"category":"reference","evidence":[{"document_id":"d05","passage_id":"d05#1","quote":"Decommissioned ferry logbooks are stored under shelf code HB-402 inside the River Vault."}],"expected_answers":["HB-402"],"question_id":"q04"}

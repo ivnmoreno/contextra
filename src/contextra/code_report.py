@@ -662,6 +662,23 @@ def derive_code_report(
 ) -> CodeReport:
     """Derive a deterministic, source-verified ``contextra.code-report/1`` companion."""
     try:
+        raw = _safe_read_result_bytes(source, "source", ReportingError)
+    except ReportingError:
+        raise
+    return _derive_code_report_from_bytes(
+        raw, dataset=dataset, reference_profile=reference_profile, code_profile=code_profile
+    )
+
+
+def _derive_code_report_from_bytes(
+    raw: bytes,
+    *,
+    dataset: Dataset,
+    reference_profile: ReferenceProfile,
+    code_profile: CodeProfile,
+) -> CodeReport:
+    """Derive ``contextra.code-report/1`` directly from validated child bytes."""
+    try:
         _validate_economics_dataset(dataset)
         _validate_economics_profile(reference_profile, dataset)
         if type(code_profile) is not CodeProfile:
@@ -673,7 +690,6 @@ def derive_code_report(
         )
         if re_parsed != code_profile:
             raise ReportingError("code report: inconsistent code profile")
-        raw = _safe_read_result_bytes(source, "source", ReportingError)
         replay, result = _read_replay_with_data(
             raw, dataset, economics_mode=True, allow_v5=True, max_entries=DEFAULT_LIMITS.max_rows
         )

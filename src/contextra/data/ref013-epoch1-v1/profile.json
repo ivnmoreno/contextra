@@ -1,0 +1,122 @@
+{
+  "schema": "contextra.reference-profile/2",
+  "profile_id": "ref013-epoch1-v1",
+  "revision": 1,
+  "provenance": {
+    "author": "Contextra",
+    "basis": "Original curated operational update fixture for REF-013."
+  },
+  "dataset": {
+    "dataset_id": "ref013-epoch1-v1",
+    "version": "1.0.0",
+    "fingerprint": "3ad3d197f0f7b9056ea8cb3826ee187716f052808538c5a3bc8c347c6a1637dc"
+  },
+  "questions": [
+    {
+      "question_id": "q01",
+      "components": [
+        {
+          "component_id": "p01",
+          "gold_refs": [
+            1
+          ],
+          "variants": [
+            "grey binder"
+          ]
+        }
+      ],
+      "sufficient_routes": [
+        {
+          "route_id": "r01",
+          "groups": [
+            {
+              "group_id": "g01",
+              "atoms": [
+                {
+                  "atom_id": "a01",
+                  "document_id": "d01",
+                  "passage_id": "d01#1",
+                  "char_start": 85,
+                  "char_end": 133,
+                  "quote": "Fuel valve checks are logged in the grey binder."
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "question_id": "q02",
+      "components": [
+        {
+          "component_id": "p01",
+          "gold_refs": [
+            1
+          ],
+          "variants": [
+            "Counter B"
+          ]
+        }
+      ],
+      "sufficient_routes": [
+        {
+          "route_id": "r01",
+          "groups": [
+            {
+              "group_id": "g01",
+              "atoms": [
+                {
+                  "atom_id": "a01",
+                  "document_id": "d02",
+                  "passage_id": "d02#1",
+                  "char_start": 0,
+                  "char_end": 80,
+                  "quote": "Harbor Pier 4 docking permits expire after 14 days and are renewed at Counter B."
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "question_id": "q03",
+      "components": [
+        {
+          "component_id": "p01",
+          "gold_refs": [
+            1
+          ],
+          "variants": [
+            "South Gate C"
+          ]
+        }
+      ],
+      "sufficient_routes": [
+        {
+          "route_id": "r01",
+          "groups": [
+            {
+              "group_id": "g01",
+              "atoms": [
+                {
+                  "atom_id": "a01",
+                  "document_id": "d03",
+                  "passage_id": "d03#1",
+                  "char_start": 0,
+                  "char_end": 87,
+                  "quote": "Temporary winter salt depot access is routed through South Gate C until further notice."
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "question_id": "q04",
+      "components": []
+    }
+  ]
+}

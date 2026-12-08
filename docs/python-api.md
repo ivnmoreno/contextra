@@ -456,3 +456,45 @@ print(render_analysis_markdown(verified))
 - `load_analysis(path)` without `plan` and `source_root` checks schema, cross-field invariants, and internal `content_sha256` only (`source_binding_tier == "schema_digest_only_unverified"`); passing only one of `plan` or `source_root` raises `StatisticsError`.
 - `verify_analysis(path, plan=..., source_root=...)` recomputes the entire analysis from the plan and original sources under `source_root` and rejects even coherently rehashed edits.
 - `write_analysis` exclusively creates `output_dir` and atomically publishes `analysis.json` (`contextra.statistical-analysis/1`) and `analysis.md`, rolling back owned artifacts on failure or pre-commit `KeyboardInterrupt`.
+
+## Operational Benchmarks (`contextra.operations`, M11)
+
+```python
+from contextra import (
+    OPERATIONAL_PLAN_SCHEMA,
+    OPERATIONAL_STUDY_SCHEMA,
+    OperationalAuthorization,
+    OperationalPlan,
+    OperationalStudy,
+    OperationsError,
+    load_operational_plan,
+    load_operational_study,
+    render_operational_study_markdown,
+    run_operational_study,
+    verify_operational_study,
+    write_operational_study,
+)
+
+plan = load_operational_plan("examples/operations/sample_plan.json")
+study = run_operational_study(
+    plan,
+    source_root="examples/operations",
+    output_dir="op-study-out",
+    authorization=OperationalAuthorization(),
+)
+
+# Standalone digest-only load (source_binding_tier == "schema_digest_only_unverified")
+unverified = load_operational_study("op-study-out/study.json")
+
+# Full original-source replay verification (source_binding_tier == "verified_original_sources")
+verified = verify_operational_study(
+    "op-study-out/study.json",
+    plan=plan,
+    source_root="examples/operations",
+)
+print(render_operational_study_markdown(verified))
+```
+
+- `OperationalPlan` and `OperationalStudy` are immutable containers whose direct constructors raise `TypeError`.
+- `run_operational_study` preflights compatibility matrix, ceilings (`<= 16` active lanes, `<= 64` conditions, `<= 128` lanes, `<= 10,000` logical slots, `<= 30,000` attempts, `<= 3` attempts/slot), and three-layer `OperationalAuthorization` before allocating workers or calling providers; enforces cumulative admitted-source bytes (including packaged builtin sources) and runtime retained-child/event caps during execution; separates virtual cache clocks (`cache_clock_kind`) from operational measurement clocks (`clock_kind`); and supports injectable `clock`, `wait_fn`, `provider_factory`, and `embedding_factory` under `authorize_injected_provider=True`.
+- `verify_operational_study` enforces source-root vs bundle-root separation, parses admitted source and child bytes directly from verified descriptors without reopening paths, validates the full scheduled slot/lane/binding grid, child preparations across all batches/repetitions, terminal attempt usage/durations, and evaluations against original sources, and recomputes every summary and rational cost cleanly (consistency verification against recorded ledgers/child sources, never re-invoking providers or claiming proof of external billing).

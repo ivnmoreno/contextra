@@ -1,0 +1,15 @@
+{
+  "schema_version": 2,
+  "dataset_id": "ref013-epoch1-v1",
+  "version": "1.0.0",
+  "title": "Northbridge Civic Operations Log",
+  "description": "Immutable REF-013 Epoch 1 baseline snapshot.",
+  "language": "en",
+  "license": "Apache-2.0",
+  "provenance": "Contextra original fictional operational update fixture",
+  "files": {
+    "documents": "documents.jsonl",
+    "questions": "questions.jsonl",
+    "annotations": "annotations.jsonl"
+  }
+}

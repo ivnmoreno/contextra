@@ -38,8 +38,18 @@ from .config import (
 from .dataset import Dataset, load_builtin_dataset, load_dataset
 from .embeddings import EmbeddingError, EmbeddingProvider, capability_for, collect_canaries
 from .evaluation import evaluate
-from .jsonio import Json, as_array, as_number, as_object, as_string, canonical, fingerprint
+from .jsonio import (
+    Json,
+    OperationsError,
+    as_array,
+    as_number,
+    as_object,
+    as_string,
+    canonical,
+    fingerprint,
+)
 from .openai_compat import OpenAICompatibleProvider, authorize
+from .operational_transport import OperationalAttemptHook, OperationalStopSignal
 from .passages import segment
 from .providers import (
     GenerationRequest,
@@ -98,6 +108,7 @@ def run_experiment(
     embedding_provider: EmbeddingProvider | None = None,
     output_dir: Path | None = None,
     clock: Callable[[], int] = time.perf_counter_ns,
+    _operational_hook: OperationalAttemptHook | None = None,
 ) -> ExperimentResult:
     config = config.validated()
     dataset = (
@@ -111,6 +122,10 @@ def run_experiment(
     )
     dataset.validate()
     if config.schema_version == 2:
+        if _operational_hook is not None:
+            raise OperationsError(
+                "operational benchmarks do not support schema_version 2 / result/5"
+            )
         return _run_v5(
             config,
             dataset,
@@ -193,6 +208,7 @@ def run_experiment(
             clock,
             dense,
             hybrid,
+            _operational_hook=_operational_hook,
         )
     finally:
         if dense is not None:
@@ -216,6 +232,8 @@ def _execute(
     clock: Callable[[], int],
     dense: DenseRAG | None,
     hybrid: HybridRAG | None,
+    *,
+    _operational_hook: OperationalAttemptHook | None = None,
 ) -> ExperimentResult:
     started_at = _utc()
     question_ids = [q.id for q in dataset.questions]
@@ -237,8 +255,19 @@ def _execute(
         if simulated_transport
         else "endpoint"
     )
-    simulator = PrefixSimulator() if offline and cache_aware else None
-    prefix_attempts: dict[str, int] = {}
+    simulator = (
+        (_operational_hook.persistent_simulator or PrefixSimulator())
+        if offline and cache_aware and _operational_hook is not None
+        else PrefixSimulator()
+        if offline and cache_aware
+        else None
+    )
+    prefix_attempts: dict[str, int] = (
+        _operational_hook.persistent_prefix_attempts
+        if _operational_hook is not None
+        and _operational_hook.persistent_prefix_attempts is not None
+        else {}
+    )
     previous_generation_start: int | None = None
     document_ids = [d.id for d in dataset.corpus] if hybrid is not None or cache_aware else []
     manifest = dataset.manifest.to_dict()
@@ -253,18 +282,37 @@ def _execute(
     fatal_category = "authentication"
     dense_fatal: str | None = None
     prep_error: EmbeddingError | None = None
+    rebuild_first_slot_failed = False
     for strategy in strategies:
+        if _operational_hook is not None:
+            try:
+                _operational_hook.check_before_prepare()
+            except OperationalStopSignal:
+                # Child result/1..4 cannot begin with "skipped" without a preceding in-lane
+                # fatal failure, so interrupted cleanly preserves child artifact schema validity
+                # while _operational_hook tracks exact logical_status in slot_ledger.
+                stop = "interrupted"
+                if strategy is hybrid:
+                    hybrid_preparation = {
+                        "status": "interrupted",
+                        "reason": "aborted before preparation",
+                    }
+                break
         start = clock()
         try:
             strategy.prepare(dataset.corpus)
             if strategy is hybrid:
                 hybrid_preparation = {"status": "completed"}
         except EmbeddingError as error:
+            if _operational_hook is not None:
+                _operational_hook.record_prepare_failure(error.category)
             if strategy is not dense:
                 raise
             prep_error = error
         except KeyboardInterrupt:
             stop = "interrupted"
+            if _operational_hook is not None:
+                _operational_hook.budgets.trigger_stop("cooperative_interrupt")
             if strategy is hybrid:
                 hybrid_preparation = {"status": "interrupted", "reason": "preparation interrupted"}
         finally:
@@ -298,7 +346,7 @@ def _execute(
     embedding_illustrative = dense is not None and (embedding_offline or dense.is_simulated)
     observations: list[dict[str, Json]] = []
     evaluations: list[dict[str, Json]] = []
-    for question in dataset.questions:
+    for q_index, question in enumerate(dataset.questions):
         for strategy in strategies:
             policy: CachePolicy = (
                 "explicit_prefix" if strategy.strategy_id == "cag" else "not_requested"
@@ -324,6 +372,40 @@ def _execute(
                     failure_stage = "corpus_embedding"
                     if category in ("authentication", "access_denied"):
                         dense_fatal = category
+            if _operational_hook is not None:
+                if status != "completed":
+                    if prep_error is not None or dense_fatal is not None:
+                        op_status = "skipped" if rebuild_first_slot_failed else "failed"
+                        rebuild_first_slot_failed = True
+                        op_reason = "rebuild_failed"
+                    elif stop == "skipped":
+                        op_status, op_reason = "skipped", "fatal_abort"
+                    else:
+                        budget_stop = (
+                            _operational_hook.budgets.stop_reason or "cooperative_interrupt"
+                        )
+                        op_status = "skipped" if budget_stop == "fatal_abort" else "interrupted"
+                        op_reason = budget_stop
+                    _operational_hook.record_non_executed_slot(
+                        q_index,
+                        question.id,
+                        logical_status=op_status,
+                        logical_reason=op_reason,
+                    )
+                else:
+                    try:
+                        _operational_hook.before_slot(q_index, question.id)
+                    except OperationalStopSignal as sig:
+                        if sig.logical_reason == "budget_refused":
+                            status, category, reason = (
+                                "failed",
+                                "provider_error",
+                                "operational budget refused",
+                            )
+                        else:
+                            status = "interrupted"
+                            stop = "interrupted"
+                            reason = "execution interrupted"
             context: ContextResult | None = None
             answer: str | None = None
             usage: Usage | None = None
@@ -434,6 +516,8 @@ def _execute(
                             f"estimated prompt {estimated} + reserved output "
                             f"{config.max_output_tokens} exceeds configured context window {window}"
                         )
+                        if _operational_hook is not None:
+                            _operational_hook.record_incompatible_slot(q_index)
                     else:
                         request = GenerationRequest(
                             provider.identity.model,
@@ -447,48 +531,146 @@ def _execute(
                             user_prefix,
                             policy,
                         )
-                        generation_start = clock()
+                        if _operational_hook is None:
+                            generation_start = clock()
+                            attempted = True
+                            if prefix is not None:
+                                attempt = prefix_attempts.get(prefix, 0) + 1
+                                prefix_attempts[prefix] = attempt
+                            if cache_aware:
+                                if previous_generation_start is not None:
+                                    timings["inter_request_ns"] = {
+                                        "origin": "measured",
+                                        "value": generation_start - previous_generation_start,
+                                    }
+                                previous_generation_start = generation_start
+                            if hybrid is not None:
+                                timings["generation_ms"] = missing(
+                                    "unavailable", "generation duration not recorded"
+                                )
+                            try:
+                                response = provider.generate(request)
+                                if (
+                                    not isinstance(response, GenerationResponse)
+                                    or not isinstance(response.text, str)
+                                    or (
+                                        response.usage is not None
+                                        and not isinstance(response.usage, Usage)
+                                    )
+                                ):
+                                    raise ProviderError("malformed_response")
+                                answer, usage = response.text, response.usage
+                                resolved_model = response.resolved_model
+                                if simulator is not None:
+                                    partition = simulator.observe(
+                                        generation_start,
+                                        prefix,
+                                        prefix_words or 0,
+                                        usage.input_tokens if usage else None,
+                                        usage.output_tokens if usage else None,
+                                    )
+                                    usage = Usage(
+                                        partition.logical_input, partition.output, partition
+                                    )
+                            finally:
+                                timings["generation_ms"] = measured(
+                                    (clock() - generation_start) / 1_000_000
+                                )
+                        else:
+                            op_gen_ns: int | None = None
+                            try:
+                                response, op_gen_ns, generation_start = (
+                                    _operational_hook.execute_generation(
+                                        q_index, request, provider.generate
+                                    )
+                                )
+                                attempted = True
+                                if prefix is not None:
+                                    attempt = prefix_attempts.get(prefix, 0) + 1
+                                    prefix_attempts[prefix] = attempt
+                                cache_now = (
+                                    _operational_hook.cache_clock()
+                                    if _operational_hook.cache_clock is not None
+                                    else generation_start
+                                )
+                                if cache_aware:
+                                    if previous_generation_start is not None:
+                                        timings["inter_request_ns"] = {
+                                            "origin": "measured",
+                                            "value": cache_now - previous_generation_start,
+                                        }
+                                    previous_generation_start = cache_now
+                                    _operational_hook.previous_generation_start_ns = (
+                                        generation_start
+                                    )
+                                    _operational_hook.previous_cache_start_ns = cache_now
+                                if hybrid is not None:
+                                    timings["generation_ms"] = missing(
+                                        "unavailable", "generation duration not recorded"
+                                    )
+                                answer, usage = response.text, response.usage
+                                resolved_model = response.resolved_model
+                                if simulator is not None:
+                                    partition = simulator.observe(
+                                        cache_now,
+                                        prefix,
+                                        prefix_words or 0,
+                                        usage.input_tokens if usage else None,
+                                        usage.output_tokens if usage else None,
+                                    )
+                                    usage = Usage(
+                                        partition.logical_input, partition.output, partition
+                                    )
+                                _operational_hook.record_terminal_usage(q_index, usage)
+                            finally:
+                                term_ns = (
+                                    op_gen_ns
+                                    if op_gen_ns is not None
+                                    else _operational_hook.last_attempt_duration_ns(q_index)
+                                )
+                                if term_ns is not None:
+                                    attempted = True
+                                    timings["generation_ms"] = measured(term_ns / 1_000_000)
+                except OperationalStopSignal as sig:
+                    assert _operational_hook is not None
+                    if sig.logical_reason == "budget_refused":
+                        status = "failed"
+                        if _operational_hook.last_attempt_start_ns(q_index) is None:
+                            category = "provider_error"
+                            reason = "operational budget refused"
+                        else:
+                            attempted = True
+                            category = (
+                                _operational_hook.last_attempt_failure_category(q_index)
+                                or "provider_error"
+                            )
+                            failure_stage = "generation"
+                            reason = "operational retry budget refused"
+                    elif _operational_hook.last_attempt_start_ns(q_index) is None:
+                        context = None
+                        attempted = False
+                        budget = missing("not_applicable", "interrupted before generation")
+                        timings = {
+                            name: missing("unavailable", "interrupted before completion")
+                            for name in ("end_to_end_ms", "retrieval_ms", "generation_ms")
+                        }
+                        if hybrid_row is not None:
+                            timings["routing_ms"] = missing(
+                                "unavailable", "interrupted before completion"
+                            )
+                            routing["state"] = "not_reached"
+                            routing["reason"] = "interrupted_before_routing"
+                        status, reason, stop = "interrupted", "execution interrupted", "interrupted"
+                    else:
                         attempted = True
-                        if prefix is not None:
-                            attempt = prefix_attempts.get(prefix, 0) + 1
-                            prefix_attempts[prefix] = attempt
-                        if cache_aware:
-                            if previous_generation_start is not None:
-                                timings["inter_request_ns"] = {
-                                    "origin": "measured",
-                                    "value": generation_start - previous_generation_start,
-                                }
-                            previous_generation_start = generation_start
-                        if hybrid is not None:
-                            timings["generation_ms"] = missing(
-                                "unavailable", "generation duration not recorded"
-                            )
-                        try:
-                            response = provider.generate(request)
-                            if (
-                                not isinstance(response, GenerationResponse)
-                                or not isinstance(response.text, str)
-                                or (
-                                    response.usage is not None
-                                    and not isinstance(response.usage, Usage)
-                                )
-                            ):
-                                raise ProviderError("malformed_response")
-                            answer, usage = response.text, response.usage
-                            resolved_model = response.resolved_model
-                            if simulator is not None:
-                                partition = simulator.observe(
-                                    generation_start,
-                                    prefix,
-                                    prefix_words or 0,
-                                    usage.input_tokens if usage else None,
-                                    usage.output_tokens if usage else None,
-                                )
-                                usage = Usage(partition.logical_input, partition.output, partition)
-                        finally:
-                            timings["generation_ms"] = measured(
-                                (clock() - generation_start) / 1_000_000
-                            )
+                        status = "failed"
+                        category = (
+                            _operational_hook.last_attempt_failure_category(q_index)
+                            or "provider_error"
+                        )
+                        failure_stage = "generation"
+                        reason = f"provider {category} (retry interrupted)"
+                        stop = "interrupted"
                 except EmbeddingError as error:
                     if dense_row is None:
                         raise
@@ -509,6 +691,11 @@ def _execute(
                         stop, fatal_category = "skipped", category
                 except KeyboardInterrupt:
                     status, reason, stop = "interrupted", "execution interrupted", "interrupted"
+                    if _operational_hook is not None:
+                        _operational_hook.budgets.trigger_stop("cooperative_interrupt")
+                        _operational_hook.mark_interrupted(
+                            q_index, question.id, "cooperative_interrupt"
+                        )
                 finally:
                     timings["end_to_end_ms"] = measured((clock() - start) / 1_000_000)
             tokens = token_measurements(
