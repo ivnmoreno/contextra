@@ -27,7 +27,7 @@
     <img src="https://img.shields.io/badge/License-Apache%202.0-2EA44F?logo=apache&logoColor=white" alt="Apache 2.0 License" />
   </a>
   <a href="https://github.com/ivnmoreno/contextra/blob/main/pyproject.toml">
-    <img src="https://img.shields.io/badge/Version-0.1.0-2563EB" alt="Version 0.1.0" />
+    <img src="https://img.shields.io/badge/Version-0.2.0-2563EB" alt="Version 0.2.0" />
   </a>
   <a href="https://github.com/ivnmoreno/contextra/blob/main/pyproject.toml">
     <img src="https://img.shields.io/badge/Runtime%20Dependencies-0-0D9488" alt="Zero Python Runtime Dependencies" />
@@ -85,11 +85,12 @@
 
 ## Overview
 
-> **Public Research Preview — v0.1.0 (M0–M9).** Contextra is early-stage
-> scientific software with technically accepted, reproducible offline workflows.
+> **Statistical & Operational Research Preview — v0.2.0 (M0–M11).**
+> Contextra is early-stage scientific software with technically accepted, reproducible
+> offline workflows, including statistical analysis and bounded operational studies.
 > Independent human certification of REF-004 A05 and REF-007 remains pending.
 > Offline fixtures do not establish live model performance or universal superiority.
-> Statistical inference and broader operational and adversarial benchmarks remain planned.
+> Adversarial security and trust benchmarking (M12) and release maturity (M13) remain planned.
 
 Contextra includes a paired multilingual reference workload for studying corpus,
 query and requested answer language across English, French and Brazilian
@@ -375,12 +376,12 @@ are reported separately from generation resources.
 
 ## Quick Start
 
-For the published package, once v0.1.0 is available on PyPI:
+To install this release from PyPI after publication:
 
 ```bash
 python -m venv .venv
 source .venv/bin/activate
-python -m pip install contextra==0.1.0
+python -m pip install contextra==0.2.0
 contextra --help
 contextra validate-dataset --builtin reference-v1
 contextra suite show retrieval
@@ -2480,17 +2481,17 @@ flowchart LR
     M5["M5<br/>Reporting and Exports"]
     M6["M6<br/>Scenarios & Sufficiency"]
     M7["M7<br/>Multilingual Workloads"]
-    M8["M8–M13<br/>Capability Expansion"]
+    M8["M8–M11<br/>Accepted Expansion"]
+    M12["M12–M13<br/>Security and Maturity"]
 
-    M0 --> M1 --> M2 --> M3 --> M4 --> M5 --> M6 --> M7 --> M8
+    M0 --> M1 --> M2 --> M3 --> M4 --> M5 --> M6 --> M7 --> M8 --> M12
 
     classDef complete fill:#0F766E,color:#FFFFFF,stroke:#2DD4BF
     classDef implemented fill:#1D4ED8,color:#FFFFFF,stroke:#93C5FD
     classDef planned fill:#334155,color:#E2E8F0,stroke:#94A3B8
 
-    class M0,M1,M2,M3,M4,M5 complete
-    class M6,M7,M8,M9,M10 implemented
-    class M11 planned
+    class M0,M1,M2,M3,M4,M5,M6,M7,M8 complete
+    class M12 planned
 ```
 
 | Milestone | Focus | Status |
@@ -2506,7 +2507,7 @@ flowchart LR
 | M8 | Code workloads | Feature 011 integrated in PR #14; REF-007 code profiles remain provisional pending independent human review |
 | M9 | Retrieval configuration experiments | Complete (accepted on `main` PR #16; `schema_version = 2`, `contextra.result/5`, `retrieval` suite, `contextra.retrieval-study/1`) |
 | M10 | Statistical analysis | Complete (accepted on `main` PR #18; `contextra analyze`, `contextra.analysis-plan/1`, `contextra.statistical-analysis/1`, zero new runtime dependencies) |
-| M11 | Operational benchmarks | Implemented offline/loopback verification (Feature 014; `contextra.operations`, `contextra operate`, `REF-013`–`REF-015` `partial`, zero new runtime dependencies; pending independent acceptance & CI) |
+| M11 | Operational benchmarks | Complete (accepted on `main` through PR #20; `contextra.operations`, `contextra operate`, `REF-013`–`REF-015` `partial`, zero new runtime dependencies) |
 | M12 | Security and trust workloads | Planned |
 | M13 | Expanded catalogue and release maturity | Planned |
 
@@ -2816,7 +2817,7 @@ Suggested citation:
   author  = {Moreno, Ivan},
   title   = {Contextra: A Knowledge-Delivery Architecture Benchmarking Engine},
   url     = {https://github.com/ivnmoreno/contextra},
-  version = {0.1.0}
+  version = {0.2.0}
 }
 ```
 

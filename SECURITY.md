@@ -8,7 +8,8 @@ Security fixes are intended for the current maintained release line and active d
 
 | Version | Support |
 | --- | --- |
-| `0.1.x` | Maintained release line |
+| `0.2.x` | Maintained release line |
+| `0.1.x` | Historical research preview; superseded by `0.2.x` |
 | Earlier versions | Not supported |
 | Default branch | Active development |
 

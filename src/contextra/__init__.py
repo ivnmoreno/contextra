@@ -1,6 +1,6 @@
 """Provider-independent knowledge delivery comparisons."""
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 
 from .code_report import (
     CodeProfile,
