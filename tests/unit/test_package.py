@@ -22,6 +22,6 @@ class ForbiddenSocket(socket.socket):
 socket.socket = ForbiddenSocket
 threading.Thread.start = refuse
 import contextra
-assert contextra.__version__ == '0.1.0'
+assert contextra.__version__ == '0.2.0'
 """
     subprocess.run([sys.executable, "-c", code], check=True, timeout=10)

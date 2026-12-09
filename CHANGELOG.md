@@ -6,6 +6,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.2.0] - Statistical & Operational Research Preview
+
+Covers accepted M0–M11, adding M10 statistical analysis and M11 operational benchmarking to the historical v0.1.0 baseline. M10 and M11 are integrated through PRs #18 and #20. M11 preserves 1,105 passing offline tests (85.08% reported branch-aware coverage), 39 applicable independent acceptance passes, and nine successful CI jobs. These are engineering results, not live-provider performance or scientific superiority claims. REF-013–REF-015 remain partial profiles; REF-004 A05 and REF-007 human certifications remain pending. The historical v0.1.0 tag and Research Academy PDF are unchanged.
+
 ### Added — Feature 014: Operational Benchmarks (M11)
 
 - Added zero-dependency operational benchmarking module `contextra.operations` (`OPERATIONAL_PLAN_SCHEMA`, `OPERATIONAL_STUDY_SCHEMA`, `OperationalPlan`, `OperationalStudy`, `OperationalAuthorization`, `OperationsError`, `load_operational_plan`, `run_operational_study`, `load_operational_study`, `verify_operational_study`, `render_operational_study_markdown`, `write_operational_study`) backed by pure `operational_metrics.py`, `operational_model.py`, and `operational_transport.py`.

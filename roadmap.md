@@ -48,7 +48,7 @@ No production infrastructure or advanced verification tool is required before sp
 | M8 | Code workloads | M2, M6 | Integrated in PR #14; `REF-007` code profiles remain `provisional` pending independent human scientific review. |
 | M9 | Retrieval configuration experiments | M2, M4, M6 | Complete (accepted on `main` through PR #16; Feature 012 `schema_version = 2`, `contextra.result/5`, `retrieval` suite, `contextra.retrieval-study/1`) |
 | M10 | Statistical analysis | M4, M6, comparable repeated observations from prior milestones | Complete (accepted on `main` through PR #18; Feature 013 `contextra.statistics`, `contextra.analysis-plan/1`, `contextra.statistical-analysis/1`, `contextra analyze`) |
-| M11 | Operational benchmarks | M2–M6, M10 where applicable | Implemented (Feature 014 ready for independent technical acceptance and CI; `contextra.operations`, `contextra.operational-plan/1`, `contextra.operational-study/1`, `contextra operate`, `REF-013`–`REF-015` `partial`) |
+| M11 | Operational benchmarks | M2–M6, M10 where applicable | Complete (accepted on `main` through PR #20; Feature 014; `contextra.operations`, `contextra.operational-plan/1`, `contextra.operational-study/1`, `contextra operate`, `REF-013`–`REF-015` `partial`) |
 | M12 | Security and trust workloads | M3, M4, M6 and applicable operational support | Planned |
 | M13 | Expanded catalogue and release maturity | Applicable preceding milestones | Planned |
 
@@ -183,7 +183,7 @@ The detailed acceptance criteria remain in `intent.md`; this table does not repl
 
 **Acceptance:** Controlled operational experiments preserve observed failure and recovery outcomes, use bounded execution and distinguish preparation/maintenance from query latency and costs. Do not make timing-sensitive ordinary unit tests depend on external services.
 
-**Implementation status (Feature 014):** Implemented cleanly with zero new runtime dependencies (`contextra.operations`, `contextra.operational_model`, `contextra.operational_metrics`, `contextra.operational_transport`, `contextra operate`, `contextra.operational-plan/1`, `contextra.operational-study/1`, packaged `ref013-epoch1-v1` / `ref013-epoch2-v1`, offline `examples/operations_offline_demo.py`); pending independent technical acceptance and remote CI. REF-004 A05 and REF-007 independent human certifications remain provisional/pending.
+**Implementation status (Feature 014):** Implemented cleanly with zero new runtime dependencies (`contextra.operations`, `contextra.operational_model`, `contextra.operational_metrics`, `contextra.operational_transport`, `contextra operate`, `contextra.operational-plan/1`, `contextra.operational-study/1`, packaged `ref013-epoch1-v1` / `ref013-epoch2-v1`, offline `examples/operations_offline_demo.py`); independently accepted and integrated through PR #20; all nine required CI jobs passed. REF-004 A05 and REF-007 independent human certifications remain provisional/pending.
 
 ### M12 — Security and trust workloads
 

@@ -7,7 +7,7 @@ All supported public symbols are re-exported directly from the top-level `contex
 ```python
 import contextra
 
-print(contextra.__version__)  # "0.1.0"
+print(contextra.__version__)  # "0.2.0"
 ```
 
 ## Exception Hierarchy
