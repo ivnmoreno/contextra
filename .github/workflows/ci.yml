@@ -17,9 +17,9 @@ jobs:
         with:
           python-version: '${{ matrix.python }}'
       - run: python -m pip install -e '.[dev]'
-      - run: ruff format --check src tests examples/offline_demo.py examples/dense_offline_demo.py examples/hybrid_offline_demo.py examples/economics_offline_demo.py examples/reporting_offline_demo.py examples/scenario_framework_offline_demo.py examples/contextual_offline_demo.py examples/cag_offline_demo.py examples/multilingual_offline_demo.py examples/code_offline_demo.py examples/retrieval_offline_demo.py examples/statistics_offline_demo.py examples/operations_offline_demo.py
-      - run: ruff check src tests examples/offline_demo.py examples/dense_offline_demo.py examples/hybrid_offline_demo.py examples/economics_offline_demo.py examples/reporting_offline_demo.py examples/scenario_framework_offline_demo.py examples/contextual_offline_demo.py examples/cag_offline_demo.py examples/multilingual_offline_demo.py examples/code_offline_demo.py examples/retrieval_offline_demo.py examples/statistics_offline_demo.py examples/operations_offline_demo.py
-      - run: mypy --strict src tests examples/offline_demo.py examples/dense_offline_demo.py examples/hybrid_offline_demo.py examples/economics_offline_demo.py examples/reporting_offline_demo.py examples/scenario_framework_offline_demo.py examples/contextual_offline_demo.py examples/cag_offline_demo.py examples/multilingual_offline_demo.py examples/code_offline_demo.py examples/retrieval_offline_demo.py examples/statistics_offline_demo.py examples/operations_offline_demo.py
+      - run: ruff format --check src tests examples/offline_demo.py examples/dense_offline_demo.py examples/hybrid_offline_demo.py examples/economics_offline_demo.py examples/reporting_offline_demo.py examples/scenario_framework_offline_demo.py examples/contextual_offline_demo.py examples/cag_offline_demo.py examples/multilingual_offline_demo.py examples/code_offline_demo.py examples/retrieval_offline_demo.py examples/statistics_offline_demo.py examples/operations_offline_demo.py examples/trust_offline_demo.py
+      - run: ruff check src tests examples/offline_demo.py examples/dense_offline_demo.py examples/hybrid_offline_demo.py examples/economics_offline_demo.py examples/reporting_offline_demo.py examples/scenario_framework_offline_demo.py examples/contextual_offline_demo.py examples/cag_offline_demo.py examples/multilingual_offline_demo.py examples/code_offline_demo.py examples/retrieval_offline_demo.py examples/statistics_offline_demo.py examples/operations_offline_demo.py examples/trust_offline_demo.py
+      - run: mypy --strict src tests examples/offline_demo.py examples/dense_offline_demo.py examples/hybrid_offline_demo.py examples/economics_offline_demo.py examples/reporting_offline_demo.py examples/scenario_framework_offline_demo.py examples/contextual_offline_demo.py examples/cag_offline_demo.py examples/multilingual_offline_demo.py examples/code_offline_demo.py examples/retrieval_offline_demo.py examples/statistics_offline_demo.py examples/operations_offline_demo.py examples/trust_offline_demo.py
       - run: pytest --cov=contextra --cov-branch --cov-fail-under=85
   installed-demo:
     runs-on: ubuntu-latest
@@ -35,9 +35,9 @@ jobs:
       - name: Run from outside the source checkout
         run: |
           mkdir -p /tmp/contextra-smoke
-          cp -r examples/offline-demo examples/dense-offline examples/hybrid-offline examples/evaluation-demo examples/economics-demo examples/remote-perplexity-contextual examples/remote-openrouter examples/cag examples/multilingual examples/code examples/retrieval examples/operations /tmp/contextra-smoke/
+          cp -r examples/offline-demo examples/dense-offline examples/hybrid-offline examples/evaluation-demo examples/economics-demo examples/remote-perplexity-contextual examples/remote-openrouter examples/cag examples/multilingual examples/code examples/retrieval examples/operations examples/trust /tmp/contextra-smoke/
           cp tests/fixtures/results/m1-offline-v1.json /tmp/contextra-smoke/
-          cp examples/offline_demo.py examples/dense_offline_demo.py examples/hybrid_offline_demo.py examples/economics_offline_demo.py examples/reporting_offline_demo.py examples/scenario_framework_offline_demo.py examples/contextual_offline_demo.py examples/cag_offline_demo.py examples/multilingual_offline_demo.py examples/code_offline_demo.py examples/retrieval_offline_demo.py examples/statistics_offline_demo.py examples/operations_offline_demo.py /tmp/contextra-smoke/
+          cp examples/offline_demo.py examples/dense_offline_demo.py examples/hybrid_offline_demo.py examples/economics_offline_demo.py examples/reporting_offline_demo.py examples/scenario_framework_offline_demo.py examples/contextual_offline_demo.py examples/cag_offline_demo.py examples/multilingual_offline_demo.py examples/code_offline_demo.py examples/retrieval_offline_demo.py examples/statistics_offline_demo.py examples/operations_offline_demo.py examples/trust_offline_demo.py /tmp/contextra-smoke/
           cd /tmp/contextra-smoke
           /tmp/contextra-installed/bin/contextra validate-dataset --builtin reference-v1
           /tmp/contextra-installed/bin/contextra validate-dataset --builtin semantic-v1
@@ -57,6 +57,10 @@ jobs:
           /tmp/contextra-installed/bin/contextra operate operations/sample_plan.json --source-root operations --output-dir op-smoke-run --format summary
           /tmp/contextra-installed/bin/contextra operate --inspect op-smoke-run/study.json --format json > /dev/null
           /tmp/contextra-installed/bin/contextra operate operations/sample_plan.json --source-root operations --verify op-smoke-run/study.json --format summary
+          /tmp/contextra-installed/bin/python trust_offline_demo.py
+          /tmp/contextra-installed/bin/contextra trust trust/sample_plan.json --source-root trust --output-dir trust-smoke-run --format summary
+          /tmp/contextra-installed/bin/contextra trust --inspect trust-smoke-run/study.json --format json > /dev/null
+          /tmp/contextra-installed/bin/contextra trust trust/sample_plan.json --source-root trust --verify trust-smoke-run/study.json --format summary
           /tmp/contextra-installed/bin/contextra validate-dataset --builtin ref013-epoch1-v1
           /tmp/contextra-installed/bin/contextra validate-dataset --builtin ref013-epoch2-v1
           /tmp/contextra-installed/bin/contextra analyze --help
@@ -105,3 +109,4 @@ jobs:
           test -s gen-nih/reference_profile.json && test -s gen-nih/scenario_instance.json
           test -s suite-smoke/suite_summary.json && test -s suite-smoke/suite_report.md
           test -s op-smoke-run/study.json && test -s op-smoke-run/study.md && test -s op-smoke-run/publication_marker.json
+          test -s trust-smoke-run/study.json && test -s trust-smoke-run/study.md && test -s trust-smoke-run/publication_marker.json

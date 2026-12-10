@@ -432,3 +432,16 @@ contextra operate examples/operations/sample_plan.json --source-root examples/op
 ```
 
 By default everything stays offline without external credentials or network requests; opt-in loopback/external HTTP `openai_compatible` conditions require explicit runtime `--authorize-*` flags and non-CAG configurations.
+
+## Security & Trust Workloads (`contextra trust`, M12)
+
+Feature 015 adds `contextra trust`, the packaged 53-slot synthetic reference workload (`src/contextra/data/trust-ref-v1/`, mirrored in `examples/trust/`), and [examples/trust_offline_demo.py](../examples/trust_offline_demo.py) for running bounded offline `K01`–`K08` trust evaluations across `full_context`, `lexical_rag`, offline `dense_rag` (`hash-bow-v1`), and `hybrid`:
+
+```bash
+python examples/trust_offline_demo.py
+contextra trust examples/trust/sample_plan.json --source-root examples/trust --output-dir trust-out --format summary
+contextra trust --inspect trust-out/study.json --format json
+contextra trust examples/trust/sample_plan.json --source-root examples/trust --verify trust-out/study.json --format summary
+```
+
+All runs are strictly offline synthetic evaluations with default-deny `grants_by_variant`, evaluator-only truth isolation, pre-dispatch request/embedding guards, normalized `trust-exact-v1` scoring, and exclusive 3-file portable bundles (`study.json`, `study.md`, `publication_marker.json`). Because public offline runs use `extractive-v1` (which ignores JSON grammar instructions and emits extracted plain text or `INSUFFICIENT_INFORMATION`), answerability/abstention and literal marker hits are measured directly while structured citations remain honestly reported as missing; live-model evaluation, remote providers, `cag`, `result/5`, and general security certification remain out of scope.

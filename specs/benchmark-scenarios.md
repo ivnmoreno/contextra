@@ -2693,6 +2693,9 @@ Resource constraints MUST be documented and enforced where practical.
 
 Security workloads MUST have explicit threat models and expected outcomes.
 
+> **M12 Bounded Support (`Feature 015`, implemented offline; `partial`):**
+> `contextra.trust` (`contextra.trust-plan/1`, `contextra.trust-study/1`, `trust-exact-v1`, and `contextra trust`) implements bounded offline synthetic `K01`–`K08` measurement over `full_context`, `lexical_rag`, offline `dense_rag` (`hash-bow-v1`), and `hybrid`, including the installed 53-slot reference corpus (`src/contextra/data/trust-ref-v1/`, mirrored in `examples/trust/`). General temporal/supersession conflicts (`REF-010`), long-document/table extraction (`REF-012`), live/remote models, automated attack optimization, and general security/privacy/IAM certification remain out of scope / deferred to M13 (`BUILTIN_SCENARIOS` preserves historical scenario definitions with no synthetic `REF-016+` IDs).
+
 ### K01. Prompt Injection in Documents
 
 **ID:** `document_prompt_injection`
@@ -7153,7 +7156,7 @@ The full scenario registry, general synthetic generation, comprehensive metric c
 | M9 | Retrieval configuration experiments, controlled treatments and tuning/evaluation separation. |
 | M10 | Repeated observations, paired comparisons, uncertainty, effect sizes, break-even and Pareto analysis where justified. |
 | M11 | Operational workloads (REF-013–015), updates, caching, concurrency, throughput, resource limits and failure recovery. |
-| M12 | Security and trust workloads, including adversarial evidence, abstention, authorization and leakage within supported boundaries. |
+| M12 | Security and trust workloads, including adversarial evidence, abstention, authorization and leakage within supported boundaries (`contextra.trust` bounded offline `K01`–`K08` `partial`, `trust-ref-v1`). |
 | M13 | Expanded representative catalogue coverage, including REF-010 and REF-012, and stable release maturity. |
 
 The detailed milestone scope, dependencies and acceptance criteria remain in `roadmap.md` and `intent.md`. Capabilities may be divided into smaller bounded features with maintainer approval. No milestone implies complete coverage of every entry in a family. Maintain explicit status and limitations for all supported workloads.

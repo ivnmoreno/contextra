@@ -85,12 +85,13 @@
 
 ## Overview
 
-> **Statistical & Operational Research Preview — v0.2.0 (M0–M11).**
+> **Statistical, Operational & Trust Research Preview — v0.2.0 baseline + M12 Feature 015 (implemented offline).**
 > Contextra is early-stage scientific software with technically accepted, reproducible
-> offline workflows, including statistical analysis and bounded operational studies.
+> offline workflows through M11 (statistical analysis and bounded operational studies) and
+> implemented offline M12 security & trust benchmarking (`contextra trust`, pending independent acceptance).
 > Independent human certification of REF-004 A05 and REF-007 remains pending.
 > Offline fixtures do not establish live model performance or universal superiority.
-> Adversarial security and trust benchmarking (M12) and release maturity (M13) remain planned.
+> General security/privacy certification, M13 catalogue expansion (`REF-010`, `REF-012`), and release maturity remain out of scope / planned.
 
 Contextra includes a paired multilingual reference workload for studying corpus,
 query and requested answer language across English, French and Brazilian
@@ -809,6 +810,7 @@ Contextra intentionally maintains a small command surface.
 | `contextra suite` | List and run offline `smoke`, `core`, `cache`, `multilingual`, `code`, and `retrieval` suites |
 | `contextra analyze` | Derive or source-verify declarative statistical analyses (`contextra.analysis-plan/1`) |
 | `contextra operate` | Execute, inspect, or source-verify bounded operational studies (`contextra.operational-plan/1`) |
+| `contextra trust` | Execute, inspect, or source-verify bounded offline security & trust studies (`contextra.trust-plan/1`) |
 
 General help:
 
@@ -2482,16 +2484,18 @@ flowchart LR
     M6["M6<br/>Scenarios & Sufficiency"]
     M7["M7<br/>Multilingual Workloads"]
     M8["M8–M11<br/>Accepted Expansion"]
-    M12["M12–M13<br/>Security and Maturity"]
+    M12["M12<br/>Security & Trust"]
+    M13["M13<br/>Maturity & Catalogue"]
 
-    M0 --> M1 --> M2 --> M3 --> M4 --> M5 --> M6 --> M7 --> M8 --> M12
+    M0 --> M1 --> M2 --> M3 --> M4 --> M5 --> M6 --> M7 --> M8 --> M12 --> M13
 
     classDef complete fill:#0F766E,color:#FFFFFF,stroke:#2DD4BF
     classDef implemented fill:#1D4ED8,color:#FFFFFF,stroke:#93C5FD
     classDef planned fill:#334155,color:#E2E8F0,stroke:#94A3B8
 
     class M0,M1,M2,M3,M4,M5,M6,M7,M8 complete
-    class M12 planned
+    class M12 implemented
+    class M13 planned
 ```
 
 | Milestone | Focus | Status |
@@ -2508,7 +2512,7 @@ flowchart LR
 | M9 | Retrieval configuration experiments | Complete (accepted on `main` PR #16; `schema_version = 2`, `contextra.result/5`, `retrieval` suite, `contextra.retrieval-study/1`) |
 | M10 | Statistical analysis | Complete (accepted on `main` PR #18; `contextra analyze`, `contextra.analysis-plan/1`, `contextra.statistical-analysis/1`, zero new runtime dependencies) |
 | M11 | Operational benchmarks | Complete (accepted on `main` through PR #20; `contextra.operations`, `contextra operate`, `REF-013`–`REF-015` `partial`, zero new runtime dependencies) |
-| M12 | Security and trust workloads | Planned |
+| M12 | Security and trust workloads | Implemented offline (Feature 015; `contextra.trust`, `contextra trust`, `trust-plan/1`, `trust-study/1`, `trust-exact-v1`, `K01`–`K08` bounded partial; independent acceptance pending) |
 | M13 | Expanded catalogue and release maturity | Planned |
 
 The authoritative milestone definitions and acceptance requirements are
@@ -2631,6 +2635,15 @@ The completed M1 baseline has several intentionally disclosed limitations:
   cache concurrency, external `anthropic`, concurrent/retried remote
   embeddings, and live/paid endpoint runs during offline CI (demo:
   `examples/operations_offline_demo.py`).
+- M12 (`contextra.trust`, `contextra.trust-plan/1`, `contextra.trust-study/1`,
+  `trust-exact-v1`, `contextra trust`) adds bounded offline synthetic security
+  and trust evaluations (`K01`–`K08` bounded partial via `examples/trust/` and
+  `examples/trust_offline_demo.py`). Excluded in M12 v1: remote/Ollama
+  providers or embeddings, `cag`, `schema_version = 2` (`result/5`), grouped
+  embeddings, automated attack optimization, modeled pricing, and live-model or
+  general security/privacy/IAM certification; source verification
+  (`verified_sources_recorded_response_evidence`) proves source and recorded-ledger
+  consistency rather than replaying unretained raw model outputs.
 
 These limitations are part of the project's documented experimental
 boundary rather than hidden assumptions.

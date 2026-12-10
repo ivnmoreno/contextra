@@ -44,6 +44,7 @@ from .jsonio import (
     ReportingError,
     ScenarioError,
     StatisticsError,
+    TrustError,
     as_array,
     as_object,
     as_string,
@@ -1087,6 +1088,88 @@ class _OperateParser(argparse.ArgumentParser):
         raise OperationsError("operate: invalid arguments; see --help")
 
 
+class _TrustParser(argparse.ArgumentParser):
+    def error(self, message: str) -> Never:
+        raise TrustError("trust: invalid arguments; see --help")
+
+
+def _trust_cmd(argv: Sequence[str]) -> int:
+    from .trust import (
+        format_trust_cli_summary,
+        load_trust_plan,
+        load_trust_study,
+        run_trust_study,
+        verify_trust_study,
+    )
+
+    parser = _TrustParser(
+        prog="contextra trust",
+        description="Execute, inspect, or source-verify offline K01-K08 trust studies",
+    )
+    parser.add_argument("plan", nargs="?", type=Path)
+    parser.add_argument("--version", action="version", version=__version__)
+    parser.add_argument("--source-root", type=Path)
+    parser.add_argument("--output-dir", type=Path)
+    parser.add_argument("--verify", type=Path)
+    parser.add_argument("--inspect", type=Path)
+    parser.add_argument("--format", choices=("summary", "json"), default="summary")
+    try:
+        args = parser.parse_args(argv)
+        if args.inspect is not None:
+            if (
+                args.plan is not None
+                or args.source_root is not None
+                or args.output_dir is not None
+                or args.verify is not None
+            ):
+                raise TrustError(
+                    "trust: --inspect cannot be combined with execution or verification flags"
+                )
+            study = load_trust_study(args.inspect)
+            if args.format == "json":
+                print(canonical(study.to_dict()))
+            else:
+                print(format_trust_cli_summary(study, mode="inspected"))
+            return 0
+
+        if args.plan is None or args.source_root is None:
+            raise TrustError("trust: PLAN.json and --source-root are required")
+        if (args.output_dir is None) == (args.verify is None):
+            raise TrustError("trust: provide exactly one of --output-dir or --verify")
+
+        plan = load_trust_plan(args.plan)
+        if args.verify is not None:
+            study = verify_trust_study(args.verify, plan=plan, source_root=args.source_root)
+            if args.format == "json":
+                print(canonical(study.to_dict()))
+            else:
+                print(format_trust_cli_summary(study, mode="verified"))
+            return 0
+
+        study = run_trust_study(plan, source_root=args.source_root, output_dir=args.output_dir)
+        if args.format == "json":
+            print(canonical(study.to_dict()))
+        else:
+            print(format_trust_cli_summary(study, mode=study.publication_state))
+        if study.publication_state == "valid_partial":
+            return 130
+        if study.publication_state == "invariant_failed":
+            return 3
+        return 0
+    except KeyboardInterrupt:
+        return 130
+    except AuthorizationError:
+        print("contextra: error: trust authorization required", file=sys.stderr)
+        return 3
+    except (ContextraError, OSError, ValueError, RecursionError, OverflowError) as error:
+        detail = str(error) if isinstance(error, TrustError) else "trust operation failed"
+        print(f"contextra: error: {terminal_label(detail)}", file=sys.stderr)
+        return 2
+    except Exception:
+        print("contextra: error: trust operation failed", file=sys.stderr)
+        return 2
+
+
 def _operate_cmd(argv: Sequence[str]) -> int:
     from .operations import (
         OperationalAuthorization,
@@ -1296,6 +1379,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _analyze_cmd(inputs[1:])
     if inputs[:1] == ["operate"]:
         return _operate_cmd(inputs[1:])
+    if inputs[:1] == ["trust"]:
+        return _trust_cmd(inputs[1:])
     if inputs[:1] == ["evaluate"]:
         return _evaluate(inputs[1:])
     if inputs[:1] == ["economics"]:
@@ -1330,6 +1415,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     report.add_argument("result", type=Path)
     commands.add_parser("analyze", help="derive or verify statistical analysis offline")
     commands.add_parser("operate", help="run, inspect, or verify operational studies")
+    commands.add_parser("trust", help="run, inspect, or verify offline trust studies")
     commands.add_parser("evaluate", help="evaluate an existing saved result offline")
     commands.add_parser("economics", help="derive workload economics from a saved run")
     commands.add_parser("inspect", help="project and inspect a run safely offline")
