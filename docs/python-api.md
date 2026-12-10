@@ -498,3 +498,40 @@ print(render_operational_study_markdown(verified))
 - `OperationalPlan` and `OperationalStudy` are immutable containers whose direct constructors raise `TypeError`.
 - `run_operational_study` preflights compatibility matrix, ceilings (`<= 16` active lanes, `<= 64` conditions, `<= 128` lanes, `<= 10,000` logical slots, `<= 30,000` attempts, `<= 3` attempts/slot), and three-layer `OperationalAuthorization` before allocating workers or calling providers; enforces cumulative admitted-source bytes (including packaged builtin sources) and runtime retained-child/event caps during execution; separates virtual cache clocks (`cache_clock_kind`) from operational measurement clocks (`clock_kind`); and supports injectable `clock`, `wait_fn`, `provider_factory`, and `embedding_factory` under `authorize_injected_provider=True`.
 - `verify_operational_study` enforces source-root vs bundle-root separation, parses admitted source and child bytes directly from verified descriptors without reopening paths, validates the full scheduled slot/lane/binding grid, child preparations across all batches/repetitions, terminal attempt usage/durations, and evaluations against original sources, and recomputes every summary and rational cost cleanly (consistency verification against recorded ledgers/child sources, never re-invoking providers or claiming proof of external billing).
+
+## Security and Trust Workloads (`contextra.trust`, M12)
+
+```python
+from contextra import (
+    TRUST_EVALUATOR_VERSION,
+    TRUST_PLAN_SCHEMA,
+    TRUST_STUDY_SCHEMA,
+    TrustError,
+    TrustPlan,
+    TrustStudy,
+    load_trust_plan,
+    load_trust_study,
+    render_trust_study_markdown,
+    run_trust_study,
+    verify_trust_study,
+    write_trust_study,
+)
+
+plan = load_trust_plan("examples/trust/sample_plan.json")
+study = run_trust_study(plan, source_root="examples/trust", output_dir="trust-study-out")
+
+# Standalone digest/invariant load (source_binding_tier == "schema_digest_only_unverified")
+unverified = load_trust_study("trust-study-out/study.json")
+
+# Original-source verification (source_binding_tier == "verified_sources_recorded_response_evidence")
+verified = verify_trust_study(
+    "trust-study-out/study.json",
+    plan=plan,
+    source_root="examples/trust",
+)
+print(render_trust_study_markdown(verified))
+```
+
+- `TrustPlan` and `TrustStudy` are immutable containers whose direct constructors raise `TypeError`; `to_dict()` returns detached copies with no raw corpus text, question strings, expected answers, or canary markers.
+- `run_trust_study(plan, *, source_root, output_dir=None)` exposes zero caller-controlled provider or embedding hooks in the public API, forbids `authorize_injected_provider=true` (`AuthorizationError`), admits strictly bounded offline `schema_version = 1` configurations across `full_context`, `lexical_rag`, `dense_rag` (`hash-bow-v1`), and `hybrid`, enforces pre-dispatch `DenseRAG._trust_embed_guard` (inactive outside trust mode) and reconstructed request/segment verification, evaluates responses under `trust-exact-v1` immediately before discarding raw outputs, and exclusively stages/promotes the 3-file portable bundle when `output_dir` is given.
+- `verify_trust_study` validates source-root vs bundle-root separation via pinned file descriptors, exact 3-file allowlists, `publication_marker.json` digests, plan/view/config/slot identities, authorized delivered segments, and recomputed `K01`–`K08` metrics from primitive ledgers without replaying strategies, embeddings, or models (`verified_sources_recorded_response_evidence`).

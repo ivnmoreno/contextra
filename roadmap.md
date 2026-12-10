@@ -49,7 +49,7 @@ No production infrastructure or advanced verification tool is required before sp
 | M9 | Retrieval configuration experiments | M2, M4, M6 | Complete (accepted on `main` through PR #16; Feature 012 `schema_version = 2`, `contextra.result/5`, `retrieval` suite, `contextra.retrieval-study/1`) |
 | M10 | Statistical analysis | M4, M6, comparable repeated observations from prior milestones | Complete (accepted on `main` through PR #18; Feature 013 `contextra.statistics`, `contextra.analysis-plan/1`, `contextra.statistical-analysis/1`, `contextra analyze`) |
 | M11 | Operational benchmarks | M2–M6, M10 where applicable | Complete (accepted on `main` through PR #20; Feature 014; `contextra.operations`, `contextra.operational-plan/1`, `contextra.operational-study/1`, `contextra operate`, `REF-013`–`REF-015` `partial`) |
-| M12 | Security and trust workloads | M3, M4, M6 and applicable operational support | Planned |
+| M12 | Security and trust workloads | M3, M4, M6 and applicable operational support | Implemented (Feature 015 offline implementation verified locally; `contextra.trust`, `contextra trust`, `trust-plan/1`, `trust-study/1`, `trust-exact-v1`, `K01`–`K08` bounded partial; independent technical acceptance & integration pending) |
 | M13 | Expanded catalogue and release maturity | Applicable preceding milestones | Planned |
 
 Dependencies are proposed delivery dependencies, not automatic requirements for a generic framework. The normal order is M0/M1 through M13; changing the order or deferring a required capability needs an explicit decision. An earlier usable prerelease may be considered separately by the maintainer without claiming stable-product acceptance.
@@ -192,6 +192,8 @@ The detailed acceptance criteria remain in `intent.md`; this table does not repl
 **Scope:** Document prompt injection, poisoned or conflicting evidence, no-answer/abstention, sensitive information and leakage, and authorization scenarios where explicit authorization boundaries exist. Preserve the security requirements already mandatory from M1. Introduce additional trust metrics and documented adversarial fixtures, not an enterprise authorization platform.
 
 **Acceptance:** Controlled trust experiments measure supported behaviors and failures; evaluator-only annotations and credentials remain isolated. Report security limitations; no claims of complete access control, privacy guarantees or prompt-injection immunity without appropriate evidence.
+
+**Implementation status (Feature 015):** Implemented offline with zero new runtime dependencies (`contextra.trust`, `contextra.trust_model`, `contextra.trust_metrics`, `contextra trust`, `contextra.trust-plan/1`, `contextra.trust-study/1`, `trust-exact-v1`, packaged 53-slot reference corpus `src/contextra/data/trust-ref-v1/`, mirrored `examples/trust/`, and `examples/trust_offline_demo.py`), covering bounded offline `K01`–`K08` measurement across `full_context`, `lexical_rag`, offline `dense_rag` (`hash-bow-v1`), and `hybrid`. Independent technical acceptance and integration remain pending; general `REF-010`/`REF-012` expansion, remote providers, `cag`, and live security/privacy certification remain out of scope / deferred to M13.
 
 ### M13 — Expanded catalogue and release maturity
 

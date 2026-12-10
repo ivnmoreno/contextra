@@ -320,3 +320,20 @@ contextra operate --inspect STUDY.json [--format summary|json]
 - `--inspect STUDY.json`: standalone schema, domain, canonical ordering, contiguous ordinal, interval containment, economics sum, and `content_sha256` verification (`source_binding_tier = "schema_digest_only_unverified"`); cannot be combined with execution, verification, or authorization flags.
 - `--authorize-*` flags: explicit invocation-time external consent layered on top of condition `config` and plan `external_disclosure` flags; `--verify` rejects authorization flags.
 - Exit codes: `0` complete success / `--inspect` / `--verify`, `2` invalid flags/plan/matrix/source/tamper/publication error (`OperationsError`), `3` missing `AuthorizationError`, `130` cooperative `KeyboardInterrupt` (including safe `valid_partial` study drain).
+
+## Security & Trust Workloads (`contextra trust`, Feature 015 / M12)
+
+Execute bounded offline synthetic trust evaluations (`K01`–`K08` across `full_context`, `lexical_rag`, offline `dense_rag`, and `hybrid`), inspect persisted trust bundles, or verify study artifacts against original admitted sources:
+
+```text
+contextra trust PLAN.json --source-root DIR --output-dir NEW_DIR [--format summary|json]
+contextra trust PLAN.json --source-root DIR --verify STUDY.json [--format summary|json]
+contextra trust --inspect STUDY.json [--format summary|json]
+```
+
+- Notice there are zero external-provider or network flags on `contextra trust`: execution is strictly offline (`synthetic_only = true`, built-in `extractive-v1` and `hash-bow-v1` only).
+- `PLAN.json`: closed `contextra.trust-plan/1` JSON file (max `1 MiB`, max JSON depth `16`, strict UTF-8 without duplicate keys, non-finite numbers, or booleans as integers).
+- `--output-dir NEW_DIR`: creates a non-existing sibling directory outside `--source-root` via private `0o700` staging (`O_CREAT | O_EXCL | O_NOFOLLOW` `0o600` files) and promotes the exact 3-file portable bundle (`study.json` `contextra.trust-study/1`, sanitized `study.md`, `publication_marker.json`) via exclusive rename after scanning serialized outputs for prohibited synthetic markers.
+- `--inspect STUDY.json`: standalone schema, ordinal/slot/claim/lifecycle consistency, `content_sha256`, and metric derivation check (`source_binding_tier = "schema_digest_only_unverified"`); cannot be combined with `PLAN.json`, `--source-root`, `--output-dir`, or `--verify`.
+- `--verify STUDY.json`: enforces symlink-free `source_root` and bundle root separation, exact 3-file allowlist, `publication_marker.json` JSON/Markdown digests, reconstructs expected views/aliases/configs/slot-keys/pair-keys and source-derived evidence availability from admitted bytes, recomputes all `K01`–`K08` metrics from primitive ledgers, and sets `source_binding_tier = "verified_sources_recorded_response_evidence"` (rehashed contradictions fail cleanly with `TrustError`, while unretained raw response text and detector hits are explicitly documented as recorded-evidence rather than replayed).
+- Exit codes: `0` complete success / `--inspect` / `--verify`, `2` invalid flags/plan/bounds/source/tamper/publication error (`TrustError`), `3` `AuthorizationError` or `publication_state == "invariant_failed"` (pre-dispatch policy guard block), `130` `KeyboardInterrupt` (writing `valid_partial` bundle if interrupted mid-execution, or no bundle on preflight interrupt).

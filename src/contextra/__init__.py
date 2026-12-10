@@ -41,6 +41,7 @@ from .jsonio import (
     ReportingError,
     ScenarioError,
     StatisticsError,
+    TrustError,
 )
 from .language_report import (
     LanguageReport,
@@ -133,6 +134,19 @@ from .suites import (
     list_suites,
     run_suite,
 )
+from .trust import (
+    TRUST_EVALUATOR_VERSION,
+    TRUST_PLAN_SCHEMA,
+    TRUST_STUDY_SCHEMA,
+    TrustPlan,
+    TrustStudy,
+    load_trust_plan,
+    load_trust_study,
+    render_trust_study_markdown,
+    run_trust_study,
+    verify_trust_study,
+    write_trust_study,
+)
 
 __all__ = [
     "AuthorizationError",
@@ -145,6 +159,12 @@ __all__ = [
     "OperationalPlan",
     "OperationalStudy",
     "OperationsError",
+    "TRUST_EVALUATOR_VERSION",
+    "TRUST_PLAN_SCHEMA",
+    "TRUST_STUDY_SCHEMA",
+    "TrustError",
+    "TrustPlan",
+    "TrustStudy",
     "CODE_SYSTEM_PROMPT",
     "CatalogEntryRef",
     "ChunkRecord",
@@ -226,6 +246,8 @@ __all__ = [
     "load_retrieval_study",
     "load_scenario_definition",
     "load_scenario_instance",
+    "load_trust_plan",
+    "load_trust_study",
     "measure_dataset_characteristics",
     "project_run",
     "render_comparison_csv",
@@ -240,14 +262,17 @@ __all__ = [
     "render_projection_markdown",
     "render_report",
     "render_retrieval_study_markdown",
+    "render_trust_study_markdown",
     "run_experiment",
     "run_operational_study",
     "run_suite",
+    "run_trust_study",
     "verify_bundle",
     "verify_analysis",
     "verify_code_report",
     "verify_operational_study",
     "verify_retrieval_study",
+    "verify_trust_study",
     "view_code_lines",
     "write_analysis",
     "write_code_report",
@@ -258,4 +283,5 @@ __all__ = [
     "write_operational_study",
     "write_result",
     "write_retrieval_study",
+    "write_trust_study",
 ]

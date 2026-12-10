@@ -364,6 +364,7 @@ class DenseRAG:
         self._index: _DenseIndex | None = None
         self.resolved_identity: ResolvedIdentity | None = None
         self.dimension: int | None = None
+        self._trust_embed_guard: Callable[[tuple[str, ...], str], None] | None = None
 
     @property
     def identity(self) -> EmbeddingIdentity:
@@ -409,6 +410,7 @@ class DenseRAG:
         self._run_canary_set = set()
         self._run_canaries = ()
         self._identity = None
+        self._trust_embed_guard = None
 
     @property
     def is_remote(self) -> bool:
@@ -501,6 +503,11 @@ class DenseRAG:
         limit = as_number(settings["max_input_bytes"])
         if any(len(text.encode("utf-8")) > limit for text in inputs):
             raise EmbeddingError("input_too_long")
+        if self._trust_embed_guard is not None:
+            if self.is_remote or self.embedding_mode != "independent" or self._supports_grouped():
+                raise EmbeddingError("provider_error", attempted=False)
+            origin = "preparation" if work is self.preparation else "query"
+            self._trust_embed_guard(inputs, origin)
         self._add_canaries(inputs)
         request = EmbeddingRequest(
             identity.model, inputs, as_number(settings.get("timeout_seconds", 60.0))
