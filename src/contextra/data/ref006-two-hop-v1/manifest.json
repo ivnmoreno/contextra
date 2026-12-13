@@ -1,0 +1,15 @@
+{
+  "schema_version": 2,
+  "dataset_id": "ref006-two-hop-v1",
+  "version": "1.0.0",
+  "title": "Bounded Dependent Two-Hop Procurement & Engineering Fixture (REF-006 partial)",
+  "description": "Original Apache-2.0 cross-document two-hop equipment->assembly->bay/part corpus with positive two-doc chains and missing/ambiguous negatives.",
+  "license": "Apache-2.0",
+  "provenance": "Contextra original Apache-2.0 AI-authored synthetic fixture; independent human scientific review pending.",
+  "language": "en",
+  "files": {
+    "documents": "documents.jsonl",
+    "questions": "questions.jsonl",
+    "annotations": "annotations.jsonl"
+  }
+}

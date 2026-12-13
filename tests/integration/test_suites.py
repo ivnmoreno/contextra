@@ -19,6 +19,7 @@ def test_list_and_get_suites() -> None:
         "multilingual",
         "code",
         "retrieval",
+        "catalogue",
     ]
     assert get_suite("smoke").tier == "smoke"
     assert get_suite("core").tier == "core"

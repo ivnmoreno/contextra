@@ -1,0 +1,15 @@
+{
+  "schema_version": 2,
+  "dataset_id": "ref010-temporal-v1",
+  "version": "1.0.0",
+  "title": "Synthetic Enterprise Temporal Policy Revisions (REF-010 partial)",
+  "description": "Original Apache-2.0 synthetic temporal/conflict policy workload with explicit ISO dates, half-open intervals, authority precedence, cutoff, and supersession.",
+  "license": "Apache-2.0",
+  "provenance": "Contextra original Apache-2.0 AI-authored synthetic fixture; independent human scientific review pending.",
+  "language": "en",
+  "files": {
+    "documents": "documents.jsonl",
+    "questions": "questions.jsonl",
+    "annotations": "annotations.jsonl"
+  }
+}

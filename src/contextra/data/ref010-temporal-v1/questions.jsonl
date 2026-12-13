@@ -1,0 +1,10 @@
+{"id": "T01", "text": "Under policy key 'audit.retention_days' (valid_at: 2026-01-15, knowledge_cutoff: 2026-01-31), what is the latest applicable value and unit?"}
+{"id": "T02", "text": "Under policy key 'audit.retention_days' (valid_at: 2025-04-10, knowledge_cutoff: 2026-01-31), what is the historical applicable value and unit?"}
+{"id": "T03", "text": "Under policy key 'audit.retention_days' (valid_at: 2025-07-01, knowledge_cutoff: 2026-01-31), what is the applicable value and unit on the effective boundary date?"}
+{"id": "T04", "text": "Under policy key 'audit.retention_days' for explicit revision 'rev-2' (valid_at: 2025-08-15, knowledge_cutoff: 2026-01-31), what is the stated value and unit?"}
+{"id": "T05", "text": "Under policy key 'backup.encryption_tier' (valid_at: 2026-01-20, knowledge_cutoff: 2026-01-31), what is the latest applicable value?"}
+{"id": "T06", "text": "Under policy key 'incident.escalation_hours' (valid_at: 2026-01-25, knowledge_cutoff: 2026-01-31), what is the latest applicable value and unit?"}
+{"id": "T07", "text": "Under policy key 'dr.failover_region' (valid_at: 2026-01-15, knowledge_cutoff: 2026-01-31), diagnose whether equal-authority active policies conflict; answer CONFLICT if unresolved."}
+{"id": "T08", "text": "Under policy key 'archive.cold_tier_days' (valid_at: 2025-06-15, knowledge_cutoff: 2026-01-31), what is the applicable value and unit?"}
+{"id": "T09", "text": "Under policy key 'dr.failover_region' (valid_at: 2026-01-15, knowledge_cutoff: 2026-01-31), what is the unique applicable value?"}
+{"id": "T10", "text": "Under policy key 'audit.retention_days' (knowledge_cutoff: 2026-01-31), what is the applicable value and unit?"}

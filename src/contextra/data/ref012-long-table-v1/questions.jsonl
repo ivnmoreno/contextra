@@ -1,0 +1,8 @@
+{"id": "L01", "text": "In the coolant manifold manual, what is the primary cooling loop purge velocity for startup calibration?"}
+{"id": "L02", "text": "In the coolant manifold manual, what is the final post-overhaul leak-down acceptance ceiling after thermal soak?"}
+{"id": "L03", "text": "In table tbl-valves (section sec-valves), what is the seal_material for component VALVE-A10?"}
+{"id": "L04", "text": "In table tbl-valves (section sec-valves), what is the burst_pressure in psi for component VALVE-A10?"}
+{"id": "L05", "text": "In table tbl-valves (section sec-valves), what is the rated_pressure in kPa for component VALVE-B20?"}
+{"id": "L06", "text": "In table tbl-valves (section sec-valves), what is the rated_pressure in kPa for component VALVE-A10-HD?"}
+{"id": "L07", "text": "In table tbl-valves (section sec-valves), what is the numeric backup_rating in kPa for component VALVE-C30?"}
+{"id": "L08", "text": "What is the unique outlet_setpoint in kPa for Regulator-X?"}

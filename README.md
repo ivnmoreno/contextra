@@ -85,13 +85,13 @@
 
 ## Overview
 
-> **Statistical, Operational & Trust Research Preview — v0.2.0 baseline + M12 Feature 015 (implemented offline).**
-> Contextra is early-stage scientific software with technically accepted, reproducible
-> offline workflows through M11 (statistical analysis and bounded operational studies) and
-> implemented offline M12 security & trust benchmarking (`contextra trust`, pending independent acceptance).
-> Independent human certification of REF-004 A05 and REF-007 remains pending.
+> **Statistical, Operational, Trust & Catalogue Research Preview — v0.2.0 baseline + M12 integrated (PR #22) + M13 Feature 016 (implemented offline).**
+> Contextra is early-stage scientific software (`0.2.0`, `Alpha`) with accepted reproducible
+> offline workflows through M12 (`contextra analyze`, `contextra operate`, `contextra trust`) and
+> implemented offline M13 catalogue & release-readiness work (`contextra catalogue`, `catalogue` suite, `docs/release-readiness.md`, pending independent acceptance).
+> Independent human certifications of REF-004 A05, REF-007, and M13 (`REF-006`/`REF-010`/`REF-012`) remain pending.
 > Offline fixtures do not establish live model performance or universal superiority.
-> General security/privacy certification, M13 catalogue expansion (`REF-010`, `REF-012`), and release maturity remain out of scope / planned.
+> General security/privacy certification, live endpoint validation, and stable classifier/version promotion require separate maintainer authorization.
 
 Contextra includes a paired multilingual reference workload for studying corpus,
 query and requested answer language across English, French and Brazilian
@@ -807,7 +807,8 @@ Contextra intentionally maintains a small command surface.
 | `contextra export` | Atomically write an exact 5-file portable bundle offline |
 | `contextra verify` | Offline verification of portable bundle inventory, SHA-256 digests, and schemas |
 | `contextra scenarios` | List, inspect, validate, and generate reusable scenario workloads |
-| `contextra suite` | List and run offline `smoke`, `core`, `cache`, `multilingual`, `code`, and `retrieval` suites |
+| `contextra suite` | List and run offline `smoke`, `core`, `cache`, `multilingual`, `code`, `retrieval`, and `catalogue` suites |
+| `contextra catalogue` | Derive, publish, or source-verify `contextra.catalogue-report/1` (`catalogue-exact-v1`) |
 | `contextra analyze` | Derive or source-verify declarative statistical analyses (`contextra.analysis-plan/1`) |
 | `contextra operate` | Execute, inspect, or source-verify bounded operational studies (`contextra.operational-plan/1`) |
 | `contextra trust` | Execute, inspect, or source-verify bounded offline security & trust studies (`contextra.trust-plan/1`) |
@@ -2493,9 +2494,8 @@ flowchart LR
     classDef implemented fill:#1D4ED8,color:#FFFFFF,stroke:#93C5FD
     classDef planned fill:#334155,color:#E2E8F0,stroke:#94A3B8
 
-    class M0,M1,M2,M3,M4,M5,M6,M7,M8 complete
-    class M12 implemented
-    class M13 planned
+    class M0,M1,M2,M3,M4,M5,M6,M7,M8,M12 complete
+    class M13 implemented
 ```
 
 | Milestone | Focus | Status |
@@ -2512,8 +2512,8 @@ flowchart LR
 | M9 | Retrieval configuration experiments | Complete (accepted on `main` PR #16; `schema_version = 2`, `contextra.result/5`, `retrieval` suite, `contextra.retrieval-study/1`) |
 | M10 | Statistical analysis | Complete (accepted on `main` PR #18; `contextra analyze`, `contextra.analysis-plan/1`, `contextra.statistical-analysis/1`, zero new runtime dependencies) |
 | M11 | Operational benchmarks | Complete (accepted on `main` through PR #20; `contextra.operations`, `contextra operate`, `REF-013`–`REF-015` `partial`, zero new runtime dependencies) |
-| M12 | Security and trust workloads | Implemented offline (Feature 015; `contextra.trust`, `contextra trust`, `trust-plan/1`, `trust-study/1`, `trust-exact-v1`, `K01`–`K08` bounded partial; independent acceptance pending) |
-| M13 | Expanded catalogue and release maturity | Planned |
+| M12 | Security and trust workloads | Complete (accepted on `main` through PR #22; Feature 015 `contextra.trust`, `contextra trust`, `trust-plan/1`, `trust-study/1`, `trust-exact-v1`, `K01`–`K08` bounded partial) |
+| M13 | Expanded catalogue and release maturity | Implemented offline (Feature 016; `REF-010`/`REF-012`/`REF-006` bounded partial, 120-slot `catalogue` suite, `contextra catalogue`, [docs/release-readiness.md](docs/release-readiness.md); independent acceptance & human certification pending) |
 
 The authoritative milestone definitions and acceptance requirements are
 maintained in [roadmap.md](https://github.com/ivnmoreno/contextra/blob/main/roadmap.md).
@@ -2636,14 +2636,26 @@ The completed M1 baseline has several intentionally disclosed limitations:
   embeddings, and live/paid endpoint runs during offline CI (demo:
   `examples/operations_offline_demo.py`).
 - M12 (`contextra.trust`, `contextra.trust-plan/1`, `contextra.trust-study/1`,
-  `trust-exact-v1`, `contextra trust`) adds bounded offline synthetic security
-  and trust evaluations (`K01`–`K08` bounded partial via `examples/trust/` and
-  `examples/trust_offline_demo.py`). Excluded in M12 v1: remote/Ollama
-  providers or embeddings, `cag`, `schema_version = 2` (`result/5`), grouped
-  embeddings, automated attack optimization, modeled pricing, and live-model or
-  general security/privacy/IAM certification; source verification
+  `trust-exact-v1`, `contextra trust`, integrated through PR #22) adds bounded
+  offline synthetic security and trust evaluations (`K01`–`K08` bounded partial
+  via `examples/trust/` and `examples/trust_offline_demo.py`). Excluded in M12 v1:
+  remote/Ollama providers or embeddings, `cag`, `schema_version = 2` (`result/5`),
+  grouped embeddings, automated attack optimization, modeled pricing, and
+  live-model or general security/privacy/IAM certification; source verification
   (`verified_sources_recorded_response_evidence`) proves source and recorded-ledger
   consistency rather than replaying unretained raw model outputs.
+- M13 (`contextra.catalogue_workload`, `contextra.catalogue_report`,
+  `contextra catalogue`, `catalogue-profile/1`, `catalogue-report/1`,
+  `catalogue-exact-v1`, Feature 016 implemented offline) adds bounded `partial`
+  coverage of `REF-010` (`ref010-temporal-v1`), `REF-012` (`ref012-long-table-v1`),
+  and `REF-006` (`ref006-two-hop-v1`), plus the 4-entry 120-slot offline
+  `catalogue` suite (112 completed, 8 expected `full_context` `incompatible` on
+  `ref012` at 2,048 tokens) and `examples/catalogue_offline_demo.py`. Excluded in
+  M13 v1: general `REF-016+` catalogue expansion, PDF/OCR parsing, 3+ hop chains,
+  live model evaluations, Python 3.11 local verification (CI workflow covers
+  `3.11` and `3.12`), and independent human certifications (`REF-004` A05,
+  `REF-007`, M13); package version remains `0.2.0` (`Alpha`) pending separate
+  maintainer decision (see `docs/release-readiness.md`).
 
 These limitations are part of the project's documented experimental
 boundary rather than hidden assumptions.

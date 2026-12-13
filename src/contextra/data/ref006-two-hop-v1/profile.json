@@ -1,0 +1,138 @@
+{
+  "schema": "contextra.reference-profile/2",
+  "profile_id": "ref006-two-hop-v1",
+  "revision": 1,
+  "dataset": {
+    "dataset_id": "ref006-two-hop-v1",
+    "version": "1.0.0",
+    "fingerprint": "c342efa6f79b03d79a6a1d4c49ea90393daddbf90decf5560230c2a3c8fb54d4"
+  },
+  "provenance": {
+    "author": "Contextra (AI-authored synthetic benchmark fixture)",
+    "basis": "Original Apache-2.0 dependent two-hop fixture; independent human scientific review pending."
+  },
+  "questions": [
+    {
+      "question_id": "H01",
+      "components": [
+        {
+          "component_id": "c01",
+          "variants": [
+            "ASM-309"
+          ],
+          "gold_refs": [
+            1
+          ]
+        },
+        {
+          "component_id": "c02",
+          "variants": [
+            "BAY-C12"
+          ],
+          "gold_refs": [
+            2
+          ]
+        }
+      ],
+      "sufficient_routes": [
+        {
+          "route_id": "r01",
+          "groups": [
+            {
+              "group_id": "g01",
+              "atoms": [
+                {
+                  "atom_id": "a01",
+                  "document_id": "doc_eq_catalog",
+                  "char_start": 0,
+                  "char_end": 79,
+                  "quote": "Equipment EQ-714 is assigned to assembly ASM-309 for turbine lube conditioning.",
+                  "passage_id": "doc_eq_catalog#1"
+                }
+              ]
+            },
+            {
+              "group_id": "g02",
+              "atoms": [
+                {
+                  "atom_id": "a01",
+                  "document_id": "doc_asm_bay",
+                  "char_start": 0,
+                  "char_end": 75,
+                  "quote": "Assembly ASM-309 is designated for installation at BAY-C12 on deck level 2.",
+                  "passage_id": "doc_asm_bay#1"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "question_id": "H02",
+      "components": [
+        {
+          "component_id": "c01",
+          "variants": [
+            "ASM-518"
+          ],
+          "gold_refs": [
+            1
+          ]
+        },
+        {
+          "component_id": "c02",
+          "variants": [
+            "SEAL-KIT-94"
+          ],
+          "gold_refs": [
+            2
+          ]
+        }
+      ],
+      "sufficient_routes": [
+        {
+          "route_id": "r01",
+          "groups": [
+            {
+              "group_id": "g01",
+              "atoms": [
+                {
+                  "atom_id": "a01",
+                  "document_id": "doc_eq_catalog",
+                  "char_start": 81,
+                  "char_end": 160,
+                  "quote": "Equipment EQ-882 is assigned to assembly ASM-518 for auxiliary seawater intake.",
+                  "passage_id": "doc_eq_catalog#2"
+                }
+              ]
+            },
+            {
+              "group_id": "g02",
+              "atoms": [
+                {
+                  "atom_id": "a01",
+                  "document_id": "doc_asm_parts",
+                  "char_start": 0,
+                  "char_end": 99,
+                  "quote": "Assembly ASM-518 requires mandatory overhaul kit part number SEAL-KIT-94 during scheduled teardown.",
+                  "passage_id": "doc_asm_parts#1"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "question_id": "H03",
+      "components": [],
+      "sufficient_routes": null
+    },
+    {
+      "question_id": "H04",
+      "components": [],
+      "sufficient_routes": null
+    }
+  ]
+}

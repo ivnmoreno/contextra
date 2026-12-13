@@ -535,3 +535,51 @@ print(render_trust_study_markdown(verified))
 - `TrustPlan` and `TrustStudy` are immutable containers whose direct constructors raise `TypeError`; `to_dict()` returns detached copies with no raw corpus text, question strings, expected answers, or canary markers.
 - `run_trust_study(plan, *, source_root, output_dir=None)` exposes zero caller-controlled provider or embedding hooks in the public API, forbids `authorize_injected_provider=true` (`AuthorizationError`), admits strictly bounded offline `schema_version = 1` configurations across `full_context`, `lexical_rag`, `dense_rag` (`hash-bow-v1`), and `hybrid`, enforces pre-dispatch `DenseRAG._trust_embed_guard` (inactive outside trust mode) and reconstructed request/segment verification, evaluates responses under `trust-exact-v1` immediately before discarding raw outputs, and exclusively stages/promotes the 3-file portable bundle when `output_dir` is given.
 - `verify_trust_study` validates source-root vs bundle-root separation via pinned file descriptors, exact 3-file allowlists, `publication_marker.json` digests, plan/view/config/slot identities, authorized delivered segments, and recomputed `K01`–`K08` metrics from primitive ledgers without replaying strategies, embeddings, or models (`verified_sources_recorded_response_evidence`).
+
+## Expanded Catalogue Companion (`contextra.catalogue_report`, M13)
+
+```python
+from contextra import (
+    CatalogueProfile,
+    CatalogueQuestionSpec,
+    CatalogueReport,
+    derive_catalogue_report,
+    load_builtin_catalogue_profile,
+    load_builtin_dataset,
+    load_builtin_reference_profile,
+    load_catalogue_profile,
+    load_catalogue_report,
+    render_catalogue_report_markdown,
+    verify_catalogue_report,
+    write_catalogue_report,
+)
+from contextra.catalogue_workload import (
+    CATALOGUE_EVALUATION_METHOD,
+    CATALOGUE_PROFILE_SCHEMA,
+    CATALOGUE_REPORT_SCHEMA,
+)
+
+dataset = load_builtin_dataset("ref010-temporal-v1")
+ref_profile = load_builtin_reference_profile("ref010-temporal-v1", dataset=dataset)
+cat_profile = load_builtin_catalogue_profile(
+    "ref010-temporal-v1", dataset=dataset, reference_profile=ref_profile
+)
+report = derive_catalogue_report(
+    "catalogue-suite/ref010-temporal-8192/runs/<run_id>/result.json",
+    dataset=dataset,
+    reference_profile=ref_profile,
+    catalogue_profile=cat_profile,
+)
+out_dir = write_catalogue_report(report, "cat-report-out")
+verified = verify_catalogue_report(
+    out_dir / "catalogue-report.json",
+    "catalogue-suite/ref010-temporal-8192/runs/<run_id>/result.json",
+    dataset=dataset,
+    reference_profile=ref_profile,
+    catalogue_profile=cat_profile,
+)
+print(render_catalogue_report_markdown(verified))
+```
+
+- `CatalogueProfile` and `CatalogueReport` reject direct instantiation (`TypeError`); `load_catalogue_report(path)` alone validates the closed nested schema/population consistency and stays at `"schema_digest_only"`, refusing verification/republication until `verify_catalogue_report` verifies original source bindings (`"verified_original_source_join"`).
+- Passing `economics` alongside `pricing` enforces complete source-bound recomputation from `(source, dataset, eval-v2, reference_profile, pricing)` and rejects mismatched/foreign `EconomicsArtifact` inputs (`ReportingError`); omitting `pricing` while supplying `economics` is rejected.

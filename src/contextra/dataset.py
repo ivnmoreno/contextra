@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from importlib.resources import as_file, files
 from pathlib import Path
 
+from .catalogue_workload import CATALOGUE_DATASETS
 from .code_workload import CODE_DATASETS
 from .jsonio import (
     MAX_DATASET_JSONL_BYTES,
@@ -36,7 +37,14 @@ from .multilingual import CONDITIONS, LanguageProfile, parse_language_profile
 from .passages import segment
 
 REF013_DATASETS = ("ref013-epoch1-v1", "ref013-epoch2-v1")
-BUILTIN_DATASETS = ("reference-v1", "semantic-v1", *CONDITIONS, *CODE_DATASETS, *REF013_DATASETS)
+BUILTIN_DATASETS = (
+    "reference-v1",
+    "semantic-v1",
+    *CONDITIONS,
+    *CODE_DATASETS,
+    *REF013_DATASETS,
+    *CATALOGUE_DATASETS,
+)
 
 
 class DatasetError(ContextraError):

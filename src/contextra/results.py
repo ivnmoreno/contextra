@@ -583,14 +583,25 @@ def reserve_output(
             os.close(out_fd)
 
 
-def save_reserved(result: ExperimentResult, reserved: tuple[Path, TextIO, TextIO]) -> Path:
+def _serialize_result_bundle(result: ExperimentResult) -> tuple[dict[str, Json], str, str]:
     from .report import render_report
 
+    doc = result.to_dict()
+    serialized = canonical(doc) + "\n"
+    rendered = render_report(result)
+    return doc, serialized, rendered
+
+
+def result_serialized_bytes(result: ExperimentResult) -> int:
+    """Return the exact UTF-8 byte length of ``result.json`` plus ``report.md``."""
+    _, serialized, rendered = _serialize_result_bundle(result)
+    return len(serialized.encode("utf-8")) + len(rendered.encode("utf-8"))
+
+
+def save_reserved(result: ExperimentResult, reserved: tuple[Path, TextIO, TextIO]) -> Path:
     destination, json_file, report_file = reserved
     try:
-        doc = result.to_dict()
-        serialized = canonical(doc) + "\n"
-        rendered = render_report(result)
+        doc, serialized, rendered = _serialize_result_bundle(result)
         if doc.get("schema") == RESULT_V5_SCHEMA:
             _validate_strict_tree(
                 doc,

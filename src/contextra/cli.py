@@ -8,6 +8,16 @@ from pathlib import Path
 from typing import Any, Never
 
 from . import __version__
+from .catalogue_report import (
+    derive_catalogue_report,
+    load_builtin_catalogue_profile,
+    load_catalogue_profile,
+    load_catalogue_report,
+    render_catalogue_report_markdown,
+    verify_catalogue_report,
+    write_catalogue_report,
+)
+from .catalogue_workload import CATALOGUE_DATASETS, MAX_CATALOGUE_PROFILE_BYTES
 from .code_report import (
     derive_code_report,
     load_builtin_code_profile,
@@ -35,6 +45,7 @@ from .economics import (
 )
 from .generators import generate_scenario_dataset, write_generated_dataset
 from .jsonio import (
+    MAX_JSON_DEPTH,
     MAX_PROFILE_BYTES,
     ContextraError,
     EconomicsError,
@@ -45,6 +56,7 @@ from .jsonio import (
     ScenarioError,
     StatisticsError,
     TrustError,
+    _loads_bounded_strict_json,
     as_array,
     as_object,
     as_string,
@@ -1078,6 +1090,170 @@ def _code_report_cmd(argv: Sequence[str]) -> int:
     return 0
 
 
+class _CatalogueParser(argparse.ArgumentParser):
+    def error(self, message: str) -> Never:
+        raise ReportingError("catalogue: invalid arguments; see --help")
+
+
+def _catalogue_cmd(argv: Sequence[str]) -> int:
+    parser = _CatalogueParser(
+        prog="contextra catalogue",
+        description="Derive, inspect, or source-verify REF-006/010/012 catalogue reports offline",
+    )
+    parser.add_argument("result", nargs="?", type=Path)
+    parser.add_argument("--version", action="version", version=__version__)
+    parser.add_argument("--builtin")
+    parser.add_argument("--dataset", type=Path)
+    parser.add_argument("--reference-profile", type=Path)
+    parser.add_argument("--catalogue-profile", type=Path)
+    parser.add_argument("--layout", type=Path)
+    parser.add_argument("--pricing", type=Path)
+    parser.add_argument("--output-dir", type=Path)
+    parser.add_argument("--verify", type=Path)
+    parser.add_argument("--inspect", type=Path)
+    parser.add_argument("--format", choices=("summary", "json"), default="summary")
+    try:
+        args = parser.parse_args(argv)
+        if args.inspect is not None:
+            if any(
+                x is not None
+                for x in (
+                    args.result,
+                    args.builtin,
+                    args.dataset,
+                    args.reference_profile,
+                    args.catalogue_profile,
+                    args.layout,
+                    args.pricing,
+                    args.output_dir,
+                    args.verify,
+                )
+            ):
+                raise ReportingError(
+                    "catalogue: --inspect cannot combine with result, source, or write flags"
+                )
+            inspected = load_catalogue_report(args.inspect)
+            if args.format == "json":
+                print(canonical(inspected.to_dict()))
+            else:
+                print(
+                    f"verification_tier={inspected.verification_tier} "
+                    f"content_sha256={inspected.content_sha256}"
+                )
+                print(render_catalogue_report_markdown(inspected), end="")
+            return 0
+
+        if args.result is None:
+            raise ReportingError("catalogue: RESULT path is required unless --inspect is used")
+        if (args.builtin is None) == (args.dataset is None):
+            raise ReportingError("catalogue: provide exactly one of --builtin or --dataset")
+        if (args.output_dir is None) == (args.verify is None):
+            raise ReportingError("catalogue: provide exactly one of --output-dir or --verify")
+
+        if args.builtin is not None:
+            if (
+                args.reference_profile is not None
+                or args.catalogue_profile is not None
+                or args.layout is not None
+            ):
+                raise ReportingError(
+                    "catalogue: --builtin forbids --reference-profile, "
+                    "--catalogue-profile, and --layout"
+                )
+            if args.builtin not in CATALOGUE_DATASETS:
+                raise ReportingError(
+                    f"catalogue: unknown builtin catalogue dataset {args.builtin!r}"
+                )
+            dataset = _read_bounded_builtin_dataset(args.builtin)
+            reference_profile = load_builtin_reference_profile(args.builtin, dataset=dataset)
+            catalogue_profile = load_builtin_catalogue_profile(
+                args.builtin, dataset=dataset, reference_profile=reference_profile
+            )
+            layout_obj = None
+        else:
+            if args.reference_profile is None or args.catalogue_profile is None:
+                raise ReportingError(
+                    "catalogue: --dataset requires --reference-profile and --catalogue-profile"
+                )
+            dataset = _read_bounded_dataset(args.dataset, allow_directory_symlinks=False)
+            raw_ref = _read_language_file(args.reference_profile, MAX_PROFILE_BYTES, "profile")
+            reference_profile = _bounded_reference_profile_bytes(raw_ref, dataset=dataset)
+            layout_obj = None
+            if args.layout is not None:
+                raw_layout = _read_language_file(
+                    args.layout, MAX_CATALOGUE_PROFILE_BYTES, "catalogue layout"
+                )
+                layout_obj = as_object(
+                    _loads_bounded_strict_json(
+                        raw_layout,
+                        "catalogue layout",
+                        max_bytes=MAX_CATALOGUE_PROFILE_BYTES,
+                        max_depth=MAX_JSON_DEPTH,
+                        error_cls=EvaluationError,
+                    )
+                )
+            catalogue_profile = load_catalogue_profile(
+                args.catalogue_profile,
+                dataset=dataset,
+                reference_profile=reference_profile,
+                layout=layout_obj,
+            )
+
+        pricing = load_pricing(args.pricing) if args.pricing is not None else None
+        if args.verify is not None:
+            verified = verify_catalogue_report(
+                args.verify,
+                args.result,
+                dataset=dataset,
+                reference_profile=reference_profile,
+                catalogue_profile=catalogue_profile,
+                layout=layout_obj,
+                pricing=pricing,
+            )
+            if args.format == "json":
+                print(canonical(verified.to_dict()))
+            else:
+                print(
+                    f"Catalogue report verified against original sources "
+                    f"(content_sha256={verified.content_sha256})."
+                )
+        else:
+            derived = derive_catalogue_report(
+                args.result,
+                dataset=dataset,
+                reference_profile=reference_profile,
+                catalogue_profile=catalogue_profile,
+                layout=layout_obj,
+                pricing=pricing,
+            )
+            written = write_catalogue_report(derived, args.output_dir)
+            if args.format == "json":
+                print(canonical(derived.to_dict()))
+            else:
+                print(
+                    f"Catalogue report written to {terminal_label(str(written))} "
+                    f"(content_sha256={derived.content_sha256})."
+                )
+    except KeyboardInterrupt:
+        return 130
+    except (
+        ContextraError,
+        OSError,
+        UnicodeDecodeError,
+        ValueError,
+        RecursionError,
+        OverflowError,
+    ) as error:
+        detail = (
+            str(error)
+            if isinstance(error, (ReportingError, EvaluationError))
+            else "invalid dataset, profile, or result"
+        )
+        print(f"contextra: error: {terminal_label(detail)}", file=sys.stderr)
+        return 2
+    return 0
+
+
 class _AnalyzeParser(argparse.ArgumentParser):
     def error(self, message: str) -> Never:
         raise StatisticsError("analyze: invalid arguments; see --help")
@@ -1399,6 +1575,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _language_report_cmd(inputs[1:])
     if inputs[:1] == ["code-report"]:
         return _code_report_cmd(inputs[1:])
+    if inputs[:1] == ["catalogue"]:
+        return _catalogue_cmd(inputs[1:])
     if inputs[:1] == ["suite"]:
         return _suite_cmd(inputs[1:])
     parser = argparse.ArgumentParser(prog="contextra", description="Measure. Compare. Understand.")
@@ -1426,6 +1604,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     commands.add_parser("suite", help="list and run offline benchmark suites")
     commands.add_parser("language-report", help="derive or verify multilingual analysis offline")
     commands.add_parser("code-report", help="derive or verify code-workload analysis offline")
+    commands.add_parser(
+        "catalogue", help="derive, inspect, or verify M13 catalogue-workload reports offline"
+    )
     for command in (validate, run, report):
         command.add_argument("--version", action="version", version=__version__)
     args = parser.parse_args(inputs)

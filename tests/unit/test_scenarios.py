@@ -61,7 +61,10 @@ def test_discovery_labels_priority_and_unsupported_entries() -> None:
     by_status = list_scenarios(status="partial")
     assert {s.scenario_id for s in by_status} == {
         "ref-002-semantic-search",
+        "ref-006-multi-hop-reasoning",
         "ref-008-needle-in-haystack",
+        "ref-010-temporal-conflict",
+        "ref-012-long-doc-table",
         "ref-013-frequent-updates",
         "ref-014-repeated-query-caching",
         "ref-015-high-volume-concurrency",

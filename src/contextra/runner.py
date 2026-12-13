@@ -28,6 +28,7 @@ from .cache import (
     prefix_sha256,
 )
 from .cache import evidence as cache_evidence
+from .catalogue_workload import CatalogueBoundTracker, CatalogueCeilingError
 from .config import (
     ConfigError,
     ExperimentConfig,
@@ -109,6 +110,7 @@ def run_experiment(
     output_dir: Path | None = None,
     clock: Callable[[], int] = time.perf_counter_ns,
     _operational_hook: OperationalAttemptHook | None = None,
+    _catalogue_tracker: CatalogueBoundTracker | None = None,
 ) -> ExperimentResult:
     config = config.validated()
     dataset = (
@@ -197,6 +199,15 @@ def run_experiment(
                 tuple(value for value in (embedding_secret, generation_secret) if value),
                 canaries=run_canaries,
             )
+            if _catalogue_tracker is not None:
+                tracker = _catalogue_tracker
+
+                def _emb_guard(inputs: tuple[str, ...]) -> None:
+                    tracker.check_and_add_embedding(
+                        sum(len(item.encode("utf-8")) for item in inputs)
+                    )
+
+                dense._catalogue_embed_guard = _emb_guard
         return _execute(
             config,
             dataset,
@@ -209,6 +220,7 @@ def run_experiment(
             dense,
             hybrid,
             _operational_hook=_operational_hook,
+            _catalogue_tracker=_catalogue_tracker,
         )
     finally:
         if dense is not None:
@@ -234,6 +246,7 @@ def _execute(
     hybrid: HybridRAG | None,
     *,
     _operational_hook: OperationalAttemptHook | None = None,
+    _catalogue_tracker: CatalogueBoundTracker | None = None,
 ) -> ExperimentResult:
     started_at = _utc()
     question_ids = [q.id for q in dataset.questions]
@@ -282,6 +295,7 @@ def _execute(
     fatal_category = "authentication"
     dense_fatal: str | None = None
     prep_error: EmbeddingError | None = None
+    ceiling_reason: str | None = None
     rebuild_first_slot_failed = False
     for strategy in strategies:
         if _operational_hook is not None:
@@ -309,6 +323,10 @@ def _execute(
             if strategy is not dense:
                 raise
             prep_error = error
+        except CatalogueCeilingError as error:
+            stop, ceiling_reason = "interrupted", str(error)
+            if strategy is hybrid:
+                hybrid_preparation = {"status": "interrupted", "reason": "catalogue ceiling"}
         except KeyboardInterrupt:
             stop = "interrupted"
             if _operational_hook is not None:
@@ -355,7 +373,7 @@ def _execute(
             reason: str | None = (
                 f"aborted after {fatal_category.replace('_', ' ')} failure"
                 if stop == "skipped"
-                else "run interrupted"
+                else (ceiling_reason or "run interrupted")
                 if stop
                 else None
             )
@@ -532,6 +550,11 @@ def _execute(
                             policy,
                         )
                         if _operational_hook is None:
+                            if _catalogue_tracker is not None:
+                                _catalogue_tracker.check_and_add_generation(
+                                    len(request.system.encode("utf-8"))
+                                    + len(request.user.encode("utf-8"))
+                                )
                             generation_start = clock()
                             attempted = True
                             if prefix is not None:
@@ -559,6 +582,10 @@ def _execute(
                                     )
                                 ):
                                     raise ProviderError("malformed_response")
+                                if _catalogue_tracker is not None:
+                                    _catalogue_tracker.check_and_add_response(
+                                        len(response.text.encode("utf-8"))
+                                    )
                                 answer, usage = response.text, response.usage
                                 resolved_model = response.resolved_model
                                 if simulator is not None:
@@ -671,6 +698,11 @@ def _execute(
                         failure_stage = "generation"
                         reason = f"provider {category} (retry interrupted)"
                         stop = "interrupted"
+                except CatalogueCeilingError as error:
+                    if dense_row is not None and dense_row.query.attempted:
+                        failure_stage = "query_embedding"
+                    status, reason = "interrupted", str(error)
+                    stop, ceiling_reason = "interrupted", str(error)
                 except EmbeddingError as error:
                     if dense_row is None:
                         raise

@@ -20,7 +20,8 @@ contextra [--version] [--help] <command> ...
 | `export` | Atomically write a portable 5-file export bundle | `RESULT` / `--from-*`, `--output-dir` | Yes |
 | `verify` | Verify bundle directory inventory, SHA-256 digests, and schemas | `BUNDLE_DIR` | Yes |
 | `scenarios` | List, inspect, validate, and generate reusable scenario datasets | `list` / `inspect` / `generate` | Yes |
-| `suite` | List and execute reproducible offline benchmark suites (`smoke`, `core`) | `list` / `run` | Yes |
+| `suite` | List and execute reproducible offline benchmark suites (`smoke`, `core`, `cache`, `multilingual`, `code`, `retrieval`, `catalogue`) | `list` / `show` / `run` / `summary` | Yes |
+| `catalogue` | Derive, publish, or source-verify `contextra.catalogue-report/1` (`catalogue-exact-v1`) | `RESULT`, `--builtin` or dataset + profiles | Yes |
 
 ## Exit Codes
 
@@ -337,3 +338,17 @@ contextra trust --inspect STUDY.json [--format summary|json]
 - `--inspect STUDY.json`: standalone schema, ordinal/slot/claim/lifecycle consistency, `content_sha256`, and metric derivation check (`source_binding_tier = "schema_digest_only_unverified"`); cannot be combined with `PLAN.json`, `--source-root`, `--output-dir`, or `--verify`.
 - `--verify STUDY.json`: enforces symlink-free `source_root` and bundle root separation, exact 3-file allowlist, `publication_marker.json` JSON/Markdown digests, reconstructs expected views/aliases/configs/slot-keys/pair-keys and source-derived evidence availability from admitted bytes, recomputes all `K01`–`K08` metrics from primitive ledgers, and sets `source_binding_tier = "verified_sources_recorded_response_evidence"` (rehashed contradictions fail cleanly with `TrustError`, while unretained raw response text and detector hits are explicitly documented as recorded-evidence rather than replayed).
 - Exit codes: `0` complete success / `--inspect` / `--verify`, `2` invalid flags/plan/bounds/source/tamper/publication error (`TrustError`), `3` `AuthorizationError` or `publication_state == "invariant_failed"` (pre-dispatch policy guard block), `130` `KeyboardInterrupt` (writing `valid_partial` bundle if interrupted mid-execution, or no bundle on preflight interrupt).
+
+## Expanded Catalogue Companion (`contextra catalogue`, Feature 016 / M13)
+
+Derive, atomically publish, or source-verify `contextra.catalogue-report/1` companions for `REF-010`, `REF-012`, and `REF-006` under `catalogue-exact-v1`:
+
+```text
+contextra catalogue RESULT (--builtin NAME | --dataset DIR --reference-profile FILE --catalogue-profile FILE) [--layout FILE] [--pricing FILE] (--output-dir NEW_DIR | --verify FILE)
+```
+
+- `--builtin NAME`: binds a curated built-in dataset (`ref010-temporal-v1`, `ref012-long-table-v1`, or `ref006-two-hop-v1`) alongside its packaged `reference-profile/2`, `catalogue-profile/1`, and intrinsic `layout.json` (when applicable); rejects explicit `--reference-profile`, `--catalogue-profile`, or `--layout`.
+- Custom `--dataset DIR` mode forbids symlinks and requires both `--reference-profile` (`contextra.reference-profile/2`) and `--catalogue-profile` (`contextra.catalogue-profile/1`), plus `--layout` for `REF-010` / `REF-012`.
+- Optional `--pricing FILE` (`contextra.pricing/1`) computes scoped `exact_success_cost` via retrospective `eval-v2` economics without inventing missing or unpriced costs (`unavailable` whenever pricing leaves rates missing or `exact_successes == 0`).
+- `--output-dir NEW_DIR`: exclusively writes `catalogue-report.json` and context-escaped `catalogue-report.md` (`O_CREAT | O_EXCL | O_NOFOLLOW`); `--verify FILE` strictly recomputes digests and checks original sources (`verified_original_source_join`).
+- Also see `contextra suite show catalogue` and `contextra suite run catalogue --evaluate --output-dir DIR` for the deterministic 4-entry, 120-slot offline catalogue suite (112 completed, 8 `full_context` `incompatible`). Exit codes: `0` success, `2` validation/verification/CLI error, `130` interrupted.

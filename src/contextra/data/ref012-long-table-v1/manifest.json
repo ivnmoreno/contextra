@@ -1,0 +1,15 @@
+{
+  "schema_version": 2,
+  "dataset_id": "ref012-long-table-v1",
+  "version": "1.0.0",
+  "title": "Normalized Long Technical Manual and Valve Inventory Tables (REF-012 partial)",
+  "description": "Original Apache-2.0 normalized UTF-8 long manual (16-20 KiB) and rectangular specification tables for dual-budget Full Context vs RAG comparisons.",
+  "license": "Apache-2.0",
+  "provenance": "Contextra original Apache-2.0 AI-authored synthetic fixture; independent human scientific review pending.",
+  "language": "en",
+  "files": {
+    "documents": "documents.jsonl",
+    "questions": "questions.jsonl",
+    "annotations": "annotations.jsonl"
+  }
+}
