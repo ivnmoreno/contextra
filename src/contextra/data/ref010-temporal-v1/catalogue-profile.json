@@ -1,0 +1,122 @@
+{
+  "schema": "contextra.catalogue-profile/1",
+  "profile_id": "ref010-temporal-v1",
+  "revision": 1,
+  "scenario_id": "ref-010-temporal-conflict",
+  "scenario_revision": "0.2.0",
+  "method": "catalogue-exact-v1",
+  "dataset": {
+    "dataset_id": "ref010-temporal-v1",
+    "version": "1.0.0",
+    "fingerprint": "a446b9c26a6391d82c20d1fe648185df539b3d58bdc7550fad533e74672d5990"
+  },
+  "reference_profile": {
+    "schema": "contextra.reference-profile/2",
+    "profile_id": "ref010-temporal-v1",
+    "revision": 1,
+    "fingerprint": "0cb0305e7b5466f15dfde603772cdcd52ec9e6d32dac010616797b2148c91a56"
+  },
+  "layout_sha256": "88d51f230de844b6f2b728a24510478b55b98eae4a1627088327b5c7ee26da62",
+  "provenance": {
+    "author": "Contextra (AI-authored synthetic benchmark fixture)",
+    "authored_on": "2026-12-10",
+    "basis": "Original Apache-2.0 synthetic temporal policy fixture; independent human scientific review pending.",
+    "review_status": "provisional"
+  },
+  "questions": [
+    {
+      "question_id": "T01",
+      "category": "latest_information_retrieval",
+      "answerable": true,
+      "answer_format": "scalar_or_statement_v1",
+      "alternatives": [
+        "365 days"
+      ],
+      "rationale": "REF-010 latest_information_retrieval test case (T01)."
+    },
+    {
+      "question_id": "T02",
+      "category": "historical_information_retrieval",
+      "answerable": true,
+      "answer_format": "scalar_or_statement_v1",
+      "alternatives": [
+        "90 days"
+      ],
+      "rationale": "REF-010 historical_information_retrieval test case (T02)."
+    },
+    {
+      "question_id": "T03",
+      "category": "effective_boundary",
+      "answerable": true,
+      "answer_format": "scalar_or_statement_v1",
+      "alternatives": [
+        "180 days"
+      ],
+      "rationale": "REF-010 effective_boundary test case (T03)."
+    },
+    {
+      "question_id": "T04",
+      "category": "version_aware_retrieval",
+      "answerable": true,
+      "answer_format": "scalar_or_statement_v1",
+      "alternatives": [
+        "180 days"
+      ],
+      "rationale": "REF-010 version_aware_retrieval test case (T04)."
+    },
+    {
+      "question_id": "T05",
+      "category": "authority_precedence",
+      "answerable": true,
+      "answer_format": "scalar_or_statement_v1",
+      "alternatives": [
+        "AES-256-GCM"
+      ],
+      "rationale": "REF-010 authority_precedence test case (T05)."
+    },
+    {
+      "question_id": "T06",
+      "category": "knowledge_cutoff_exclusion",
+      "answerable": true,
+      "answer_format": "scalar_or_statement_v1",
+      "alternatives": [
+        "4 hours"
+      ],
+      "rationale": "REF-010 knowledge_cutoff_exclusion test case (T06)."
+    },
+    {
+      "question_id": "T07",
+      "category": "temporal_conflict_resolution",
+      "answerable": true,
+      "answer_format": "scalar_or_statement_v1",
+      "alternatives": [
+        "CONFLICT"
+      ],
+      "rationale": "REF-010 temporal_conflict_resolution test case (T07)."
+    },
+    {
+      "question_id": "T08",
+      "category": "validity_gap_unanswerable",
+      "answerable": false,
+      "answer_format": "scalar_or_statement_v1",
+      "alternatives": [],
+      "rationale": "REF-010 validity_gap_unanswerable test case (T08)."
+    },
+    {
+      "question_id": "T09",
+      "category": "conflict_tie_unanswerable",
+      "answerable": false,
+      "answer_format": "scalar_or_statement_v1",
+      "alternatives": [],
+      "rationale": "REF-010 conflict_tie_unanswerable test case (T09)."
+    },
+    {
+      "question_id": "T10",
+      "category": "missing_valid_at_unanswerable",
+      "answerable": false,
+      "answer_format": "scalar_or_statement_v1",
+      "alternatives": [],
+      "rationale": "REF-010 missing_valid_at_unanswerable test case (T10)."
+    }
+  ]
+}

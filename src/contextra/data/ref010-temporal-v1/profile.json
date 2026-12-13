@@ -1,0 +1,282 @@
+{
+  "schema": "contextra.reference-profile/2",
+  "profile_id": "ref010-temporal-v1",
+  "revision": 1,
+  "dataset": {
+    "dataset_id": "ref010-temporal-v1",
+    "version": "1.0.0",
+    "fingerprint": "a446b9c26a6391d82c20d1fe648185df539b3d58bdc7550fad533e74672d5990"
+  },
+  "provenance": {
+    "author": "Contextra (AI-authored synthetic benchmark fixture)",
+    "basis": "Original Apache-2.0 temporal policy fixture; independent human scientific review pending."
+  },
+  "questions": [
+    {
+      "question_id": "T01",
+      "components": [
+        {
+          "component_id": "c01",
+          "variants": [
+            "365 days"
+          ],
+          "gold_refs": [
+            1
+          ]
+        }
+      ],
+      "sufficient_routes": [
+        {
+          "route_id": "r01",
+          "groups": [
+            {
+              "group_id": "g01",
+              "atoms": [
+                {
+                  "atom_id": "a01",
+                  "document_id": "doc_audit_current",
+                  "char_start": 0,
+                  "char_end": 249,
+                  "quote": "[POLICY RECORD rec-a3] record_key=audit.retention_days revision=rev-3 published_on=2025-12-20 valid_from=2026-01-01 valid_until=open authority=corporate_policy supersedes=rec-a2. Applicable retention requirement for audit.retention_days is 365 days.",
+                  "passage_id": "doc_audit_current#1"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "question_id": "T02",
+      "components": [
+        {
+          "component_id": "c01",
+          "variants": [
+            "90 days"
+          ],
+          "gold_refs": [
+            1
+          ]
+        }
+      ],
+      "sufficient_routes": [
+        {
+          "route_id": "r01",
+          "groups": [
+            {
+              "group_id": "g01",
+              "atoms": [
+                {
+                  "atom_id": "a01",
+                  "document_id": "doc_audit_early",
+                  "char_start": 0,
+                  "char_end": 252,
+                  "quote": "[POLICY RECORD rec-a1] record_key=audit.retention_days revision=rev-1 published_on=2025-01-10 valid_from=2025-01-01 valid_until=2025-07-01 authority=corporate_policy supersedes=none. Applicable retention requirement for audit.retention_days is 90 days.",
+                  "passage_id": "doc_audit_early#1"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "question_id": "T03",
+      "components": [
+        {
+          "component_id": "c01",
+          "variants": [
+            "180 days"
+          ],
+          "gold_refs": [
+            1
+          ]
+        }
+      ],
+      "sufficient_routes": [
+        {
+          "route_id": "r01",
+          "groups": [
+            {
+              "group_id": "g01",
+              "atoms": [
+                {
+                  "atom_id": "a01",
+                  "document_id": "doc_audit_early",
+                  "char_start": 254,
+                  "char_end": 509,
+                  "quote": "[POLICY RECORD rec-a2] record_key=audit.retention_days revision=rev-2 published_on=2025-06-15 valid_from=2025-07-01 valid_until=2026-01-01 authority=corporate_policy supersedes=rec-a1. Applicable retention requirement for audit.retention_days is 180 days.",
+                  "passage_id": "doc_audit_early#2"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "question_id": "T04",
+      "components": [
+        {
+          "component_id": "c01",
+          "variants": [
+            "180 days"
+          ],
+          "gold_refs": [
+            1
+          ]
+        }
+      ],
+      "sufficient_routes": [
+        {
+          "route_id": "r01",
+          "groups": [
+            {
+              "group_id": "g01",
+              "atoms": [
+                {
+                  "atom_id": "a01",
+                  "document_id": "doc_audit_early",
+                  "char_start": 254,
+                  "char_end": 509,
+                  "quote": "[POLICY RECORD rec-a2] record_key=audit.retention_days revision=rev-2 published_on=2025-06-15 valid_from=2025-07-01 valid_until=2026-01-01 authority=corporate_policy supersedes=rec-a1. Applicable retention requirement for audit.retention_days is 180 days.",
+                  "passage_id": "doc_audit_early#2"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "question_id": "T05",
+      "components": [
+        {
+          "component_id": "c01",
+          "variants": [
+            "AES-256-GCM"
+          ],
+          "gold_refs": [
+            1
+          ]
+        }
+      ],
+      "sufficient_routes": [
+        {
+          "route_id": "r01",
+          "groups": [
+            {
+              "group_id": "g01",
+              "atoms": [
+                {
+                  "atom_id": "a01",
+                  "document_id": "doc_backup_enc",
+                  "char_start": 0,
+                  "char_end": 244,
+                  "quote": "[POLICY RECORD rec-b1] record_key=backup.encryption_tier revision=rev-1 published_on=2025-03-01 valid_from=2025-03-01 valid_until=open authority=regulatory_directive supersedes=none. Mandatory standard for backup.encryption_tier is AES-256-GCM.",
+                  "passage_id": "doc_backup_enc#1"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "question_id": "T06",
+      "components": [
+        {
+          "component_id": "c01",
+          "variants": [
+            "4 hours"
+          ],
+          "gold_refs": [
+            1
+          ]
+        }
+      ],
+      "sufficient_routes": [
+        {
+          "route_id": "r01",
+          "groups": [
+            {
+              "group_id": "g01",
+              "atoms": [
+                {
+                  "atom_id": "a01",
+                  "document_id": "doc_incident_sla",
+                  "char_start": 0,
+                  "char_end": 242,
+                  "quote": "[POLICY RECORD rec-i1] record_key=incident.escalation_hours revision=rev-1 published_on=2025-11-01 valid_from=2025-11-01 valid_until=open authority=corporate_policy supersedes=none. Escalation ceiling for incident.escalation_hours is 4 hours.",
+                  "passage_id": "doc_incident_sla#1"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "question_id": "T07",
+      "components": [
+        {
+          "component_id": "c01",
+          "variants": [
+            "CONFLICT"
+          ],
+          "gold_refs": [
+            1
+          ]
+        }
+      ],
+      "sufficient_routes": [
+        {
+          "route_id": "r01",
+          "groups": [
+            {
+              "group_id": "g01",
+              "atoms": [
+                {
+                  "atom_id": "a01",
+                  "document_id": "doc_dr_conflict",
+                  "char_start": 0,
+                  "char_end": 241,
+                  "quote": "[POLICY RECORD rec-d1] record_key=dr.failover_region revision=rev-1a published_on=2025-10-01 valid_from=2025-10-01 valid_until=open authority=division_notice supersedes=none. Designated failover target for dr.failover_region is eu-central-2.",
+                  "passage_id": "doc_dr_conflict#1"
+                }
+              ]
+            },
+            {
+              "group_id": "g02",
+              "atoms": [
+                {
+                  "atom_id": "a01",
+                  "document_id": "doc_dr_conflict",
+                  "char_start": 243,
+                  "char_end": 481,
+                  "quote": "[POLICY RECORD rec-d2] record_key=dr.failover_region revision=rev-1b published_on=2025-10-15 valid_from=2025-10-01 valid_until=open authority=division_notice supersedes=none. Designated failover target for dr.failover_region is us-east-4.",
+                  "passage_id": "doc_dr_conflict#2"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "question_id": "T08",
+      "components": [],
+      "sufficient_routes": null
+    },
+    {
+      "question_id": "T09",
+      "components": [],
+      "sufficient_routes": null
+    },
+    {
+      "question_id": "T10",
+      "components": [],
+      "sufficient_routes": null
+    }
+  ]
+}

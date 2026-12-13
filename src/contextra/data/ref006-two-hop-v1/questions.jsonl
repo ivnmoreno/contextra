@@ -1,0 +1,4 @@
+{"id": "H01", "text": "For equipment EQ-714, identify its assigned assembly and that assembly's designated installation bay. Respond exactly as 'bridge=<entity>; final=<value>'."}
+{"id": "H02", "text": "For equipment EQ-882, identify its assigned assembly and that assembly's mandatory overhaul kit part number. Respond exactly as 'bridge=<entity>; final=<value>'."}
+{"id": "H03", "text": "For equipment EQ-905, identify its assigned assembly and that assembly's designated inspection station. Respond exactly as 'bridge=<entity>; final=<value>'."}
+{"id": "H04", "text": "For equipment EQ-990, identify its unique assigned assembly and designated installation bay. Respond exactly as 'bridge=<entity>; final=<value>'."}

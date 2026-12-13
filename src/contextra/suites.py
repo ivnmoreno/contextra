@@ -3,10 +3,37 @@
 from __future__ import annotations
 
 import os
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
+from .catalogue_report import (
+    catalogue_report_serialized_bytes,
+    derive_catalogue_report,
+    load_builtin_catalogue_profile,
+    write_catalogue_report,
+)
+from .catalogue_workload import (
+    CATALOGUE_DATASETS,
+    CATALOGUE_STRATEGIES,
+    CATALOGUE_SYSTEM_PROMPTS,
+    CATALOGUE_TOP_K,
+    MAX_CATALOGUE_CONTEXT_WINDOW,
+    MAX_CATALOGUE_CUMULATIVE_EMBED_BYTES,
+    MAX_CATALOGUE_CUMULATIVE_GEN_BYTES,
+    MAX_CATALOGUE_CUMULATIVE_RESPONSE_BYTES,
+    MAX_CATALOGUE_DATASETS,
+    MAX_CATALOGUE_OUTPUT_TOKENS,
+    MAX_CATALOGUE_SCHEDULED_SLOTS,
+    MAX_CATALOGUE_SUITE_ENTRIES,
+    REF006_SCENARIO,
+    REF010_SCENARIO,
+    REF012_SCENARIO,
+    CatalogueBoundTracker,
+    CatalogueCeilingError,
+    check_aggregate_catalogue_source_bytes,
+    compute_suite_preflight_upper_bounds,
+)
 from .code_report import derive_code_report, load_builtin_code_profile, write_code_report
 from .code_workload import CODE_DATASETS, CODE_STRATEGIES, CODE_SYSTEM_PROMPT, REF007_SCENARIO
 from .config import ConfigError, ExperimentConfig
@@ -30,8 +57,9 @@ from .jsonio import (
 from .language_report import LanguageReport, _derive, _write_suite_companion, write_language_report
 from .multilingual import CONDITIONS, PRIMARY_STRATEGIES, REF004_SCENARIO, language_instruction
 from .reference_profile import load_builtin_reference_profile
-from .replay import evaluate_result, write_evaluation
+from .replay import evaluate_result, evaluation_serialized_bytes, write_evaluation
 from .report import render_report, terminal_label
+from .results import result_serialized_bytes, write_result
 from .retrieval_study import (
     RETRIEVAL_SUITE_ID,
     RETRIEVAL_SUITE_VERSION,
@@ -637,6 +665,108 @@ def _build_builtin_suites() -> tuple[BenchmarkSuite, ...]:
                 "no_m10_statistical_inference",
             ),
         ),
+        BenchmarkSuite(
+            suite_id="catalogue",
+            tier="core",
+            version="1.0.0",
+            description=(
+                "Bounded M13 expanded catalogue suite across REF-010, REF-012 (8192 and 2048), "
+                "and REF-006 (4 entries, 120 scheduled slots)."
+            ),
+            entries=(
+                SuiteEntry(
+                    entry_id="ref010-temporal-8192",
+                    scenario_id=REF010_SCENARIO,
+                    source_kind="builtin",
+                    source_spec="ref010-temporal-v1",
+                    seed=None,
+                    split="evaluation",
+                    dimensions={},
+                    strategies=CATALOGUE_STRATEGIES,
+                    config_overrides={
+                        "context_window_tokens": 8192,
+                        "full_context_max_tokens": 8192,
+                        "top_k": CATALOGUE_TOP_K,
+                        "max_output_tokens": MAX_CATALOGUE_OUTPUT_TOKENS,
+                        "generation_seed": 0,
+                        "empty_embedding_prefixes": True,
+                    },
+                    notes="REF-010 synthetic policy temporal/conflict workload at 8192 budget.",
+                ),
+                SuiteEntry(
+                    entry_id="ref012-long-table-8192",
+                    scenario_id=REF012_SCENARIO,
+                    source_kind="builtin",
+                    source_spec="ref012-long-table-v1",
+                    seed=None,
+                    split="evaluation",
+                    dimensions={},
+                    strategies=CATALOGUE_STRATEGIES,
+                    config_overrides={
+                        "context_window_tokens": 8192,
+                        "full_context_max_tokens": 8192,
+                        "top_k": CATALOGUE_TOP_K,
+                        "max_output_tokens": MAX_CATALOGUE_OUTPUT_TOKENS,
+                        "generation_seed": 0,
+                        "empty_embedding_prefixes": True,
+                    },
+                    notes=(
+                        "REF-012 normalized long manual and tables at 8192 "
+                        "Full Context-compatible budget."
+                    ),
+                ),
+                SuiteEntry(
+                    entry_id="ref012-long-table-2048",
+                    scenario_id=REF012_SCENARIO,
+                    source_kind="builtin",
+                    source_spec="ref012-long-table-v1",
+                    seed=None,
+                    split="evaluation",
+                    dimensions={},
+                    strategies=CATALOGUE_STRATEGIES,
+                    config_overrides={
+                        "context_window_tokens": 2048,
+                        "full_context_max_tokens": 2048,
+                        "top_k": CATALOGUE_TOP_K,
+                        "max_output_tokens": MAX_CATALOGUE_OUTPUT_TOKENS,
+                        "generation_seed": 0,
+                        "empty_embedding_prefixes": True,
+                    },
+                    notes=(
+                        "REF-012 normalized long manual and tables at constrained 2048 budget "
+                        "(FC incompatible, Hybrid lexical fallback)."
+                    ),
+                ),
+                SuiteEntry(
+                    entry_id="ref006-two-hop-8192",
+                    scenario_id=REF006_SCENARIO,
+                    source_kind="builtin",
+                    source_spec="ref006-two-hop-v1",
+                    seed=None,
+                    split="evaluation",
+                    dimensions={},
+                    strategies=CATALOGUE_STRATEGIES,
+                    config_overrides={
+                        "context_window_tokens": 8192,
+                        "full_context_max_tokens": 8192,
+                        "top_k": CATALOGUE_TOP_K,
+                        "max_output_tokens": MAX_CATALOGUE_OUTPUT_TOKENS,
+                        "generation_seed": 0,
+                        "empty_embedding_prefixes": True,
+                    },
+                    notes=(
+                        "REF-006 bounded dependent two-hop procurement/engineering workload "
+                        "at 8192 budget."
+                    ),
+                ),
+            ),
+            limitations=shared_lims
+            + (
+                "partial_catalogue_subset_only",
+                "offline_extractive_and_hash_bow_only",
+                "provisional_human_review_pending",
+            ),
+        ),
     )
 
 
@@ -694,6 +824,12 @@ def _build_entry_config(
         raw["prompt"] = {"instructions": language_instruction(CONDITIONS[dataset_source][2])}
     elif is_builtin and entry.scenario_id == REF007_SCENARIO and dataset_source in CODE_DATASETS:
         raw["prompt"] = {"instructions": CODE_SYSTEM_PROMPT}
+    elif (
+        is_builtin
+        and entry.scenario_id in {REF010_SCENARIO, REF012_SCENARIO, REF006_SCENARIO}
+        and dataset_source in CATALOGUE_SYSTEM_PROMPTS
+    ):
+        raw["prompt"] = {"instructions": CATALOGUE_SYSTEM_PROMPTS[dataset_source]}
     if schema_raw == 2:
         retrieval_tbl: dict[str, Json] = {
             "segmentation": overrides["segmentation"],
@@ -713,7 +849,11 @@ def _build_entry_config(
             raise ScenarioError("suite: full_context_max_tokens override must be integer")
         raw["hybrid"] = {"full_context_max_tokens": raw_fc}
     if "dense_rag" in entry.strategies or "fusion_rag" in entry.strategies:
-        raw["embedding"] = {"kind": overrides.get("embedding_kind", "offline")}
+        emb_tbl: dict[str, Json] = {"kind": overrides.get("embedding_kind", "offline")}
+        if overrides.get("empty_embedding_prefixes") is True:
+            emb_tbl["document_prefix"] = ""
+            emb_tbl["query_prefix"] = ""
+        raw["embedding"] = emb_tbl
     try:
         return ExperimentConfig.from_dict(raw)
     except ConfigError as error:
@@ -823,7 +963,12 @@ def _resolve_entry_metadata(
         dataset = load_builtin_dataset(entry.source_spec)
         b_prof = (
             load_builtin_reference_profile(entry.source_spec, dataset=dataset)
-            if evaluate and (entry.source_spec in CONDITIONS or entry.source_spec in CODE_DATASETS)
+            if evaluate
+            and (
+                entry.source_spec in CONDITIONS
+                or entry.source_spec in CODE_DATASETS
+                or entry.source_spec in CATALOGUE_DATASETS
+            )
             else None
         )
         instance = instantiate_scenario(
@@ -851,6 +996,7 @@ def run_suite(
     output_dir: str | Path,
     *,
     evaluate: bool = False,
+    _catalogue_tracker: CatalogueBoundTracker | None = None,
 ) -> SuiteRunResult:
     """Execute an offline BenchmarkSuite sequentially and write suite summary artifacts."""
     suite = get_suite(suite_or_id) if isinstance(suite_or_id, str) else suite_or_id
@@ -863,13 +1009,82 @@ def run_suite(
     if not str(output_dir).strip():
         raise ScenarioError("output: destination directory is empty")
 
+    uses_catalogue_data = any(
+        entry.source_kind == "builtin" and entry.source_spec in CATALOGUE_DATASETS
+        for entry in suite.entries
+    )
+    if (suite.suite_id == "catalogue" or uses_catalogue_data) and suite != get_suite("catalogue"):
+        raise ScenarioError(
+            "catalogue suite: only the canonical four-entry 120-slot reference matrix is admitted"
+        )
+
     # Validate entry configurations BEFORE reserving or writing output_dir
+    preflight_inputs: list[tuple[Dataset, int, str, Sequence[str], int]] = []
+    seen_catalogue_sources: dict[str, int] = {}
+    is_catalogue_suite = suite.suite_id == "catalogue"
+    if is_catalogue_suite and len(suite.entries) > MAX_CATALOGUE_SUITE_ENTRIES:
+        raise ScenarioError("catalogue suite entry count exceeds bound")
     for entry in suite.entries:
         placeholder_source = entry.source_spec if entry.source_kind == "builtin" else str(dest)
-        _build_entry_config(
+        cfg = _build_entry_config(
             entry,
             dataset_source=placeholder_source,
             is_builtin=(entry.source_kind == "builtin"),
+        )
+        if is_catalogue_suite:
+            if entry.source_kind != "builtin" or entry.source_spec not in CATALOGUE_DATASETS:
+                raise ScenarioError(
+                    "catalogue suite entries must target built-in catalogue datasets"
+                )
+            ds_check = load_builtin_dataset(entry.source_spec)
+            rp_check = load_builtin_reference_profile(entry.source_spec, dataset=ds_check)
+            cp_check = load_builtin_catalogue_profile(
+                entry.source_spec, dataset=ds_check, reference_profile=rp_check
+            )
+            if entry.source_spec not in seen_catalogue_sources:
+                seen_catalogue_sources[entry.source_spec] = (
+                    sum(len(doc.text.encode("utf-8")) for doc in ds_check.corpus)
+                    + sum(len(q.text.encode("utf-8")) for q in ds_check.questions)
+                    + len(rp_check._snapshot.encode("utf-8"))
+                    + len(cp_check._snapshot.encode("utf-8"))
+                )
+            eff = cfg.effective_config()
+            if as_object(eff["provider"])["kind"] != "offline":
+                raise ScenarioError("catalogue suite admits only offline provider")
+            if (
+                cfg.context_window_tokens > MAX_CATALOGUE_CONTEXT_WINDOW
+                or cfg.max_output_tokens > MAX_CATALOGUE_OUTPUT_TOKENS
+                or as_object(eff["rag"])["top_k"] != CATALOGUE_TOP_K
+            ):
+                raise ScenarioError("catalogue suite entry budget or top_k exceeds M13 bound")
+            preflight_inputs.append(
+                (
+                    ds_check,
+                    len(ds_check.questions),
+                    as_string(as_object(eff["prompt"])["instructions"]),
+                    entry.strategies,
+                    cfg.max_output_tokens,
+                )
+            )
+
+    catalogue_tracker: CatalogueBoundTracker | None = None
+    if is_catalogue_suite:
+        if len(seen_catalogue_sources) > MAX_CATALOGUE_DATASETS:
+            raise ScenarioError("catalogue suite distinct dataset count exceeds bound")
+        try:
+            check_aggregate_catalogue_source_bytes(sum(seen_catalogue_sources.values()))
+        except ValueError as err:
+            raise ScenarioError(f"catalogue suite source bound exceeded: {err}") from None
+        bounds = compute_suite_preflight_upper_bounds(preflight_inputs)
+        if (
+            bounds["scheduled_slots"] > MAX_CATALOGUE_SCHEDULED_SLOTS
+            or bounds["upper_generation_bytes"] > MAX_CATALOGUE_CUMULATIVE_GEN_BYTES
+            or bounds["upper_embedding_bytes"] > MAX_CATALOGUE_CUMULATIVE_EMBED_BYTES
+            or bounds["upper_response_bytes"] > MAX_CATALOGUE_CUMULATIVE_RESPONSE_BYTES
+        ):
+            raise ScenarioError("catalogue suite preflight upper bounds exceeded")
+        catalogue_tracker = (
+            _catalogue_tracker if _catalogue_tracker is not None else CatalogueBoundTracker()
         )
 
     _ensure_new_suite_dir(dest)
@@ -877,7 +1092,9 @@ def run_suite(
     executed: list[SuiteEntryExecution] = []
     paired = suite == get_suite("multilingual") and evaluate
     language_reports: list[LanguageReport] = []
-    interrupted_pending = False
+    interrupted_pending = bool(
+        catalogue_tracker is not None and catalogue_tracker.violation is not None
+    )
     raised_interrupt: KeyboardInterrupt | None = None
 
     for entry in suite.entries:
@@ -925,7 +1142,9 @@ def run_suite(
             if entry.source_kind == "builtin":
                 opt_dataset = load_builtin_dataset(entry.source_spec)
                 if evaluate and (
-                    entry.source_spec in CONDITIONS or entry.source_spec in CODE_DATASETS
+                    entry.source_spec in CONDITIONS
+                    or entry.source_spec in CODE_DATASETS
+                    or entry.source_spec in CATALOGUE_DATASETS
                 ):
                     builtin_profile = load_builtin_reference_profile(
                         entry.source_spec, dataset=opt_dataset
@@ -966,7 +1185,11 @@ def run_suite(
                     entry, dataset_source=str(ds_dir), is_builtin=False
                 )
 
-            result = run_experiment(opt_config, output_dir=runs_root)
+            result = run_experiment(
+                opt_config,
+                output_dir=None if catalogue_tracker is not None else runs_root,
+                _catalogue_tracker=catalogue_tracker,
+            )
         except KeyboardInterrupt as exc:
             raised_interrupt = exc
             interrupted_pending = True
@@ -1016,18 +1239,59 @@ def run_suite(
         if entry_interrupted:
             interrupted_pending = True
 
+        result_published = catalogue_tracker is None
+        if catalogue_tracker is not None:
+            runs_bytes = result_serialized_bytes(result)
+            if catalogue_tracker.violation is not None:
+                # Preserve partial entry outputs for non-output ceilings only within output cap.
+                interrupted_pending = True
+                actual_existing = sum(f.stat().st_size for f in dest.rglob("*") if f.is_file())
+                if (
+                    "reference output bytes" not in catalogue_tracker.violation
+                    and actual_existing + runs_bytes <= catalogue_tracker.max_output_bytes
+                ):
+                    write_result(result, runs_root)
+                    result_published = True
+            else:
+                try:
+                    catalogue_tracker.check_and_add_output(runs_bytes)
+                except CatalogueCeilingError:
+                    interrupted_pending = True
+                else:
+                    write_result(result, runs_root)
+                    result_published = True
+
         eval_path: Path | None = None
         eval_md_path: Path | None = None
         suf_measured: int | None = None
         eval_status = (
             "omitted_evaluation_not_requested"
-            if entry.scenario_id in (REF004_SCENARIO, REF007_SCENARIO)
+            if entry.scenario_id
+            in (
+                REF004_SCENARIO,
+                REF007_SCENARIO,
+                REF010_SCENARIO,
+                REF012_SCENARIO,
+                REF006_SCENARIO,
+            )
             else "skipped"
         )
         try:
             # Confirm concise result report renders cleanly without throwing
             render_report(result)
-            if evaluate:
+            if evaluate and catalogue_tracker is not None:
+                if catalogue_tracker.violation is not None:
+                    interrupted_pending = True
+                    eval_status = "omitted_ceiling_exceeded"
+                else:
+                    try:
+                        catalogue_tracker.check_and_add_admitted_result(result_path.stat().st_size)
+                    except CatalogueCeilingError:
+                        interrupted_pending = True
+                        eval_status = "omitted_ceiling_exceeded"
+            if eval_status == "omitted_ceiling_exceeded":
+                pass
+            elif evaluate:
                 profile = workload.reference_profile if workload is not None else builtin_profile
                 if profile is not None:
                     assert opt_dataset is not None
@@ -1056,16 +1320,47 @@ def run_suite(
                                 code_profile=code_profile,
                             )
                             write_code_report(code_report, entry_dir / "code")
-                    eval_data = artifact.to_dict()
-                    suf_measured = sum(
-                        1
-                        for r in as_array(eval_data["rows"])
-                        if as_object(as_object(r).get("sufficiency", {})).get("state") == "measured"
-                    )
-                    eval_dir = entry_dir / "evaluation"
-                    eval_path = write_evaluation(artifact, eval_dir)
-                    eval_md_path = eval_dir / "evaluation.md"
-                    eval_status = "evaluated_v2"
+                        elif entry.source_spec in CATALOGUE_DATASETS:
+                            cat_profile = load_builtin_catalogue_profile(
+                                entry.source_spec,
+                                dataset=opt_dataset,
+                                reference_profile=profile,
+                            )
+                            cat_report = derive_catalogue_report(
+                                result_path,
+                                dataset=opt_dataset,
+                                reference_profile=profile,
+                                catalogue_profile=cat_profile,
+                            )
+                            if catalogue_tracker is not None:
+                                cat_bytes = catalogue_report_serialized_bytes(cat_report)
+                                try:
+                                    catalogue_tracker.check_and_add_output(cat_bytes)
+                                except CatalogueCeilingError:
+                                    interrupted_pending = True
+                                    eval_status = "omitted_ceiling_exceeded"
+                            if eval_status != "omitted_ceiling_exceeded":
+                                write_catalogue_report(cat_report, entry_dir / "catalogue")
+                    if eval_status != "omitted_ceiling_exceeded":
+                        if catalogue_tracker is not None:
+                            eval_bytes = evaluation_serialized_bytes(artifact)
+                            try:
+                                catalogue_tracker.check_and_add_output(eval_bytes)
+                            except CatalogueCeilingError:
+                                interrupted_pending = True
+                                eval_status = "omitted_ceiling_exceeded"
+                        if eval_status != "omitted_ceiling_exceeded":
+                            eval_data = artifact.to_dict()
+                            suf_measured = sum(
+                                1
+                                for r in as_array(eval_data["rows"])
+                                if as_object(as_object(r).get("sufficiency", {})).get("state")
+                                == "measured"
+                            )
+                            eval_dir = entry_dir / "evaluation"
+                            eval_path = write_evaluation(artifact, eval_dir)
+                            eval_md_path = eval_dir / "evaluation.md"
+                            eval_status = "evaluated_v2"
                 else:
                     eval_status = "omitted_no_builtin_profile"
         except KeyboardInterrupt as exc:
@@ -1083,22 +1378,25 @@ def run_suite(
                 scenario_id=entry.scenario_id,
                 definition_fingerprint=definition.fingerprint,
                 instance_fingerprint=opt_instance.fingerprint,
-                run_id=run_id,
+                run_id=run_id if result_published else "",
                 configured_observations=len(obs_list),
                 completed_observations=completed_n,
                 incompatible_observations=incompatible_n,
                 failed_observations=failed_n,
-                result_path=result_path,
-                report_path=report_path,
+                result_path=result_path if result_published else entry_dir,
+                report_path=report_path if result_published else entry_dir,
                 evaluation_path=eval_path,
                 evaluation_report_path=eval_md_path,
                 sufficiency_measured_rows=suf_measured,
                 evaluation_status=eval_status,
                 strategies=entry.strategies,
                 resource_budget=budget_view,
-                execution_status="interrupted" if entry_interrupted else "executed",
+                execution_status=(
+                    "interrupted" if (entry_interrupted or not result_published) else "executed"
+                ),
                 skipped_observations=skipped_n,
                 interrupted_observations=interrupted_n,
+                has_result=result_published,
             )
         )
 
@@ -1128,18 +1426,35 @@ def run_suite(
     report_md = _render_suite_markdown(suite, exec_tuple, evaluate)
     report_bytes = report_md.encode("utf-8")
 
-    flags = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_NOFOLLOW", 0)
-    try:
-        dir_fd = os.open(dest, flags)
-    except OSError:
-        raise ScenarioError("output: cannot open suite output directory safely") from None
-    try:
-        _write_new_suite_file(dir_fd, "suite_summary.json", summary_bytes)
-        _write_new_suite_file(dir_fd, "suite_report.md", report_bytes)
-    except OSError as exc:
-        raise ScenarioError(f"output: failed writing suite summary ({exc})") from None
-    finally:
-        os.close(dir_fd)
+    publish_suite_summary = True
+    if catalogue_tracker is not None:
+        summary_total = len(summary_bytes) + len(report_bytes)
+        if catalogue_tracker.violation is None:
+            try:
+                catalogue_tracker.check_and_add_output(summary_total)
+            except CatalogueCeilingError:
+                publish_suite_summary = False
+        else:
+            actual_existing = sum(f.stat().st_size for f in dest.rglob("*") if f.is_file())
+            if (
+                "reference output bytes" in catalogue_tracker.violation
+                or actual_existing + summary_total > catalogue_tracker.max_output_bytes
+            ):
+                publish_suite_summary = False
+
+    if publish_suite_summary:
+        flags = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_NOFOLLOW", 0)
+        try:
+            dir_fd = os.open(dest, flags)
+        except OSError:
+            raise ScenarioError("output: cannot open suite output directory safely") from None
+        try:
+            _write_new_suite_file(dir_fd, "suite_summary.json", summary_bytes)
+            _write_new_suite_file(dir_fd, "suite_report.md", report_bytes)
+        except OSError as exc:
+            raise ScenarioError(f"output: failed writing suite summary ({exc})") from None
+        finally:
+            os.close(dir_fd)
 
     if suite.suite_id == RETRIEVAL_SUITE_ID and evaluate:
         study = derive_retrieval_study(dest)
@@ -1147,6 +1462,11 @@ def run_suite(
 
     if raised_interrupt is not None:
         raise raised_interrupt
+    if catalogue_tracker is not None and catalogue_tracker.violation is not None:
+        raise ScenarioError(
+            f"catalogue suite: approved ceiling exceeded ({catalogue_tracker.violation}); "
+            "dispatch terminated and partial results preserved"
+        )
 
     return SuiteRunResult(
         schema=SUITE_SUMMARY_SCHEMA,

@@ -305,6 +305,15 @@ def _finish_publication(
             raise
 
 
+def evaluation_serialized_bytes(artifact: EvaluationArtifact) -> int:
+    """Return the exact UTF-8 byte length of ``evaluation.json`` plus ``evaluation.md``."""
+    from .report import render_evaluation_report
+
+    payload = (_snapshot(artifact) + "\n").encode()
+    report = render_evaluation_report(artifact).encode()
+    return len(payload) + len(report)
+
+
 def write_evaluation(artifact: EvaluationArtifact, output_dir: str | Path) -> Path:
     """Publish the report and the complete canonical JSON in an exclusive new directory."""
     publication = _Publication()

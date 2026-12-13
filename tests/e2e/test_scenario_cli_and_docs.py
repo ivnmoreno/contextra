@@ -17,7 +17,10 @@ def test_cli_scenarios_list_inspect_and_rejections(capsys: pytest.CaptureFixture
     partial_ids = {as_object(s)["scenario_id"] for s in as_array(partial_data["scenarios"])}
     assert partial_ids == {
         "ref-002-semantic-search",
+        "ref-006-multi-hop-reasoning",
         "ref-008-needle-in-haystack",
+        "ref-010-temporal-conflict",
+        "ref-012-long-doc-table",
         "ref-013-frequent-updates",
         "ref-014-repeated-query-caching",
         "ref-015-high-volume-concurrency",
@@ -162,6 +165,7 @@ def test_cli_scenarios_generate_run_evaluate_and_suite_flow(
         "multilingual",
         "code",
         "retrieval",
+        "catalogue",
     ]
 
     suite_dir = tmp_path / "suite_smoke"

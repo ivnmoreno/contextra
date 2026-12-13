@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import inspect
 import os
 import unicodedata
 from collections import Counter, defaultdict
@@ -43,7 +44,12 @@ from .reference_profile import (
 )
 from .replay import EvaluationArtifact, _evaluate_replay
 from .replay_source import _read_replay_with_data
-from .reporting import _load_projection_bytes, _read_dir_member_bounded, _write_new
+from .reporting import (
+    _is_ours,
+    _load_projection_bytes,
+    _read_dir_member_bounded,
+    _write_new,
+)
 from .reporting_model import (
     DEFAULT_LIMITS,
     AliasRegistry,
@@ -57,6 +63,7 @@ from .reporting_model import (
 )
 from .retrieval_treatments import RESULT_V5_SCHEMA
 
+_DEFAULT_WRITE_NEW = _write_new
 LANGUAGE_REPORT_SCHEMA = "contextra.language-report/1"
 LANGUAGE_SUITE_SCHEMA = "contextra.language-suite/1"
 _METHOD = "declared-route-strata-v1"
@@ -783,6 +790,22 @@ def _render(report: dict[str, Json]) -> str:
     return "\n".join(lines) + "\n"
 
 
+def _write_new_with_identity(directory: int, name: str, data: bytes) -> tuple[int, int] | None:
+    writer = _write_new
+    if writer is _DEFAULT_WRITE_NEW:
+        return writer(directory, name, data, return_identity=True)
+    if "return_identity" in inspect.signature(writer).parameters:
+        identity = writer(directory, name, data, return_identity=True)
+    else:
+        identity = writer(directory, name, data)
+    if identity is not None:
+        return identity
+    with suppress(OSError):
+        st = os.stat(name, dir_fd=directory, follow_symlinks=False)
+        return (st.st_dev, st.st_ino)
+    return None
+
+
 def _publish_companion(
     payload: dict[str, Json],
     markdown: str,
@@ -807,22 +830,50 @@ def _publish_companion(
     ):
         raise ReportingError(f"{stage}: invalid output path")
     markdown_name, json_name = f"{stem}.md", f"{stem}.json"
-    writer = _write_new if write_fn is None else write_fn
+    writer = _write_new_with_identity if write_fn is None else write_fn
     with _open_directory(dest.parent, stage, ReportingError) as parent:
         try:
             os.mkdir(dest.name, mode=0o700, dir_fd=parent)
             fd = os.open(dest.name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=parent)
         except OSError:
             raise ReportingError(f"{stage}: cannot reserve new output directory") from None
-        try:
-            writer(fd, markdown_name, text)
-            writer(fd, temp_name, raw)
-            os.link(temp_name, json_name, src_dir_fd=fd, dst_dir_fd=fd, follow_symlinks=False)
-            os.unlink(temp_name, dir_fd=fd)
-        except (OSError, KeyboardInterrupt) as error:
-            for name in (json_name, temp_name, markdown_name):
+        owned: dict[str, tuple[int, int]] = {}
+
+        def _remove_owned(name: str) -> None:
+            identity = owned.get(name)
+            if identity is not None and _is_ours(fd, name, identity):
                 with suppress(OSError):
                     os.unlink(name, dir_fd=fd)
+
+        promoted = False
+        try:
+            markdown_identity = writer(fd, markdown_name, text)
+            if markdown_identity is not None:
+                owned[markdown_name] = markdown_identity
+            temp_identity = writer(fd, temp_name, raw)
+            if temp_identity is not None:
+                owned[temp_name] = temp_identity
+                if not _is_ours(fd, temp_name, temp_identity):
+                    raise OSError("staging temporary file identity changed before promotion")
+            os.link(temp_name, json_name, src_dir_fd=fd, dst_dir_fd=fd, follow_symlinks=False)
+            promoted = True
+            if temp_identity is not None and _is_ours(fd, temp_name, temp_identity):
+                os.unlink(temp_name, dir_fd=fd)
+            os.fsync(fd)
+        except (OSError, KeyboardInterrupt) as error:
+            if promoted:
+                # The JSON companion is committed: never delete it or its Markdown sibling.
+                with suppress(OSError):
+                    _remove_owned(temp_name)
+                if isinstance(error, KeyboardInterrupt):
+                    raise
+                raise ReportingError(
+                    f"{stage}: published companion committed but cleanup or durability "
+                    "could not be confirmed"
+                ) from None
+            # Pre-promotion: remove only files this call provably created.
+            for name in (temp_name, markdown_name):
+                _remove_owned(name)
             with suppress(OSError):
                 os.rmdir(dest.name, dir_fd=parent)
             if isinstance(error, KeyboardInterrupt):
@@ -849,7 +900,6 @@ def _publish(
         stage="language report",
         temp_name=".language-report.tmp",
         max_bytes=max_bytes,
-        write_fn=_write_new,
     )
 
 

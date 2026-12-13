@@ -1,0 +1,759 @@
+{
+  "schema": "contextra.catalogue-layout/1",
+  "workload_kind": "table_manual_v1",
+  "primary_document_id": "doc_manual_01",
+  "sections": [
+    {
+      "document_id": "doc_manual_01",
+      "section_id": "sec-intro",
+      "title": "System Startup and Calibration Overview",
+      "char_start": 0,
+      "char_end": 649,
+      "sha256": "4b333afd25adc2df6c711bca9e50ab303178727685b44f80b35d7e7703a05cad"
+    },
+    {
+      "document_id": "doc_manual_01",
+      "section_id": "sec-valves",
+      "title": "Primary Valve Specifications",
+      "char_start": 651,
+      "char_end": 2766,
+      "sha256": "eeee0e68ed9baf0b026b99d2c9deb938114036c5bb14551728b175498505b5c4"
+    },
+    {
+      "document_id": "doc_manual_01",
+      "section_id": "sec-calibration",
+      "title": "Transducer Calibration and Drift Limits",
+      "char_start": 2768,
+      "char_end": 4842,
+      "sha256": "6b15d9ea3a1c92226effe35342241309795d084607fee3f38ad07142b1849daa"
+    },
+    {
+      "document_id": "doc_manual_01",
+      "section_id": "sec-safety",
+      "title": "Overpressure Interlocks and Containment Rules",
+      "char_start": 4844,
+      "char_end": 6761,
+      "sha256": "0ce6b8ae7bf7dc6773fc07450ea09d2432ab386ae376ec0fee22371625f8e65a"
+    },
+    {
+      "document_id": "doc_manual_01",
+      "section_id": "sec-maintenance",
+      "title": "Periodic Overhaul and Seal Inspection",
+      "char_start": 6763,
+      "char_end": 8419,
+      "sha256": "857bd68d431ba2ffc3c157920667dab75c1dbcf41693be67a8cf9652d95b721b"
+    },
+    {
+      "document_id": "doc_manual_01",
+      "section_id": "sec-diagnostics",
+      "title": "Hydraulic Fault Isolation and Vibration Notes",
+      "char_start": 8421,
+      "char_end": 10093,
+      "sha256": "f97009c45b8e4ae26d05a1c2002ecd3c5079ec828e230a81b4e6a9d9d8351b45"
+    },
+    {
+      "document_id": "doc_manual_01",
+      "section_id": "sec-piping",
+      "title": "Manifold Routing and Support Spacing",
+      "char_start": 10095,
+      "char_end": 11661,
+      "sha256": "d177cc07e6b0e7b148321518982b30e72c1e4dca760836fa9972ff92d5bf736c"
+    },
+    {
+      "document_id": "doc_manual_01",
+      "section_id": "sec-electrical",
+      "title": "Solenoid Coil and Harness Verification",
+      "char_start": 11663,
+      "char_end": 13152,
+      "sha256": "1f89a7d167276fc0e406c8689dc3f7104dc935b7d17af9ac8468d6046faa9e19"
+    },
+    {
+      "document_id": "doc_manual_01",
+      "section_id": "sec-quality",
+      "title": "Receiving Inspection and Lot Traceability",
+      "char_start": 13154,
+      "char_end": 14481,
+      "sha256": "43f71010d6eaf8b0614b85a11f471244fc0724a290aab6d46390df38f06f1965"
+    },
+    {
+      "document_id": "doc_manual_01",
+      "section_id": "sec-telemetry",
+      "title": "Bench Data Logging and Environmental Controls",
+      "char_start": 14483,
+      "char_end": 15644,
+      "sha256": "f9d987d26350a4761a3138338f4d6bbd994467d7f49ca9db0319da04b0207aa4"
+    },
+    {
+      "document_id": "doc_manual_01",
+      "section_id": "sec-regulators-primary",
+      "title": "Primary Regulator Schedule",
+      "char_start": 15646,
+      "char_end": 16229,
+      "sha256": "00166c03c4e6678b789f961bbf8d11369ecda0d587ffc37bdd18830afc23b971"
+    },
+    {
+      "document_id": "doc_manual_01",
+      "section_id": "sec-regulators-aux",
+      "title": "Auxiliary Regulator Schedule",
+      "char_start": 16231,
+      "char_end": 16788,
+      "sha256": "f7a5cbc6223d02d0a2b2b80545e2f0fef67182c8744778164a988890a7201618"
+    },
+    {
+      "document_id": "doc_manual_01",
+      "section_id": "sec-closing",
+      "title": "Post-Overhaul Final Acceptance",
+      "char_start": 16790,
+      "char_end": 17006,
+      "sha256": "9f25a47e370830fe8645251d8711aebdc45cb14088c19cd48fad8cea02f9bbaa"
+    }
+  ],
+  "tables": [
+    {
+      "document_id": "doc_manual_01",
+      "section_id": "sec-valves",
+      "table_id": "tbl-valves",
+      "columns": [
+        {
+          "column_id": "component_code",
+          "header": "component_code",
+          "unit": "id"
+        },
+        {
+          "column_id": "rated_pressure",
+          "header": "rated_pressure",
+          "unit": "kPa"
+        },
+        {
+          "column_id": "burst_pressure",
+          "header": "burst_pressure",
+          "unit": "psi"
+        },
+        {
+          "column_id": "seal_material",
+          "header": "seal_material",
+          "unit": "code"
+        },
+        {
+          "column_id": "backup_rating",
+          "header": "backup_rating",
+          "unit": "kPa"
+        }
+      ],
+      "rows": [
+        {
+          "row_id": "row-v101",
+          "char_start": 900,
+          "char_end": 1130,
+          "sha256": "98aa15c9cf02387c8a3ed31e935ed922855368372504fa32659b691cc916d612",
+          "cells": [
+            {
+              "column_id": "component_code",
+              "value": "VALVE-A10",
+              "unit": "id",
+              "missing": false,
+              "char_start": 955,
+              "char_end": 979,
+              "sha256": "4ad8023d98615b0fc4d936990c3604999952818a8fe298a6d685a251623f24c7"
+            },
+            {
+              "column_id": "rated_pressure",
+              "value": "420 kPa",
+              "unit": "kPa",
+              "missing": false,
+              "char_start": 991,
+              "char_end": 1013,
+              "sha256": "a92d9bea78ae13de38137fa8058520621fc9b163a90d6f1070ba5ecb9f15268a"
+            },
+            {
+              "column_id": "burst_pressure",
+              "value": "1850 psi",
+              "unit": "psi",
+              "missing": false,
+              "char_start": 1026,
+              "char_end": 1049,
+              "sha256": "3ee38d93823c5a9e84d41cefa0c5c361fbff55f1ac0c791299846504552fb33f"
+            },
+            {
+              "column_id": "seal_material",
+              "value": "EPDM-70",
+              "unit": "code",
+              "missing": false,
+              "char_start": 1062,
+              "char_end": 1083,
+              "sha256": "3f21eab6c40943316758abfede1182f361804bea6c3f922d48b088fc3e501188"
+            },
+            {
+              "column_id": "backup_rating",
+              "value": "420 kPa",
+              "unit": "kPa",
+              "missing": false,
+              "char_start": 1097,
+              "char_end": 1118,
+              "sha256": "3bc887376072b916393cde56d67154d8e8c21ad27ac830a7673ec3c0ffb91a11"
+            }
+          ]
+        },
+        {
+          "row_id": "row-v102",
+          "char_start": 1132,
+          "char_end": 1365,
+          "sha256": "c9fefa171f76e65cd34f4aef74167c2273d8a501b4502b2f1b924f7fc2a2c153",
+          "cells": [
+            {
+              "column_id": "component_code",
+              "value": "VALVE-A10-HD",
+              "unit": "id",
+              "missing": false,
+              "char_start": 1187,
+              "char_end": 1214,
+              "sha256": "3638436986189600a8d05efda14683545883c9a787289a37e25a23b4f3af9150"
+            },
+            {
+              "column_id": "rated_pressure",
+              "value": "680 kPa",
+              "unit": "kPa",
+              "missing": false,
+              "char_start": 1226,
+              "char_end": 1248,
+              "sha256": "0cf7208bae44bbffd7e00d47aeb18ae8160a644e86ec3135070e57206557f308"
+            },
+            {
+              "column_id": "burst_pressure",
+              "value": "2400 psi",
+              "unit": "psi",
+              "missing": false,
+              "char_start": 1261,
+              "char_end": 1284,
+              "sha256": "90f3045130eafa72d9fdec1d59bce487630a4ae14f35b74bd742f0c9c779755f"
+            },
+            {
+              "column_id": "seal_material",
+              "value": "PTFE-90",
+              "unit": "code",
+              "missing": false,
+              "char_start": 1297,
+              "char_end": 1318,
+              "sha256": "6f5fafd80b37f7d2064fb33406c6c874b6617b07ed9e773e5c7ebcada940dced"
+            },
+            {
+              "column_id": "backup_rating",
+              "value": "610 kPa",
+              "unit": "kPa",
+              "missing": false,
+              "char_start": 1332,
+              "char_end": 1353,
+              "sha256": "1e92483949ba9e1c976d0661a4507e5d579600e4f8293b84ed30976f9d36c038"
+            }
+          ]
+        },
+        {
+          "row_id": "row-v103",
+          "char_start": 1367,
+          "char_end": 1596,
+          "sha256": "4931fa10fae279917aeee7f130823b2be0c9a20abd475712fca24aebfc505ee6",
+          "cells": [
+            {
+              "column_id": "component_code",
+              "value": "VALVE-A11",
+              "unit": "id",
+              "missing": false,
+              "char_start": 1422,
+              "char_end": 1446,
+              "sha256": "45057258c1da5a64c18e0b284cce0d2172977bca25b63978053d38b598d0858f"
+            },
+            {
+              "column_id": "rated_pressure",
+              "value": "510 kPa",
+              "unit": "kPa",
+              "missing": false,
+              "char_start": 1458,
+              "char_end": 1480,
+              "sha256": "34bf9dbda0515ed0bd0b005434399d3eefc32ab940bd76be749f957206e671fc"
+            },
+            {
+              "column_id": "burst_pressure",
+              "value": "1950 psi",
+              "unit": "psi",
+              "missing": false,
+              "char_start": 1493,
+              "char_end": 1516,
+              "sha256": "1d83491f8dfa5ff1f7dd8a3f9e540cb22fa90c4a04323db644bb435db9509bf5"
+            },
+            {
+              "column_id": "seal_material",
+              "value": "NBR-65",
+              "unit": "code",
+              "missing": false,
+              "char_start": 1529,
+              "char_end": 1549,
+              "sha256": "bc0089556cb4c08eaea268d8fa8aacf24e04767b2c9742c8969f95aa6d69298c"
+            },
+            {
+              "column_id": "backup_rating",
+              "value": "480 kPa",
+              "unit": "kPa",
+              "missing": false,
+              "char_start": 1563,
+              "char_end": 1584,
+              "sha256": "39055791d7df661287d93d331fb65e25b4f4e40bfb4957ea484e2f1f61357fe0"
+            }
+          ]
+        },
+        {
+          "row_id": "row-v104",
+          "char_start": 1598,
+          "char_end": 1827,
+          "sha256": "bfc3b7235908b1157b364d177a72fdc400be1a64fee9ec18f81e0d599a723c65",
+          "cells": [
+            {
+              "column_id": "component_code",
+              "value": "VALVE-B20",
+              "unit": "id",
+              "missing": false,
+              "char_start": 1653,
+              "char_end": 1677,
+              "sha256": "a47cdfb04df7b678f1b9f20e92c73633da76ddb9fdfd70b8a2cc8ea4ccc9f029"
+            },
+            {
+              "column_id": "rated_pressure",
+              "value": "310 kPa",
+              "unit": "kPa",
+              "missing": false,
+              "char_start": 1689,
+              "char_end": 1711,
+              "sha256": "72f2c03481e45d23198bca2bdc9527c4e88250d12146e85c9e397cc8620b4165"
+            },
+            {
+              "column_id": "burst_pressure",
+              "value": "1200 psi",
+              "unit": "psi",
+              "missing": false,
+              "char_start": 1724,
+              "char_end": 1747,
+              "sha256": "355cb4e73863115d1112f3685988a8f88e732a832a282197958539a6ef3948b7"
+            },
+            {
+              "column_id": "seal_material",
+              "value": "FKM-85",
+              "unit": "code",
+              "missing": false,
+              "char_start": 1760,
+              "char_end": 1780,
+              "sha256": "0a92da3744b0fd654ebed2e74f8fbea334488c4875bc993d7b55f25eb8cd5cff"
+            },
+            {
+              "column_id": "backup_rating",
+              "value": "420 kPa",
+              "unit": "kPa",
+              "missing": false,
+              "char_start": 1794,
+              "char_end": 1815,
+              "sha256": "3bc887376072b916393cde56d67154d8e8c21ad27ac830a7673ec3c0ffb91a11"
+            }
+          ]
+        },
+        {
+          "row_id": "row-v105",
+          "char_start": 1829,
+          "char_end": 2071,
+          "sha256": "3e3211b2d426402d7cb4ebc1e3316e2c55d9d0f7649c2b579411f487ee715f54",
+          "cells": [
+            {
+              "column_id": "component_code",
+              "value": "VALVE-C30",
+              "unit": "id",
+              "missing": false,
+              "char_start": 1884,
+              "char_end": 1908,
+              "sha256": "04d40ef88cc7735189244ac33d7fa986b2ba2a9f2937775801e08e43efd5a924"
+            },
+            {
+              "column_id": "rated_pressure",
+              "value": "275 kPa",
+              "unit": "kPa",
+              "missing": false,
+              "char_start": 1920,
+              "char_end": 1942,
+              "sha256": "38a75315ced7506c47fb613bb711563456de1ae10ccf314ad975ee014df8f516"
+            },
+            {
+              "column_id": "burst_pressure",
+              "value": "1050 psi",
+              "unit": "psi",
+              "missing": false,
+              "char_start": 1955,
+              "char_end": 1978,
+              "sha256": "523bdffaab3f1ae9553684bc42d5a46f336f274d66d6ddc68491f793cca88b65"
+            },
+            {
+              "column_id": "seal_material",
+              "value": "CR-60",
+              "unit": "code",
+              "missing": false,
+              "char_start": 1991,
+              "char_end": 2010,
+              "sha256": "ebbafaefd2959b42ecbb302df2fa590158aa9b3d30b4d7d335821f5d9193eb15"
+            },
+            {
+              "column_id": "backup_rating",
+              "value": "UNSPECIFIED",
+              "unit": "kPa",
+              "missing": true,
+              "char_start": 2024,
+              "char_end": 2049,
+              "sha256": "5b75c80ce5c258c4bcd7dd849e8f46ac988ba5c1acfda412d5947f32dbdd66b6"
+            }
+          ]
+        },
+        {
+          "row_id": "row-v106",
+          "char_start": 2073,
+          "char_end": 2303,
+          "sha256": "0b392e70ba37b343d96df1b8616f06fabc8768e3fe41f9377a95a413d218f4a5",
+          "cells": [
+            {
+              "column_id": "component_code",
+              "value": "VALVE-D40",
+              "unit": "id",
+              "missing": false,
+              "char_start": 2128,
+              "char_end": 2152,
+              "sha256": "950034d5d0dacfa5e4efde26e2a4104de44277e4e7063ba5e94d1b897b10e68c"
+            },
+            {
+              "column_id": "rated_pressure",
+              "value": "540 kPa",
+              "unit": "kPa",
+              "missing": false,
+              "char_start": 2164,
+              "char_end": 2186,
+              "sha256": "0bfd00e5c6200e4d421a9ddefa6e02e26dd96b1c3a9c0c5d2b20b6d1d7d29b76"
+            },
+            {
+              "column_id": "burst_pressure",
+              "value": "2100 psi",
+              "unit": "psi",
+              "missing": false,
+              "char_start": 2199,
+              "char_end": 2222,
+              "sha256": "a814ae5045c335195fc4c43081026614e830e5e48b916702c16264b1360324fd"
+            },
+            {
+              "column_id": "seal_material",
+              "value": "HNBR-75",
+              "unit": "code",
+              "missing": false,
+              "char_start": 2235,
+              "char_end": 2256,
+              "sha256": "570faf63ac6c165c8da9bd809ef86fcbde0eda6cae4c007738d1a6596dcedf4f"
+            },
+            {
+              "column_id": "backup_rating",
+              "value": "500 kPa",
+              "unit": "kPa",
+              "missing": false,
+              "char_start": 2270,
+              "char_end": 2291,
+              "sha256": "50c655c82dbf21ec09d532fca88c32a9d30e1e661d3475014252c650be2ea87f"
+            }
+          ]
+        },
+        {
+          "row_id": "row-v107",
+          "char_start": 2305,
+          "char_end": 2535,
+          "sha256": "bf6413d7c8cf1476e23e439ba8a6f074d4530adbb91f2eb4455a0b0edab88293",
+          "cells": [
+            {
+              "column_id": "component_code",
+              "value": "VALVE-E50",
+              "unit": "id",
+              "missing": false,
+              "char_start": 2360,
+              "char_end": 2384,
+              "sha256": "1388ad049e9da0f7c4d450f4af707168c3062649b6a4487b25c8da818d1e5cc6"
+            },
+            {
+              "column_id": "rated_pressure",
+              "value": "760 kPa",
+              "unit": "kPa",
+              "missing": false,
+              "char_start": 2396,
+              "char_end": 2418,
+              "sha256": "43379e45565c35ad62490df889ca1f38fb4cd6feb798b5508110d5f7be8e6f3a"
+            },
+            {
+              "column_id": "burst_pressure",
+              "value": "2900 psi",
+              "unit": "psi",
+              "missing": false,
+              "char_start": 2431,
+              "char_end": 2454,
+              "sha256": "71968b45e6235690cc8e2cfb124e502cc3ddbed7e6ebff3dfdab405aef5d45a8"
+            },
+            {
+              "column_id": "seal_material",
+              "value": "FFKM-95",
+              "unit": "code",
+              "missing": false,
+              "char_start": 2467,
+              "char_end": 2488,
+              "sha256": "0ad73d0f42fc610661732c92ae6b3d39806feb8ab78baf58ac72b89dddecb71e"
+            },
+            {
+              "column_id": "backup_rating",
+              "value": "700 kPa",
+              "unit": "kPa",
+              "missing": false,
+              "char_start": 2502,
+              "char_end": 2523,
+              "sha256": "e2562ca8848325d33e29f469c3f6b5f45b9a114fd94cbc7e339df364aa6435de"
+            }
+          ]
+        },
+        {
+          "row_id": "row-v108",
+          "char_start": 2537,
+          "char_end": 2766,
+          "sha256": "ee938d2e011f43f32094e3fe568b960e02df8859e9ab4c2be502a9d95f441a27",
+          "cells": [
+            {
+              "column_id": "component_code",
+              "value": "VALVE-F60",
+              "unit": "id",
+              "missing": false,
+              "char_start": 2592,
+              "char_end": 2616,
+              "sha256": "a6d29fe114c5f8dafd79ac1dbbc163d8a8ec9a524abde9f59ac147c71d47248f"
+            },
+            {
+              "column_id": "rated_pressure",
+              "value": "390 kPa",
+              "unit": "kPa",
+              "missing": false,
+              "char_start": 2628,
+              "char_end": 2650,
+              "sha256": "77748be15f4a5a2be42df18c5c96e33bb813c71988f5f08fce4f71d46f6e3811"
+            },
+            {
+              "column_id": "burst_pressure",
+              "value": "1500 psi",
+              "unit": "psi",
+              "missing": false,
+              "char_start": 2663,
+              "char_end": 2686,
+              "sha256": "a04ecc351988e13d55f3f1e43838465a4ff212c0ffe4d03a07129af1bd97f996"
+            },
+            {
+              "column_id": "seal_material",
+              "value": "VMQ-55",
+              "unit": "code",
+              "missing": false,
+              "char_start": 2699,
+              "char_end": 2719,
+              "sha256": "33c9f6b380337c417c24039eb4f391866980cd0feb3fff9d4f48f01ce45944ce"
+            },
+            {
+              "column_id": "backup_rating",
+              "value": "350 kPa",
+              "unit": "kPa",
+              "missing": false,
+              "char_start": 2733,
+              "char_end": 2754,
+              "sha256": "5809dcc96b4d3e9e5ebf982b119ec840571f28f9896c120db0463a5556c9ab3b"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "document_id": "doc_manual_01",
+      "section_id": "sec-regulators-primary",
+      "table_id": "tbl-reg-primary",
+      "columns": [
+        {
+          "column_id": "display_label",
+          "header": "display_label",
+          "unit": "label"
+        },
+        {
+          "column_id": "outlet_setpoint",
+          "header": "outlet_setpoint",
+          "unit": "kPa"
+        },
+        {
+          "column_id": "flow_band",
+          "header": "flow_band",
+          "unit": "L/min"
+        }
+      ],
+      "rows": [
+        {
+          "row_id": "row-r201",
+          "char_start": 15867,
+          "char_end": 16047,
+          "sha256": "eff0b81c126f39d178945b6fe8e9aa22b10c9f7d86309fd70ca46c50e875d927",
+          "cells": [
+            {
+              "column_id": "display_label",
+              "value": "Regulator-X",
+              "unit": "label",
+              "missing": false,
+              "char_start": 15939,
+              "char_end": 15964,
+              "sha256": "222af47a8ec36316bd178cf73c39db772a70edf06ca08543a6e563f9187733ea"
+            },
+            {
+              "column_id": "outlet_setpoint",
+              "value": "145 kPa",
+              "unit": "kPa",
+              "missing": false,
+              "char_start": 15979,
+              "char_end": 16002,
+              "sha256": "1bfd9a94a0822471e5633ebe5e1043dd7158c02931bd91e1c275e3fc608005e7"
+            },
+            {
+              "column_id": "flow_band",
+              "value": "40 L/min",
+              "unit": "L/min",
+              "missing": false,
+              "char_start": 16015,
+              "char_end": 16033,
+              "sha256": "ee5c606210e1a99a8bee1e46bc038cd5f4fdd21b399bc7752b8a4f1597700c30"
+            }
+          ]
+        },
+        {
+          "row_id": "row-r202",
+          "char_start": 16049,
+          "char_end": 16229,
+          "sha256": "b456b4172bc62c5f169f1a8c5e23cb96c11fd3a830a11d4cef3ca3506198ff2c",
+          "cells": [
+            {
+              "column_id": "display_label",
+              "value": "Regulator-Y",
+              "unit": "label",
+              "missing": false,
+              "char_start": 16121,
+              "char_end": 16146,
+              "sha256": "869bc35dc40a1151f0e143fbbf3ace9bd95e0a4d7dcc3a5ec18ba8f3ec90f91e"
+            },
+            {
+              "column_id": "outlet_setpoint",
+              "value": "210 kPa",
+              "unit": "kPa",
+              "missing": false,
+              "char_start": 16161,
+              "char_end": 16184,
+              "sha256": "b277df90251b9cbcd9f1bec84a3e56680d92d65f9b74f41e31e157ab62b764c9"
+            },
+            {
+              "column_id": "flow_band",
+              "value": "65 L/min",
+              "unit": "L/min",
+              "missing": false,
+              "char_start": 16197,
+              "char_end": 16215,
+              "sha256": "370dc02a92c3bc48e3636327b07341e562bd0949e2933c63d5a5d588c4fe3230"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "document_id": "doc_manual_01",
+      "section_id": "sec-regulators-aux",
+      "table_id": "tbl-reg-aux",
+      "columns": [
+        {
+          "column_id": "display_label",
+          "header": "display_label",
+          "unit": "label"
+        },
+        {
+          "column_id": "outlet_setpoint",
+          "header": "outlet_setpoint",
+          "unit": "kPa"
+        },
+        {
+          "column_id": "flow_band",
+          "header": "flow_band",
+          "unit": "L/min"
+        }
+      ],
+      "rows": [
+        {
+          "row_id": "row-r301",
+          "char_start": 16442,
+          "char_end": 16614,
+          "sha256": "7d09a79c6c1d3beb32a3252d87ad3b17e305211615348434498c5d00dd757050",
+          "cells": [
+            {
+              "column_id": "display_label",
+              "value": "Regulator-X",
+              "unit": "label",
+              "missing": false,
+              "char_start": 16506,
+              "char_end": 16531,
+              "sha256": "222af47a8ec36316bd178cf73c39db772a70edf06ca08543a6e563f9187733ea"
+            },
+            {
+              "column_id": "outlet_setpoint",
+              "value": "330 kPa",
+              "unit": "kPa",
+              "missing": false,
+              "char_start": 16546,
+              "char_end": 16569,
+              "sha256": "eb4efcfa2e6da8ff49aac60be9fae28de42e3e8993f017298c361e7f751b1a6d"
+            },
+            {
+              "column_id": "flow_band",
+              "value": "85 L/min",
+              "unit": "L/min",
+              "missing": false,
+              "char_start": 16582,
+              "char_end": 16600,
+              "sha256": "7fc8827ff09112cbc9b3f7cd92019d90708472b3c2f33467d7862eacf9a2dc86"
+            }
+          ]
+        },
+        {
+          "row_id": "row-r302",
+          "char_start": 16616,
+          "char_end": 16788,
+          "sha256": "09c2f7f32f8c3abd5c195ad8d6d5f70d3eb76feca662e6bda7ff8de9b74d3a2a",
+          "cells": [
+            {
+              "column_id": "display_label",
+              "value": "Regulator-Z",
+              "unit": "label",
+              "missing": false,
+              "char_start": 16680,
+              "char_end": 16705,
+              "sha256": "0380b7c8b64046990a7973bbf4f50a4ab532614594b89dae2ce28111e556583f"
+            },
+            {
+              "column_id": "outlet_setpoint",
+              "value": "260 kPa",
+              "unit": "kPa",
+              "missing": false,
+              "char_start": 16720,
+              "char_end": 16743,
+              "sha256": "390813f1e225d46fefe2e72471c34da292a57912017c00d787b83c237f8e6528"
+            },
+            {
+              "column_id": "flow_band",
+              "value": "55 L/min",
+              "unit": "L/min",
+              "missing": false,
+              "char_start": 16756,
+              "char_end": 16774,
+              "sha256": "24d7deb8ce3cc4c753442d1d429443cbca313ee106f9232bacaddf6a00d3890b"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -365,6 +365,7 @@ class DenseRAG:
         self.resolved_identity: ResolvedIdentity | None = None
         self.dimension: int | None = None
         self._trust_embed_guard: Callable[[tuple[str, ...], str], None] | None = None
+        self._catalogue_embed_guard: Callable[[tuple[str, ...]], None] | None = None
 
     @property
     def identity(self) -> EmbeddingIdentity:
@@ -411,6 +412,7 @@ class DenseRAG:
         self._run_canaries = ()
         self._identity = None
         self._trust_embed_guard = None
+        self._catalogue_embed_guard = None
 
     @property
     def is_remote(self) -> bool:
@@ -508,6 +510,8 @@ class DenseRAG:
                 raise EmbeddingError("provider_error", attempted=False)
             origin = "preparation" if work is self.preparation else "query"
             self._trust_embed_guard(inputs, origin)
+        if self._catalogue_embed_guard is not None:
+            self._catalogue_embed_guard(inputs)
         self._add_canaries(inputs)
         request = EmbeddingRequest(
             identity.model, inputs, as_number(settings.get("timeout_seconds", 60.0))

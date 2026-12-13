@@ -445,3 +445,18 @@ contextra trust examples/trust/sample_plan.json --source-root examples/trust --v
 ```
 
 All runs are strictly offline synthetic evaluations with default-deny `grants_by_variant`, evaluator-only truth isolation, pre-dispatch request/embedding guards, normalized `trust-exact-v1` scoring, and exclusive 3-file portable bundles (`study.json`, `study.md`, `publication_marker.json`). Because public offline runs use `extractive-v1` (which ignores JSON grammar instructions and emits extracted plain text or `INSUFFICIENT_INFORMATION`), answerability/abstention and literal marker hits are measured directly while structured citations remain honestly reported as missing; live-model evaluation, remote providers, `cag`, `result/5`, and general security certification remain out of scope.
+
+## Expanded Catalogue & Release Readiness (`contextra catalogue`, M13)
+
+Feature 016 packages bounded offline coverage for `REF-010` (`ref010-temporal-v1`), `REF-012` (`ref012-long-table-v1`), and `REF-006` (`ref006-two-hop-v1`), adds the 4-entry / 120-slot offline `catalogue` suite, and provides deterministic companion reporting via `contextra catalogue` and [examples/catalogue_offline_demo.py](../examples/catalogue_offline_demo.py):
+
+```bash
+python examples/catalogue_offline_demo.py
+contextra suite show catalogue --format summary
+contextra suite run catalogue --output-dir catalogue-suite --evaluate --format summary
+cat_res=$(find catalogue-suite -path "*ref010*" -name result.json -print | head -n1)
+contextra catalogue "$cat_res" --builtin ref010-temporal-v1 --output-dir cat-rep
+contextra catalogue "$cat_res" --builtin ref010-temporal-v1 --verify cat-rep/catalogue-report.json
+```
+
+Notice that under the `catalogue` suite (`context_window_tokens = 2,048`), `ref012-long-table-v1` produces `8/8` expected `incompatible` slots on `full_context` (`112` completed, `8` incompatible total out of `120` scheduled slots) while `lexical_rag`, `dense_rag`, and `hybrid` complete cleanly. See [Release Readiness & Verification Evidence](release-readiness.md) for full §19 gate status and pending human scientific certifications.

@@ -1,0 +1,132 @@
+{
+  "schema": "contextra.catalogue-profile/1",
+  "profile_id": "ref012-long-table-v1",
+  "revision": 1,
+  "scenario_id": "ref-012-long-doc-table",
+  "scenario_revision": "0.2.0",
+  "method": "catalogue-exact-v1",
+  "dataset": {
+    "dataset_id": "ref012-long-table-v1",
+    "version": "1.0.0",
+    "fingerprint": "4bc8d332b7aed0392001f73d2cafa0809515cbb78b6f61d39cd24e2d2d6f1d75"
+  },
+  "reference_profile": {
+    "schema": "contextra.reference-profile/2",
+    "profile_id": "ref012-long-table-v1",
+    "revision": 1,
+    "fingerprint": "874c4f6f88231c45149db5094b804dbe15306fc9892ce62e33ffaf688c9a624a"
+  },
+  "layout_sha256": "544b10b35c66ccf6c5448c619ff7d6042659a41f1db59a6847f7be090dc90ae1",
+  "provenance": {
+    "author": "Contextra (AI-authored synthetic benchmark fixture)",
+    "authored_on": "2026-12-10",
+    "basis": "Original Apache-2.0 normalized long-manual and table fixture; independent human scientific review pending.",
+    "review_status": "provisional"
+  },
+  "questions": [
+    {
+      "question_id": "L01",
+      "category": "early_prose",
+      "answerable": true,
+      "answer_format": "scalar_or_statement_v1",
+      "alternatives": [
+        "14.5 L/min"
+      ],
+      "rationale": "REF-012 early_prose test case (L01)."
+    },
+    {
+      "question_id": "L02",
+      "category": "late_prose",
+      "answerable": true,
+      "answer_format": "scalar_or_statement_v1",
+      "alternatives": [
+        "0.08 mbar/min"
+      ],
+      "rationale": "REF-012 late_prose test case (L02)."
+    },
+    {
+      "question_id": "L03",
+      "category": "exact_cell",
+      "answerable": true,
+      "answer_format": "scalar_or_statement_v1",
+      "alternatives": [
+        "EPDM-70"
+      ],
+      "rationale": "REF-012 exact_cell test case (L03).",
+      "cell_target": {
+        "document_id": "doc_manual_01",
+        "section_id": "sec-valves",
+        "table_id": "tbl-valves",
+        "row_id": "row-v101",
+        "column_id": "seal_material"
+      }
+    },
+    {
+      "question_id": "L04",
+      "category": "unit_header_disambiguation",
+      "answerable": true,
+      "answer_format": "scalar_or_statement_v1",
+      "alternatives": [
+        "1850 psi"
+      ],
+      "rationale": "REF-012 unit_header_disambiguation test case (L04).",
+      "cell_target": {
+        "document_id": "doc_manual_01",
+        "section_id": "sec-valves",
+        "table_id": "tbl-valves",
+        "row_id": "row-v101",
+        "column_id": "burst_pressure"
+      }
+    },
+    {
+      "question_id": "L05",
+      "category": "repeated_value_disambiguation",
+      "answerable": true,
+      "answer_format": "scalar_or_statement_v1",
+      "alternatives": [
+        "310 kPa"
+      ],
+      "rationale": "REF-012 repeated_value_disambiguation test case (L05).",
+      "cell_target": {
+        "document_id": "doc_manual_01",
+        "section_id": "sec-valves",
+        "table_id": "tbl-valves",
+        "row_id": "row-v104",
+        "column_id": "rated_pressure"
+      }
+    },
+    {
+      "question_id": "L06",
+      "category": "near_match_row",
+      "answerable": true,
+      "answer_format": "scalar_or_statement_v1",
+      "alternatives": [
+        "680 kPa"
+      ],
+      "rationale": "REF-012 near_match_row test case (L06).",
+      "cell_target": {
+        "document_id": "doc_manual_01",
+        "section_id": "sec-valves",
+        "table_id": "tbl-valves",
+        "row_id": "row-v102",
+        "column_id": "rated_pressure"
+      }
+    },
+    {
+      "question_id": "L07",
+      "category": "absent_cell",
+      "answerable": false,
+      "answer_format": "scalar_or_statement_v1",
+      "alternatives": [],
+      "rationale": "REF-012 absent_cell test case (L07)."
+    },
+    {
+      "question_id": "L08",
+      "category": "ambiguous_duplicate_label",
+      "answerable": false,
+      "answer_format": "scalar_or_statement_v1",
+      "alternatives": [],
+      "rationale": "REF-012 ambiguous_duplicate_label test case (L08)."
+    }
+  ]
+}

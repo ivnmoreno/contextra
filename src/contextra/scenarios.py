@@ -8,6 +8,14 @@ from pathlib import Path
 from types import MappingProxyType
 
 from .accounting import ESTIMATOR
+from .catalogue_workload import (
+    CATALOGUE_SNAPSHOT_CUTOFF,
+    REF006_SCENARIO,
+    REF010_SCENARIO,
+    REF012_SCENARIO,
+    parse_temporal_question_params,
+    validate_catalogue_dataset_bounds,
+)
 from .code_workload import CODE_DATASETS, REF007_SCENARIO, validate_code_dataset
 from .dataset import Dataset, DatasetError, load_builtin_dataset
 from .jsonio import (
@@ -734,9 +742,68 @@ def check_dataset_suitability(
     elif definition.scenario_id == REF007_SCENARIO:
         derived = _ref007_dimensions(dataset, dimensions, measured=measured)
         definition.resolve_dimensions(derived)
+    elif definition.scenario_id == REF010_SCENARIO:
+        _check_ref010_suitability(dataset)
+        if dimensions is not None:
+            definition.resolve_dimensions(dimensions)
+    elif definition.scenario_id == REF012_SCENARIO:
+        _check_ref012_suitability(dataset)
+        if dimensions is not None:
+            definition.resolve_dimensions(dimensions)
+    elif definition.scenario_id == REF006_SCENARIO:
+        _check_ref006_suitability(dataset)
+        if dimensions is not None:
+            definition.resolve_dimensions(dimensions)
     elif dimensions is not None:
         definition.resolve_dimensions(dimensions)
     return measured
+
+
+def _check_ref010_suitability(dataset: Dataset) -> None:
+    try:
+        validate_catalogue_dataset_bounds(dataset)
+        if not any(
+            "[POLICY RECORD " in d.text
+            and "record_key=" in d.text
+            and "published_on=" in d.text
+            and "valid_from=" in d.text
+            and "authority=" in d.text
+            for d in dataset.corpus
+        ):
+            raise ValueError("dataset lacks declared temporal policy records")
+        for q in dataset.questions:
+            parse_temporal_question_params(q.text)
+    except ValueError as error:
+        raise ScenarioError(f"suitability: REF-010 {error}") from None
+
+
+def _check_ref012_suitability(dataset: Dataset) -> None:
+    try:
+        validate_catalogue_dataset_bounds(dataset)
+        long_docs = [d for d in dataset.corpus if 16_384 <= len(d.text.encode("utf-8")) <= 20_480]
+        if not long_docs:
+            raise ValueError("dataset requires a 16-20 KiB primary normalized document")
+        if not any(
+            "[SECTION id=" in d.text and "[TABLE id=" in d.text and "[ROW " in d.text
+            for d in long_docs
+        ):
+            raise ValueError("primary document lacks normalized section/table/row structure")
+    except ValueError as error:
+        raise ScenarioError(f"suitability: REF-012 {error}") from None
+
+
+def _check_ref006_suitability(dataset: Dataset) -> None:
+    try:
+        validate_catalogue_dataset_bounds(dataset)
+        if not any("bridge=<entity>; final=<value>" in q.text for q in dataset.questions):
+            raise ValueError("questions must declare 'bridge=<entity>; final=<value>' contract")
+        for ann in dataset.annotations:
+            if ann.answerable and len({ev.document_id for ev in ann.evidence}) < 2:
+                raise ValueError(
+                    f"answerable question {ann.question_id!r} requires >= 2 distinct evidence docs"
+                )
+    except ValueError as error:
+        raise ScenarioError(f"suitability: REF-006 {error}") from None
 
 
 def instantiate_scenario(
@@ -1444,53 +1511,197 @@ def _build_builtin_scenarios() -> tuple[ScenarioDefinition, ...]:
                 ),
             ),
         ),
-        # Explicitly disclosed planned/unsupported catalogue entries (M7-M13)
-        *(
-            ScenarioDefinition(
-                schema=SCENARIO_DEFINITION_SCHEMA,
-                scenario_id=sid,
-                version="0.1.0",
-                name=sname,
-                description=(
-                    f"Catalogue entry {ref_id} ({milestone}) — declared for discovery clarity "
-                    "only; execution is not implemented in M6."
+        # Bounded partial M13 catalogue scenarios (REF-006, REF-010, REF-012)
+        ScenarioDefinition(
+            schema=SCENARIO_DEFINITION_SCHEMA,
+            scenario_id=REF006_SCENARIO,
+            version="0.2.0",
+            name="Multi-Hop Reasoning (Bounded Two-Hop)",
+            description=(
+                "Bounded dependent two-hop cross-document reasoning (B03 partial) requiring "
+                "two distinct documents per positive chain with matched missing and ambiguous "
+                "bridge negatives."
+            ),
+            primary_family="B",
+            secondary_families=("G", "H"),
+            catalogue_refs=("REF-006", "B03", "G08", "H06"),
+            support_status="partial",
+            dimensions=(
+                DimensionConstraint("hop_depth", "int", False, 2, min_value=2, max_value=2),
+                DimensionConstraint(
+                    "response_form",
+                    "enum",
+                    False,
+                    "bridge_final_v1",
+                    ("bridge_final_v1",),
                 ),
-                primary_family=fam,
-                secondary_families=(),
-                catalogue_refs=(ref_id,),
-                support_status="unsupported",
-                dimensions=(),
-                suitability=SuitabilityCriteria(
-                    required_languages=("en",),
-                    required_dataset_schemas=(2,),
+                DimensionConstraint("language", "enum", False, "en", ("en",)),
+                DimensionConstraint("split", "enum", False, "evaluation", ("evaluation",)),
+            ),
+            suitability=SuitabilityCriteria(
+                required_languages=("en",),
+                required_dataset_schemas=(2,),
+                min_documents=3,
+                max_documents=16,
+                min_questions=2,
+                max_questions=12,
+                require_answerable=True,
+                require_unanswerable=True,
+                min_evidence_docs_per_question=2,
+                require_categories=True,
+            ),
+            evaluation_requirements=("catalogue-exact-v1", "eval-v2", "sufficient_routes"),
+            applicability=_standard_applicability() | {"cag": "unsupported"},
+            provenance={"source": "contextra-feature-016", "author": "Contextra benchmark suite"},
+            limitations=(
+                "Bounded to two dependent links across distinct documents using fixed "
+                "'bridge=<entity>; final=<value>' responses; iterative retrieval, query "
+                "decomposition agents, knowledge graphs, and reasoning traces remain excluded.",
+                "Offline extractive-v1 / hash-bow-v1 runs test software contracts only and do "
+                "not establish multi-hop reasoning quality. Independent human review pending.",
+            ),
+            catalog_entries=(
+                CatalogEntryRef(
+                    "REF-006", "Multi-hop reasoning", "B", "reference_profile", "partial"
                 ),
-                evaluation_requirements=(),
-                applicability={
-                    s: "unsupported" for s in ("full_context", "lexical_rag", "dense_rag", "hybrid")
-                },
-                provenance=base_prov,
-                limitations=(f"Unsupported in current M6 baseline; scheduled for {milestone}.",),
-                catalog_entries=(
-                    CatalogEntryRef(ref_id, sname, fam, "reference_profile", "unsupported"),
+            ),
+        ),
+        ScenarioDefinition(
+            schema=SCENARIO_DEFINITION_SCHEMA,
+            scenario_id=REF010_SCENARIO,
+            version="0.2.0",
+            name="Contradictory and Superseded Documents (Temporal Policy)",
+            description=(
+                "Declared synthetic single-domain temporal/conflict policy workload (D01-D03, "
+                "D05-D06, B07, E05 partial) with explicit ISO dates, half-open validity intervals, "
+                "ordered authority precedence, cutoff filtering, and same-authority supersession."
+            ),
+            primary_family="D",
+            secondary_families=("B", "E", "G", "H"),
+            catalogue_refs=(
+                "REF-010",
+                "D01",
+                "D02",
+                "D03",
+                "D05",
+                "D06",
+                "B07",
+                "E05",
+                "G06",
+                "G08",
+                "G09",
+                "H06",
+            ),
+            support_status="partial",
+            dimensions=(
+                DimensionConstraint(
+                    "snapshot_cutoff_date",
+                    "enum",
+                    False,
+                    CATALOGUE_SNAPSHOT_CUTOFF,
+                    (CATALOGUE_SNAPSHOT_CUTOFF,),
                 ),
-            )
-            for sid, ref_id, sname, fam, milestone in (
-                ("ref-006-multi-hop-reasoning", "REF-006", "Multi-hop reasoning", "B", "M13"),
-                (
-                    "ref-010-temporal-conflict",
+                DimensionConstraint(
+                    "domain_scope",
+                    "enum",
+                    False,
+                    "synthetic_enterprise_policy",
+                    ("synthetic_enterprise_policy",),
+                ),
+                DimensionConstraint("language", "enum", False, "en", ("en",)),
+                DimensionConstraint("split", "enum", False, "evaluation", ("evaluation",)),
+            ),
+            suitability=SuitabilityCriteria(
+                required_languages=("en",),
+                required_dataset_schemas=(2,),
+                min_documents=4,
+                max_documents=16,
+                min_questions=4,
+                max_questions=12,
+                require_answerable=True,
+                require_unanswerable=True,
+                require_categories=True,
+            ),
+            evaluation_requirements=("catalogue-exact-v1", "eval-v2", "sufficient_routes"),
+            applicability=_standard_applicability() | {"cag": "unsupported"},
+            provenance={"source": "contextra-feature-016", "author": "Contextra benchmark suite"},
+            limitations=(
+                "Covers one declared synthetic policy snapshot (cutoff 2026-01-31); D04 general "
+                "snapshot change and D07/D08 update/delete mechanisms remain excluded.",
+                "Offline extractive-v1 / hash-bow-v1 runs verify software contracts only and do "
+                "not understand temporal precedence. Independent human review pending.",
+            ),
+            catalog_entries=(
+                CatalogEntryRef(
                     "REF-010",
                     "Contradictory and superseded documents",
                     "D",
-                    "M13",
+                    "reference_profile",
+                    "partial",
                 ),
-                (
-                    "ref-012-long-doc-table",
+            ),
+        ),
+        ScenarioDefinition(
+            schema=SCENARIO_DEFINITION_SCHEMA,
+            scenario_id=REF012_SCENARIO,
+            version="0.2.0",
+            name="Long-Document and Table Extraction (Normalized UTF-8)",
+            description=(
+                "Normalized UTF-8 LF long technical manual (16-20 KiB) and simple rectangular "
+                "row-paragraph tables (F01, F03, F10, B10 partial) with exact coordinates, units, "
+                "typed missing values, and dual-budget Full Context vs RAG evaluation."
+            ),
+            primary_family="F",
+            secondary_families=("B", "G", "H"),
+            catalogue_refs=("REF-012", "F01", "F03", "F10", "B10", "G06", "G08", "G09", "H12"),
+            support_status="partial",
+            dimensions=(
+                DimensionConstraint(
+                    "format_scope",
+                    "enum",
+                    False,
+                    "normalized_utf8_lf_tables",
+                    ("normalized_utf8_lf_tables",),
+                ),
+                DimensionConstraint(
+                    "primary_doc_size_band",
+                    "enum",
+                    False,
+                    "16k_20k_bytes",
+                    ("16k_20k_bytes",),
+                ),
+                DimensionConstraint("language", "enum", False, "en", ("en",)),
+                DimensionConstraint("split", "enum", False, "evaluation", ("evaluation",)),
+            ),
+            suitability=SuitabilityCriteria(
+                required_languages=("en",),
+                required_dataset_schemas=(2,),
+                min_documents=2,
+                max_documents=16,
+                min_questions=4,
+                max_questions=12,
+                require_answerable=True,
+                require_unanswerable=True,
+                require_categories=True,
+            ),
+            evaluation_requirements=("catalogue-exact-v1", "eval-v2", "sufficient_routes"),
+            applicability=_standard_applicability() | {"cag": "unsupported"},
+            provenance={"source": "contextra-feature-016", "author": "Contextra benchmark suite"},
+            limitations=(
+                "Normalized UTF-8 LF text and rectangular row paragraphs only; native PDF, "
+                "spreadsheets/formulas, merged cells/headers, nested tables, OCR, and general "
+                "table arithmetic remain excluded (no global Family F/G/H status upgrade).",
+                "Independent human review pending.",
+            ),
+            catalog_entries=(
+                CatalogEntryRef(
                     "REF-012",
                     "Long-document and table extraction",
                     "F",
-                    "M13",
+                    "reference_profile",
+                    "partial",
                 ),
-            )
+            ),
         ),
     )
 

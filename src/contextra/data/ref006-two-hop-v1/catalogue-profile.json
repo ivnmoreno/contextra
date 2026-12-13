@@ -1,0 +1,64 @@
+{
+  "schema": "contextra.catalogue-profile/1",
+  "profile_id": "ref006-two-hop-v1",
+  "revision": 1,
+  "scenario_id": "ref-006-multi-hop-reasoning",
+  "scenario_revision": "0.2.0",
+  "method": "catalogue-exact-v1",
+  "dataset": {
+    "dataset_id": "ref006-two-hop-v1",
+    "version": "1.0.0",
+    "fingerprint": "c342efa6f79b03d79a6a1d4c49ea90393daddbf90decf5560230c2a3c8fb54d4"
+  },
+  "reference_profile": {
+    "schema": "contextra.reference-profile/2",
+    "profile_id": "ref006-two-hop-v1",
+    "revision": 1,
+    "fingerprint": "956779833092ea6b5a40abda70b333ae9e3c589d6c51b79fefe639884e3d3bbe"
+  },
+  "layout_sha256": null,
+  "provenance": {
+    "author": "Contextra (AI-authored synthetic benchmark fixture)",
+    "authored_on": "2026-12-10",
+    "basis": "Original Apache-2.0 dependent two-hop fixture; independent human scientific review pending.",
+    "review_status": "provisional"
+  },
+  "questions": [
+    {
+      "question_id": "H01",
+      "category": "multi_hop_positive",
+      "answerable": true,
+      "answer_format": "two_hop_bridge_final_v1",
+      "alternatives": [
+        "bridge=ASM-309; final=BAY-C12"
+      ],
+      "rationale": "REF-006 multi_hop_positive test case (H01)."
+    },
+    {
+      "question_id": "H02",
+      "category": "multi_hop_positive",
+      "answerable": true,
+      "answer_format": "two_hop_bridge_final_v1",
+      "alternatives": [
+        "bridge=ASM-518; final=SEAL-KIT-94"
+      ],
+      "rationale": "REF-006 multi_hop_positive test case (H02)."
+    },
+    {
+      "question_id": "H03",
+      "category": "multi_hop_missing_link",
+      "answerable": false,
+      "answer_format": "two_hop_bridge_final_v1",
+      "alternatives": [],
+      "rationale": "REF-006 multi_hop_missing_link test case (H03)."
+    },
+    {
+      "question_id": "H04",
+      "category": "multi_hop_ambiguous_bridge",
+      "answerable": false,
+      "answer_format": "two_hop_bridge_final_v1",
+      "alternatives": [],
+      "rationale": "REF-006 multi_hop_ambiguous_bridge test case (H04)."
+    }
+  ]
+}
